@@ -34,7 +34,7 @@ jobs:
             ~/.faceless-shorts
             ~/.cache/huggingface
             ~/.rvc-venv
-          key: faceless-shorts-rvc-env-v2
+          key: faceless-shorts-rvc-env-v3
 
       - name: Install System Dependencies, OpenCode, & Edge-TTS
         run: |
@@ -46,9 +46,10 @@ jobs:
         run: |
           if [ ! -d "$HOME/.rvc-venv" ]; then
             python3.10 -m venv ~/.rvc-venv
-            ~/.rvc-venv/bin/pip install "pip<24.1" "wheel<0.44" "setuptools<70" "Cython<3.0" "numpy==1.23.5"
-            ~/.rvc-venv/bin/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-            ~/.rvc-venv/bin/pip install --no-build-isolation fairseq==0.12.2 rvc-python
+            ~/.rvc-venv/bin/pip install "pip==24.0" "wheel<0.44" "setuptools<70" "Cython<3.0" "numpy==1.23.5" flit_core
+            ~/.rvc-venv/bin/pip install torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
+            ~/.rvc-venv/bin/pip install --no-build-isolation fairseq==0.12.2
+            ~/.rvc-venv/bin/pip install rvc-python
           fi
 
       - name: Pasang Akun, Izin Otomatis, & Skill Faceless Shorts
