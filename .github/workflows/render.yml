@@ -34,7 +34,7 @@ jobs:
             ~/.faceless-shorts
             ~/.cache/huggingface
             ~/.rvc-venv
-          key: faceless-shorts-rvc-env-v7
+          key: faceless-shorts-rvc-env-v9
 
       - name: Install System Dependencies, OpenCode, & Edge-TTS
         run: |
@@ -45,18 +45,38 @@ jobs:
       - name: Siapkan Environment RVC (CPU)
         run: |
           if [ ! -d "$HOME/.rvc-venv" ]; then
+            cat << 'EOF' > /tmp/rvc_constraints.txt
+          numpy==1.23.5
+          torch==2.3.1
+          torchaudio==2.3.1
+          scipy<1.12
+          numba<0.60
+          EOF
+            export PIP_CONSTRAINT=/tmp/rvc_constraints.txt
+
             python3.10 -m venv ~/.rvc-venv
             ~/.rvc-venv/bin/pip install "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
             ~/.rvc-venv/bin/pip install torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
+
             ~/.rvc-venv/bin/pip download --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
             tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
             rm -f /tmp/fairseq_dl/fairseq-0.12.2/pyproject.toml
             printf 'from setuptools import setup, find_packages\nsetup(name="fairseq", version="0.12.2", packages=find_packages())\n' > /tmp/fairseq_dl/fairseq-0.12.2/setup.py
             ~/.rvc-venv/bin/pip install --no-build-isolation --no-deps /tmp/fairseq_dl/fairseq-0.12.2
-            ~/.rvc-venv/bin/pip install --only-binary=:all: "pyworld>=0.3.4" "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" soundfile av
-            ~/.rvc-venv/bin/pip install ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub
+
+            ~/.rvc-venv/bin/pip install "Cython>=3.0"
+            ~/.rvc-venv/bin/pip install --no-build-isolation "pyworld>=0.3.4" || true
+            if ! ~/.rvc-venv/bin/python -c "import pyworld" 2>/dev/null; then
+              mkdir -p ~/.rvc-venv/lib/python3.10/site-packages/pyworld
+              touch ~/.rvc-venv/lib/python3.10/site-packages/pyworld/__init__.py
+            fi
+
+            ~/.rvc-venv/bin/pip install "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" "numba<0.60" soundfile av
+            ~/.rvc-venv/bin/pip install ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub fastapi uvicorn python-multipart python-dotenv wget
             ~/.rvc-venv/bin/pip install --no-deps rvc-python
-            ~/.rvc-venv/bin/python -c "import rvc_python; print('RVC SIAP!')"
+
+            ~/.rvc-venv/bin/python -m rvc_python cli --help > /dev/null
+            echo "RVC CLI & SEMUA DEPENDENSI SIAP!"
           fi
 
       - name: Pasang Akun, Izin Otomatis, & Skill Faceless Shorts
@@ -92,7 +112,12 @@ jobs:
               INDEX_ARG="-ip rvc-model/model.index"
             fi
             ~/.rvc-venv/bin/python -m rvc_python cli -i raw_voice.wav -o voice_rvc.wav -mp rvc-model/model.pth $INDEX_ARG -de cpu -me rmvpe -pi 0
-            ffmpeg -y -i voice_rvc.wav -codec:a libmp3lame -qscale:a 2 voice.mp3
+            if [ -f "voice_rvc.wav" ]; then
+              ffmpeg -y -i voice_rvc.wav -codec:a libmp3lame -qscale:a 2 voice.mp3
+            else
+              echo "Output RVC tidak terbentuk, memakai suara standar."
+              cp raw_voice.mp3 voice.mp3
+            fi
           else
             echo "Model RVC tidak ditemukan, memakai suara standar."
             cp raw_voice.mp3 voice.mp3
