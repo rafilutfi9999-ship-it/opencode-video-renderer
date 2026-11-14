@@ -34,7 +34,7 @@ jobs:
             ~/.faceless-shorts
             ~/.cache/huggingface
             ~/.rvc-venv
-          key: faceless-shorts-rvc-env-v6
+          key: faceless-shorts-rvc-env-v7
 
       - name: Install System Dependencies, OpenCode, & Edge-TTS
         run: |
@@ -46,14 +46,17 @@ jobs:
         run: |
           if [ ! -d "$HOME/.rvc-venv" ]; then
             python3.10 -m venv ~/.rvc-venv
-            ~/.rvc-venv/bin/pip install "pip==24.0" "wheel<0.44" "setuptools<70" "Cython<3.0" "numpy==1.23.5"
+            ~/.rvc-venv/bin/pip install "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
             ~/.rvc-venv/bin/pip install torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
             ~/.rvc-venv/bin/pip download --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
             tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
             rm -f /tmp/fairseq_dl/fairseq-0.12.2/pyproject.toml
             printf 'from setuptools import setup, find_packages\nsetup(name="fairseq", version="0.12.2", packages=find_packages())\n' > /tmp/fairseq_dl/fairseq-0.12.2/setup.py
             ~/.rvc-venv/bin/pip install --no-build-isolation --no-deps /tmp/fairseq_dl/fairseq-0.12.2
-            ~/.rvc-venv/bin/pip install --no-build-isolation rvc-python
+            ~/.rvc-venv/bin/pip install --only-binary=:all: "pyworld>=0.3.4" "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" soundfile av
+            ~/.rvc-venv/bin/pip install ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub
+            ~/.rvc-venv/bin/pip install --no-deps rvc-python
+            ~/.rvc-venv/bin/python -c "import rvc_python; print('RVC SIAP!')"
           fi
 
       - name: Pasang Akun, Izin Otomatis, & Skill Faceless Shorts
