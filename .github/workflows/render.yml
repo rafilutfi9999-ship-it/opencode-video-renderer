@@ -11,7 +11,7 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Repository
@@ -22,18 +22,33 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Cache Environment & Model Whisper
+      - name: Setup Python 3.10 untuk RVC
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Cache Environment, Model Whisper, & RVC
         uses: actions/cache@v4
         with:
           path: |
             ~/.faceless-shorts
             ~/.cache/huggingface
-          key: faceless-shorts-env-v1
+            ~/.rvc-venv
+          key: faceless-shorts-rvc-env-v1
 
       - name: Install OpenCode & Edge-TTS
         run: |
           npm install -g opencode-ai
           pip install edge-tts
+
+      - name: Siapkan Environment RVC (CPU)
+        run: |
+          if [ ! -d "$HOME/.rvc-venv" ]; then
+            python3.10 -m venv ~/.rvc-venv
+            ~/.rvc-venv/bin/pip install "pip<24.1" wheel setuptools "numpy<2.0"
+            ~/.rvc-venv/bin/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+            ~/.rvc-venv/bin/pip install rvc-python
+          fi
 
       - name: Pasang Akun, Izin Otomatis, & Skill Faceless Shorts
         env:
@@ -56,11 +71,23 @@ jobs:
           sudo apt-get update && sudo apt-get install -y ffmpeg
           bash ~/.config/opencode/skills/faceless-shorts/scripts/setup.sh
 
-      - name: Generate Audio Narasi (Edge-TTS)
+      - name: Generate Audio Narasi (Edge-TTS + RVC Adam)
         env:
           SCRIPT_TEXT: ${{ inputs.script }}
         run: |
-          edge-tts --voice id-ID-ArdiNeural --text "$SCRIPT_TEXT" --write-media voice.mp3
+          edge-tts --voice id-ID-ArdiNeural --rate="+15%" --text "$SCRIPT_TEXT" --write-media raw_voice.mp3
+          if [ -f "rvc-model/model.pth" ]; then
+            echo "Model RVC ditemukan, memulai konversi suara..."
+            INDEX_ARG=""
+            if [ -f "rvc-model/model.index" ]; then
+              INDEX_ARG="-ip rvc-model/model.index"
+            fi
+            ~/.rvc-venv/bin/python -m rvc_python cli -i raw_voice.mp3 -o voice_rvc.wav -mp rvc-model/model.pth $INDEX_ARG -de cpu -me rmvpe -pi 0
+            ffmpeg -y -i voice_rvc.wav -codec:a libmp3lame -qscale:a 2 voice.mp3
+          else
+            echo "Model RVC tidak ditemukan, memakai suara standar."
+            cp raw_voice.mp3 voice.mp3
+          fi
 
       - name: Render Animasi 2D dengan OpenCode
         env:
