@@ -127,14 +127,45 @@ jobs:
         env:
           SCRIPT_TEXT: ${{ inputs.script }}
         run: |
-          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Gunakan skill faceless-shorts gaya flat 2D explainer (ringan, tanpa objek 3D berat) rasio vertikal 9:16 untuk naskah berikut: '$SCRIPT_TEXT'. Gunakan file audio voice.mp3 yang ada di folder kerja saat ini dan simpan video finalnya ke video_final.mp4 di folder kerja saat ini."
+          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Gunakan skill faceless-shorts gaya flat 2D explainer (ringan, maksimal 4-5 komponen kit sederhana, tanpa objek 3D berat) rasio vertikal 9:16 untuk naskah berikut: '$SCRIPT_TEXT'. Gunakan file audio voice.mp3 yang ada di folder kerja saat ini dan simpan video finalnya ke video_final.mp4 di folder kerja saat ini."
 
-      - name: Kirim Video Final ke Telegram
+      - name: Kirim Video Final ke Telegram & Picu Upload YT
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SCRIPT_TEXT: ${{ inputs.script }}
+          N8N_UPLOAD_WEBHOOK: ${{ secrets.N8N_UPLOAD_WEBHOOK }}
         run: |
-          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
+          if [ ! -f "video_final.mp4" ]; then
+            FOUND_MP4=$(find . -maxdepth 4 -name "*.mp4" -type f -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
+            if [ -n "$FOUND_MP4" ] && [ -f "$FOUND_MP4" ]; then
+              echo "Video ditemukan di $FOUND_MP4, menyalin ke video_final.mp4..."
+              cp "$FOUND_MP4" video_final.mp4
+            fi
+          fi
+
+          if [ ! -s "video_final.mp4" ]; then
+            echo "ERROR: File video_final.mp4 tidak ditemukan setelah render!"
+            find . -maxdepth 4 -ls
+            exit 1
+          fi
+
+          ls -lh video_final.mp4
+          export RESPONSE=$(curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
-            -F caption="Video 2D selesai dirender dari Cloud!"
+            -F caption="Video 2D selesai dirender dari Cloud!")
+          echo "$RESPONSE"
+
+          if [ -n "$N8N_UPLOAD_WEBHOOK" ]; then
+            python3 -c '
+          import os, json, urllib.request
+          resp = json.loads(os.environ["RESPONSE"])
+          vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
+          fid = vid.get("file_id")
+          if fid:
+              data = json.dumps({"file_id": fid, "script": os.environ["SCRIPT_TEXT"]}).encode()
+              req = urllib.request.Request(os.environ["N8N_UPLOAD_WEBHOOK"], data=data, headers={"Content-Type": "application/json"})
+              urllib.request.urlopen(req, timeout=15)
+          '
+          fi
