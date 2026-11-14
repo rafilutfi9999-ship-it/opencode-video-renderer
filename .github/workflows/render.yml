@@ -34,7 +34,7 @@ jobs:
             ~/.faceless-shorts
             ~/.cache/huggingface
             ~/.rvc-venv
-          key: faceless-shorts-rvc-env-v3
+          key: faceless-shorts-rvc-env-v4
 
       - name: Install System Dependencies, OpenCode, & Edge-TTS
         run: |
@@ -48,7 +48,10 @@ jobs:
             python3.10 -m venv ~/.rvc-venv
             ~/.rvc-venv/bin/pip install "pip==24.0" "wheel<0.44" "setuptools<70" "Cython<3.0" "numpy==1.23.5" flit_core
             ~/.rvc-venv/bin/pip install torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
-            ~/.rvc-venv/bin/pip install --no-build-isolation fairseq==0.12.2
+            ~/.rvc-venv/bin/pip download --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
+            tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
+            python3.10 -c 'p="/tmp/fairseq_dl/fairseq-0.12.2/setup.py"; s=open(p).read().replace("ext_modules=ext_modules","ext_modules=[]").replace("cmdclass=cmdclass","cmdclass={}"); open(p,"w").write(s)'
+            ~/.rvc-venv/bin/pip install --no-build-isolation --no-deps /tmp/fairseq_dl/fairseq-0.12.2
             ~/.rvc-venv/bin/pip install rvc-python
           fi
 
