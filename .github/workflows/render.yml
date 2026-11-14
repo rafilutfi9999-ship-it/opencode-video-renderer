@@ -11,31 +11,49 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js & Python
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
+
+      - name: Cache Environment & Model Whisper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.faceless-shorts
+            ~/.cache/huggingface
+          key: faceless-shorts-env-v1
 
       - name: Install OpenCode & Edge-TTS
         run: |
           npm install -g opencode-ai
           pip install edge-tts
 
-      - name: Pasang Akun OpenCode & Skill Faceless Shorts
+      - name: Pasang Akun, Izin Otomatis, & Skill Faceless Shorts
         env:
           OPENCODE_AUTH_JSON: ${{ secrets.OPENCODE_AUTH_JSON }}
         run: |
           mkdir -p ~/.local/share/opencode ~/.config/opencode/skills/faceless-shorts /tmp/skill_extract
           printf '%s' "$OPENCODE_AUTH_JSON" > ~/.local/share/opencode/auth.json
+          cat << 'EOF' > ~/.config/opencode/opencode.json
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permission": "allow"
+          }
+          EOF
           unzip -q faceless-shorts-skill.zip -d /tmp/skill_extract
           SKILL_DIR=$(find /tmp/skill_extract -name "SKILL.md" -exec dirname {} \; | head -n 1)
           cp -a "$SKILL_DIR"/. ~/.config/opencode/skills/faceless-shorts/
+
+      - name: Siapkan Environment Skill (Python & FFmpeg)
+        run: |
+          bash ~/.config/opencode/skills/faceless-shorts/scripts/setup.sh
 
       - name: Generate Audio Narasi (Edge-TTS)
         env:
@@ -47,7 +65,7 @@ jobs:
         env:
           SCRIPT_TEXT: ${{ inputs.script }}
         run: |
-          opencode run --model opencode/glm-5.3-flash-free "Gunakan skill faceless-shorts gaya flat 2D explainer (ringan, tanpa objek 3D berat) rasio vertikal 9:16 untuk naskah berikut: '$SCRIPT_TEXT'. Gunakan file audio voice.mp3 yang ada di folder kerja saat ini dan simpan video finalnya ke video_final.mp4 di folder kerja saat ini."
+          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Gunakan skill faceless-shorts gaya flat 2D explainer (ringan, tanpa objek 3D berat) rasio vertikal 9:16 untuk naskah berikut: '$SCRIPT_TEXT'. Gunakan file audio voice.mp3 yang ada di folder kerja saat ini dan simpan video finalnya ke video_final.mp4 di folder kerja saat ini."
 
       - name: Kirim Video Final ke Telegram
         env:
