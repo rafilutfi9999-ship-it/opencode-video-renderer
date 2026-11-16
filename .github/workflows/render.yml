@@ -98,6 +98,15 @@ jobs:
           unzip -q faceless-shorts-skill.zip -d /tmp/skill_extract
           SKILL_DIR=$(find /tmp/skill_extract -name "SKILL.md" -exec dirname {} \; | head -n 1)
           cp -a "$SKILL_DIR"/. ~/.config/opencode/skills/faceless-shorts/
+          cat << 'EOF' >> ~/.config/opencode/skills/faceless-shorts/SKILL.md
+
+          ## ATURAN WAJIB KODE KANVAS (ANTI REFERENCE ERROR)
+          - JANGAN PERNAH memanggil fungsi helper `circle()`, `rr()`, atau konstanta `TAU` tanpa mendefinisikannya terlebih dahulu di bagian paling atas file JS scene!
+          - Selalu definisikan di baris awal file scene:
+            `const TAU = Math.PI * 2;`
+            `const circle = (ctx, x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); };`
+            `const rr = (ctx, x, y, w, h, r = 0) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };`
+          EOF
 
       - name: Siapkan Environment Skill (Python)
         run: |
@@ -131,7 +140,7 @@ jobs:
         env:
           SCRIPT_TEXT: ${{ inputs.script }}
         run: |
-          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Gunakan skill faceless-shorts gaya flat 2D explainer (ringan, maksimal 4-5 komponen kit sederhana, tanpa objek 3D berat) rasio vertikal 9:16 untuk naskah berikut: '$SCRIPT_TEXT'. Gunakan file audio voice.mp3 yang ada di folder kerja saat ini dan simpan video finalnya ke video_final.mp4 di folder kerja saat ini."
+          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Gunakan skill faceless-shorts gaya flat 2D explainer (ringan, maksimal 4-5 komponen kit sederhana, tanpa objek 3D berat) rasio vertikal 9:16 untuk naskah berikut: '$SCRIPT_TEXT'. PENTING: Sebelum menulis kode animasi, pastikan semua helper seperti TAU, circle(), dan rr() didefinisikan eksplisit di dalam skrip atau gunakan API standar Canvas 2D agar 'node tools/capture.mjs check' langsung lolos tanpa ReferenceError. Gunakan file audio voice.mp3 yang ada di folder kerja saat ini dan simpan video finalnya ke video_final.mp4 di folder kerja saat ini."
 
       - name: Kirim Video Final ke Telegram & Picu Upload YT
         env:
