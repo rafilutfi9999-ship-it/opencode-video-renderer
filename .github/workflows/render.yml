@@ -3,6 +3,10 @@ name: Render 2D Short Video
 on:
   workflow_dispatch:
     inputs:
+      video_id:
+        description: 'ID Unik Video dari n8n'
+        required: true
+        type: string
       script:
         description: 'Naskah video dari Gemini'
         required: true
@@ -103,7 +107,7 @@ jobs:
         env:
           SCRIPT_TEXT: ${{ inputs.script }}
         run: |
-          edge-tts --voice id-ID-ArdiNeural --rate="+15%" --text "$SCRIPT_TEXT" --write-media raw_voice.mp3
+          edge-tts --voice id-ID-ArdiNeural --rate="+4%" --text "$SCRIPT_TEXT" --write-media raw_voice.mp3
           if [ -f "rvc-model/model.pth" ]; then
             echo "Model RVC ditemukan, memulai konversi suara..."
             ffmpeg -y -i raw_voice.mp3 -ar 44100 -ac 1 raw_voice.wav
@@ -133,6 +137,7 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VIDEO_ID: ${{ inputs.video_id }}
           SCRIPT_TEXT: ${{ inputs.script }}
           N8N_UPLOAD_WEBHOOK: ${{ secrets.N8N_UPLOAD_WEBHOOK }}
         run: |
@@ -154,7 +159,7 @@ jobs:
           export RESPONSE=$(curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
-            -F caption="Video 2D selesai dirender dari Cloud!")
+            -F caption="Video 2D selesai dirender dari Cloud! (${VIDEO_ID})")
           echo "$RESPONSE"
 
           if [ -n "$N8N_UPLOAD_WEBHOOK" ]; then
@@ -164,7 +169,11 @@ jobs:
           vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
           fid = vid.get("file_id")
           if fid:
-              data = json.dumps({"file_id": fid, "script": os.environ["SCRIPT_TEXT"]}).encode()
+              data = json.dumps({
+                  "video_id": os.environ["VIDEO_ID"],
+                  "file_id": fid,
+                  "script": os.environ["SCRIPT_TEXT"]
+              }).encode()
               req = urllib.request.Request(os.environ["N8N_UPLOAD_WEBHOOK"], data=data, headers={"Content-Type": "application/json"})
               urllib.request.urlopen(req, timeout=15)
           '
