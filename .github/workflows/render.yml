@@ -36,7 +36,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.faceless-shorts
-          key: faceless-models-edgetts-v1
+          key: faceless-models-edgetts-v2
 
       - name: Setup Faceless Environment & Edge-TTS
         run: |
@@ -57,8 +57,12 @@ jobs:
           ENGINE_DIR=$(find engine/faceless-shorts -name "new_video.sh" -exec dirname {} \; | head -n 1)
           bash "$ENGINE_DIR/new_video.sh" "$STYLE" current-short
           PROJ="$HOME/faceless-shorts/current-short"
-          printf '%s' "$SCRIPT_JSON" > "$PROJ/script.json"
-          printf '%s\n' "$SHOTS_JS" > "$PROJ/src/shots.js"
+          if [ -n "$SCRIPT_JSON" ] && [ "$SCRIPT_JSON" != "null" ]; then
+            printf '%s' "$SCRIPT_JSON" > "$PROJ/script.json"
+          fi
+          if [ -n "$SHOTS_JS" ] && [ "$SHOTS_JS" != "null" ]; then
+            printf '%s\n' "$SHOTS_JS" > "$PROJ/src/shots.js"
+          fi
 
       - name: Generate Edge-TTS (Indonesian), Word Timings, Cues & Audio Mix
         run: |
