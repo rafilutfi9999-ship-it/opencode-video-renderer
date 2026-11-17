@@ -2,7 +2,7 @@ name: Render Faceless Short
 
 on:
   repository_dispatch:
-    types: [Render_Faceless_Short]
+    types: [render_faceless_short]
 
 jobs:
   render:
