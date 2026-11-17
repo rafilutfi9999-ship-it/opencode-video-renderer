@@ -70,3 +70,10 @@ jobs:
         with:
           name: rendered-short
           path: ~/faceless-shorts/current-short/renders/final.mp4
+          
+      - name: Send Rendered Video to n8n Webhook
+              run: |
+                VIDEO_URL=$(curl -sF "reqtype=fileupload" -F "time=1h" -F "fileToUpload=@$HOME/faceless-shorts/current-short/renders/final.mp4" https://litterbox.catbox.moe/resources/internals/api.php)
+                curl -X POST "${{ github.event.client_payload.callback_webhook }}" \
+                  -H "Content-Type: application/json" \
+            -d "{\"video_url\": \"$VIDEO_URL\", \"title\": \"${{ github.event.client_payload.title }}\", \"description\": \"${{ github.event.client_payload.description }}\"}"
