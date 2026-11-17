@@ -1,204 +1,145 @@
-name: Render Faceless Short
+name: Render 2D Short Video
 
 on:
-  repository_dispatch:
-    types: [render_faceless_short]
+  workflow_dispatch:
+    inputs:
+      video_id:
+        description: 'ID Unik Video dari n8n'
+        required: true
+        type: string
+      script:
+        description: 'Naskah video dari Gemini'
+        required: true
+        type: string
 
 jobs:
   render:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
     steps:
-      - name: Checkout repo
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node 22 & Python 3.11
-        uses: actions/setup-node@v4
+      - name: Setup Python 3.10 untuk RVC & Renderer
+        uses: actions/setup-python@v5
         with:
-          node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+          python-version: '3.10'
 
-      - name: Install Chrome & FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg wget unzip
-          wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-          sudo dpkg -i google-chrome-stable_current_amd64.deb || sudo apt-get -f install -y
-
-      - name: Extract Faceless Shorts Engine
-        run: |
-          mkdir -p engine/faceless-shorts
-          unzip -q faceless-shorts-skill.zip -d engine/faceless-shorts
-
-      - name: Cache Whisper Models
-        id: cache-models
+      - name: Cache Environment RVC
         uses: actions/cache@v4
         with:
-          path: ~/.faceless-shorts
-          key: faceless-models-edgetts-v2
+          path: |
+            ~/.cache/huggingface
+            ~/.rvc-venv
+          key: faceless-shorts-rvc-env-v10
 
-      - name: Setup Faceless Environment & Edge-TTS
+      - name: Install System Dependencies
         run: |
-          ENGINE_DIR=$(find engine/faceless-shorts -name "setup.sh" -exec dirname {} \; | head -n 1)
-          sed -i "s/'small.en'/'small'/g" "$ENGINE_DIR/setup.sh"
-          sed -i "s/'small.en'/'small'/g" "$ENGINE_DIR/words.py"
-          bash "$ENGINE_DIR/setup.sh"
+          sudo apt-get update && sudo apt-get install -y ffmpeg build-essential
 
-          PY=$(find "$PWD/engine/faceless-shorts" -name "py" | head -n 1)
-          "$PY" -m pip install -q edge-tts
-
-      - name: Create Project & Inject AI Script/Shots
-        env:
-          SCRIPT_JSON: ${{ toJSON(github.event.client_payload.script_json) }}
-          SHOTS_JS: ${{ github.event.client_payload.shots_js }}
-          STYLE: ${{ github.event.client_payload.style || 'tall-tale' }}
+      - name: Siapkan Environment RVC (CPU) & Download Index
         run: |
-          ENGINE_DIR=$(find engine/faceless-shorts -name "new_video.sh" -exec dirname {} \; | head -n 1)
-          bash "$ENGINE_DIR/new_video.sh" "$STYLE" current-short
-          PROJ="$HOME/faceless-shorts/current-short"
-          if [ -n "$SCRIPT_JSON" ] && [ "$SCRIPT_JSON" != "null" ]; then
-            printf '%s' "$SCRIPT_JSON" > "$PROJ/script.json"
-          fi
-          if [ -n "$SHOTS_JS" ] && [ "$SHOTS_JS" != "null" ]; then
-            printf '%s\n' "$SHOTS_JS" > "$PROJ/src/shots.js"
-          fi
-
-      - name: Generate Edge-TTS (Indonesian), Word Timings, Cues & Audio Mix
-        run: |
-          PROJ="$HOME/faceless-shorts/current-short"
-          PY=$(find "$PWD/engine/faceless-shorts" -name "py" | head -n 1)
-          VOICE_PY=$(find "$PWD/engine/faceless-shorts" -name "voice.py" | head -n 1)
-          WORDS_PY=$(find "$PWD/engine/faceless-shorts" -name "words.py" | head -n 1)
-
-          cat << 'EOF' > /tmp/edgetts_bridge.py
-          import asyncio, json, sys, subprocess
-          from pathlib import Path
-          import edge_tts
-
-          VOICE = "id-ID-ArdiNeural"
-          RATE = "+12%"
-          PITCH = "-2Hz"
-
-          proj = Path(sys.argv[1])
-          script_data = json.loads((proj / "script.json").read_text(encoding="utf-8"))
-
-          segments = []
-          if isinstance(script_data, list):
-              segments = script_data
-          elif isinstance(script_data, dict):
-              for key in ("beats", "scenes", "segments", "lines", "shots", "script"):
-                  if isinstance(script_data.get(key), list):
-                      segments = script_data[key]
-                      break
-
-          orig_voice = Path(sys.argv[2]).read_text(encoding="utf-8", errors="ignore")
-          out_dir = proj / "audio"
-          if "voice" in orig_voice and not (proj / "audio").exists():
-              out_dir = proj / "voice"
-          out_dir.mkdir(parents=True, exist_ok=True)
-
-          single_file = (
-              ("voice.wav" in orig_voice or "narration.wav" in orig_voice)
-              and "beat_" not in orig_voice
-              and "seg_" not in orig_voice
-              and "line_" not in orig_voice
-          )
-
-          texts = []
-          for idx, item in enumerate(segments):
-              if isinstance(item, str):
-                  txt = item
-              elif isinstance(item, dict):
-                  txt = (
-                      item.get("text")
-                      or item.get("narration")
-                      or item.get("line")
-                      or item.get("voiceover")
-                      or item.get("caption")
-                      or ""
-                  )
-              else:
-                  txt = ""
-              txt = str(txt).strip()
-              if txt:
-                  texts.append((idx, txt))
-
-          if not texts and isinstance(script_data, dict) and script_data.get("text"):
-              texts.append((0, str(script_data["text"]).strip()))
-
-          async def synth_to_wav(text_str, wav_path):
-              mp3_tmp = wav_path.with_suffix(".mp3")
-              communicate = edge_tts.Communicate(text_str, VOICE, rate=RATE, pitch=PITCH)
-              await communicate.save(str(mp3_tmp))
-              subprocess.run(
-                  ["ffmpeg", "-y", "-i", str(mp3_tmp), "-ar", "24000", "-ac", "1", str(wav_path)],
-                  check=True,
-                  stdout=subprocess.DEVNULL,
-                  stderr=subprocess.DEVNULL,
-              )
-              mp3_tmp.unlink(missing_ok=True)
-
-          async def main():
-              if single_file:
-                  full_text = " ".join(t for _, t in texts)
-                  target = proj / ("narration.wav" if "narration.wav" in orig_voice else "voice.wav")
-                  await synth_to_wav(full_text, target)
-              else:
-                  prefix = (
-                      "beat_" if "beat_" in orig_voice
-                      else ("seg_" if "seg_" in orig_voice
-                      else ("line_" if "line_" in orig_voice else ""))
-                  )
-                  pad = (
-                      3 if f"{prefix}000" in orig_voice or "03d" in orig_voice
-                      else (2 if f"{prefix}00" in orig_voice or "02d" in orig_voice else 0)
-                  )
-                  for idx, txt in texts:
-                      num = f"{idx:0{pad}d}" if pad else str(idx)
-                      wav_name = f"{prefix}{num}.wav"
-                      await synth_to_wav(txt, out_dir / wav_name)
-                      await synth_to_wav(txt, proj / wav_name)
-
-          asyncio.run(main())
+          if [ ! -d "$HOME/.rvc-venv" ]; then
+            cat << 'EOF' > /tmp/rvc_constraints.txt
+          numpy==1.23.5
+          torch==2.3.1
+          torchaudio==2.3.1
+          scipy<1.12
+          numba<0.60
           EOF
+            export PIP_CONSTRAINT=/tmp/rvc_constraints.txt
 
-          "$PY" /tmp/edgetts_bridge.py "$PROJ" "$VOICE_PY"
-          "$PY" "$WORDS_PY" "$PROJ"
-          cd "$PROJ"
-          node tools/capture.mjs check
-          node tools/capture.mjs cues
-          "$PY" tools/mix.py .
+            python3.10 -m venv ~/.rvc-venv
+            ~/.rvc-venv/bin/pip install "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
+            ~/.rvc-venv/bin/pip install torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
 
-      - name: Render MP4 (Software WebGL for Cloud Runner)
-        run: |
-          cd "$HOME/faceless-shorts/current-short"
-          SOFTWARE_GL=1 QS='&res=0.6&aa=0&shadow=1024' FPS=24 node tools/capture.mjs video renders/final.mp4
+            ~/.rvc-venv/bin/pip download --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
+            tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
+            rm -f /tmp/fairseq_dl/fairseq-0.12.2/pyproject.toml
+            printf 'from setuptools import setup, find_packages\nsetup(name="fairseq", version="0.12.2", packages=find_packages())\n' > /tmp/fairseq_dl/fairseq-0.12.2/setup.py
+            ~/.rvc-venv/bin/pip install --no-build-isolation --no-deps /tmp/fairseq_dl/fairseq-0.12.2
 
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: rendered-short
-          path: ~/faceless-shorts/current-short/renders/final.mp4
+            ~/.rvc-venv/bin/pip install "Cython>=3.0"
+            ~/.rvc-venv/bin/pip install --no-build-isolation "pyworld>=0.3.4" || true
+            if ! ~/.rvc-venv/bin/python -c "import pyworld" 2>/dev/null; then
+              mkdir -p ~/.rvc-venv/lib/python3.10/site-packages/pyworld
+              touch ~/.rvc-venv/lib/python3.10/site-packages/pyworld/__init__.py
+            fi
 
-      - name: Send Rendered Video to n8n Webhook
-        env:
-          CALLBACK_URL: ${{ github.event.client_payload.callback_webhook }}
-          VIDEO_ID: ${{ github.event.client_payload.video_id }}
-          VIDEO_TITLE: ${{ github.event.client_payload.title }}
-          VIDEO_DESC: ${{ github.event.client_payload.description }}
-        run: |
-          VIDEO_PATH="$HOME/faceless-shorts/current-short/renders/final.mp4"
-          ls -lh "$VIDEO_PATH"
+            ~/.rvc-venv/bin/pip install "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" "numba<0.60" soundfile av
+            ~/.rvc-venv/bin/pip install ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub fastapi uvicorn python-multipart python-dotenv wget gdown edge-tts
+            ~/.rvc-venv/bin/pip install --no-deps rvc-python
 
-          TARGET_URL="$CALLBACK_URL"
-          if [ -z "$TARGET_URL" ]; then
-            TARGET_URL="https://n8n.rafilutfi.my.id/webhook/yt-upload-faceless"
+            ~/.rvc-venv/bin/python -m rvc_python cli --help > /dev/null
+            echo "RVC CLI & SEMUA DEPENDENSI SIAP!"
           fi
 
-          curl -f -sS -X POST "$TARGET_URL" \
-            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" \
-            -F "video=@$VIDEO_PATH;type=video/mp4" \
-            -F "video_id=$VIDEO_ID" \
-            -F "title=$VIDEO_TITLE" \
-            -F "description=$VIDEO_DESC"
+          mkdir -p rvc-model
+          if [ ! -s "rvc-model/model.index" ]; then
+            ~/.rvc-venv/bin/gdown --fuzzy "https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi" -O rvc-model/model.index
+          fi
+
+      - name: Generate Paced Audio (Jeda Antar-Paragraf + RVC) & Safe-Zone Subtitles
+        env:
+          SCRIPT_TEXT: ${{ inputs.script }}
+        run: |
+          ~/.rvc-venv/bin/python scripts/audio_mastering.py
+
+      - name: Render Visual Bersih & Final Mixing
+        run: |
+          python3 scripts/post_produce.py
+
+      - name: Kirim Video Final ke Telegram & Picu Upload YT
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VIDEO_ID: ${{ inputs.video_id }}
+          SCRIPT_TEXT: ${{ inputs.script }}
+          N8N_UPLOAD_WEBHOOK: ${{ secrets.N8N_UPLOAD_WEBHOOK }}
+        run: |
+          if [ ! -s "video_final.mp4" ]; then
+            echo "ERROR: File video_final.mp4 tidak ditemukan setelah render!"
+            exit 1
+          fi
+
+          ls -lh video_final.mp4
+          export RESPONSE=$(curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
+            -F chat_id="${CHAT_ID}" \
+            -F video=@video_final.mp4 \
+            -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})")
+          echo "$RESPONSE"
+
+          if [ -n "$N8N_UPLOAD_WEBHOOK" ]; then
+            python3 -c '
+          import os, json, time, urllib.request
+          resp = json.loads(os.environ["RESPONSE"])
+          vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
+          fid = vid.get("file_id")
+          if fid:
+              data = json.dumps({
+                  "video_id": os.environ["VIDEO_ID"],
+                  "file_id": fid,
+                  "script": os.environ["SCRIPT_TEXT"]
+              }).encode()
+              for attempt in range(1, 4):
+                  try:
+                      req = urllib.request.Request(
+                          os.environ["N8N_UPLOAD_WEBHOOK"],
+                          data=data,
+                          headers={
+                              "Content-Type": "application/json",
+                              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                          }
+                      )
+                      with urllib.request.urlopen(req, timeout=20) as res:
+                          print("Webhook sukses terkirim:", res.status)
+                          break
+                  except Exception as e:
+                      print(f"Percobaan {attempt} gagal ({e}), menunggu 15 detik...")
+                      if attempt == 3:
+                          print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
+                      else:
+                          time.sleep(15)
+          '
+          fi
