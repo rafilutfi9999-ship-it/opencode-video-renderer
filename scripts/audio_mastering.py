@@ -37,13 +37,12 @@ def make_silence(duration_sec, out_wav):
     ])
 
 async def synth_tts(text, out_mp3):
-    communicate = edge_tts.Communicate(text, VOICE_NAME, rate="+2%")
+    communicate = edge_tts.Communicate(text, VOICE_NAME, rate="+4%")
     await communicate.save(out_mp3)
 
 def split_paragraphs_and_sentences(script):
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", script) if p.strip()]
     if len(paragraphs) <= 1 and len(script) > 300:
-        # Fallback jika naskah masuk sebagai satu blok tanpa \n\n: bagi per 2 kalimat
         all_sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", script) if s.strip()]
         paragraphs = [" ".join(all_sents[i:i+2]) for i in range(0, len(all_sents), 2)]
 
@@ -58,7 +57,7 @@ def build_paced_audio_and_timeline(structured_paragraphs):
     os.makedirs("/tmp/tts_parts", exist_ok=True)
     concat_files = []
     timeline_words = []
-    cursor_time = 0.25  # Lead-in hening awal 0.25s
+    cursor_time = 0.25
 
     lead_wav = "/tmp/tts_parts/lead.wav"
     make_silence(0.25, lead_wav)
@@ -76,7 +75,6 @@ def build_paced_audio_and_timeline(structured_paragraphs):
             clean_wav = f"/tmp/tts_parts/s_{idx}.wav"
             asyncio.run(synth_tts(sentence, raw_mp3))
 
-            # Pangkas ujung kosong bawaan edge-tts agar jeda kita presisi
             run_cmd([
                 "ffmpeg", "-y", "-i", raw_mp3,
                 "-af", "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB:stop_periods=1:stop_duration=0.05:stop_threshold=-45dB",
@@ -97,12 +95,10 @@ def build_paced_audio_and_timeline(structured_paragraphs):
             concat_files.append(clean_wav)
             idx += 1
 
-            # Tambahkan jeda antar-kalimat jika bukan kalimat terakhir dalam paragraf
             if s_idx < len(sentences) - 1:
                 concat_files.append(sent_pause_wav)
                 cursor_time += SENTENCE_PAUSE_SEC
 
-        # Tambahkan jeda lebih panjang antar-paragraf/babak
         if p_idx < len(structured_paragraphs) - 1:
             concat_files.append(para_pause_wav)
             cursor_time += PARAGRAPH_PAUSE_SEC
@@ -120,13 +116,14 @@ def build_paced_audio_and_timeline(structured_paragraphs):
     raw_combined_wav = "raw_voice_paced.wav"
     run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", list_txt, "-c", "copy", raw_combined_wav])
 
-    # Konversi ke RVC jika model tersedia
+    # Konversi RVC memakai preset optimal kamu (-pi -2 -ir 0.20 -fr 3 -rs 0 -rms 0.45 -pr 0.33)
     if os.path.exists("rvc-model/model.pth"):
+        print("Model RVC ditemukan, memulai konversi suara dengan preset optimal...")
         cmd_rvc = [
             os.path.expanduser("~/.rvc-venv/bin/python"), "-m", "rvc_python", "cli",
             "-i", raw_combined_wav, "-o", "voice_rvc.wav",
             "-mp", "rvc-model/model.pth", "-de", "cpu", "-me", "rmvpe",
-            "-pi", "0", "-ir", "0.5", "-pr", "0.33"
+            "-pi", "-2", "-ir", "0.20", "-fr", "3", "-rs", "0", "-rms", "0.45", "-pr", "0.33"
         ]
         if os.path.exists("rvc-model/model.index"):
             cmd_rvc.extend(["-ip", "rvc-model/model.index"])
@@ -135,12 +132,19 @@ def build_paced_audio_and_timeline(structured_paragraphs):
         except Exception as e:
             print(f"Peringatan RVC fallback ke TTS standar: {e}")
 
-    source_audio = "voice_rvc.wav" if os.path.exists("voice_rvc.wav") else raw_combined_wav
-    run_cmd([
-        "ffmpeg", "-y", "-i", source_audio,
-        "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
-        "-ar", "44100", "-ac", "2", "-codec:a", "libmp3lame", "-qscale:a", "2", FINAL_VOICE
-    ])
+    if os.path.exists("voice_rvc.wav"):
+        run_cmd([
+            "ffmpeg", "-y", "-i", "voice_rvc.wav",
+            "-af", "highpass=f=80,lowpass=f=11000,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11",
+            "-ar", "44100", "-ac", "2", "-codec:a", "libmp3lame", "-qscale:a", "2", FINAL_VOICE
+        ])
+    else:
+        run_cmd([
+            "ffmpeg", "-y", "-i", raw_combined_wav,
+            "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+            "-ar", "44100", "-ac", "2", "-codec:a", "libmp3lame", "-qscale:a", "2", FINAL_VOICE
+        ])
+
     return timeline_words, get_duration(FINAL_VOICE)
 
 def format_ass_time(seconds):
@@ -164,8 +168,6 @@ def style_chunk(words):
     return " ".join(styled)
 
 def build_safe_zone_ass(words, total_dur, hook_sentence):
-    # Safe Zone 1080x1920: MarginL=100, MarginR=100 -> Lebar area teks efektif = 880px
-    # Header di Y=240 (MarginV=240 Alignment=8), Subtitle di Y=1360 (MarginV=560 Alignment=2)
     header = """[Script Info]
 Title: Clean Safe-Zone Shorts Subtitles
 ScriptType: v4.00+
@@ -184,7 +186,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events = []
 
-    # Wrap header maksimal 24 karakter per baris (maksimal 2 baris) agar tidak pernah terpotong di tepi
     clean_hook = hook_sentence.strip()
     wrapped_lines = textwrap.wrap(clean_hook.upper(), width=24)[:2]
     formatted_header = r"\N".join(wrapped_lines)
@@ -193,7 +194,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         f"HeaderSafe,,0,0,0,,{{\\fad(180,250)}}{formatted_header}"
     )
 
-    # Subtitle maksimal 3 kata per ketukan (atau maksimal 22 karakter) agar selalu 1-2 baris rapi
     i = 0
     while i < len(words):
         chunk = [words[i]]
@@ -208,7 +208,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         end_t = chunk[-1][2]
         if j < len(words):
             next_start = words[j][1]
-            # Hanya sambung jika bukan jeda antar-kalimat/paragraf
             if (next_start - end_t) < 0.25:
                 end_t = next_start
 
@@ -227,4 +226,4 @@ if __name__ == "__main__":
     words, total_dur = build_paced_audio_and_timeline(structured)
     first_sent = structured[0][0] if structured else "BAGAIMANA JIKA INI TERJADI?"
     build_safe_zone_ass(words, total_dur, first_sent)
-    print(f"Audio berjeda & safe-zone subtitles selesai (durasi total: {total_dur:.2f}s).")
+    print(f"Audio berjeda + RVC preset optimal & safe-zone subtitles selesai ({total_dur:.2f}s).")
