@@ -53,10 +53,10 @@ def render_clean_visual(dur):
             "-an", "visual_clean.mp4"
         ])
     else:
-        # Perbaikan: [0:a] untuk input audio pertama, serta progress bar memakai overlay dinamis yang valid di FFmpeg
+        # Di filter geq FFmpeg, variabel waktu wajib huruf kapital 'T' (bukan 't')
         fc = (
             f"color=c=#0D1117:s=1080x1920:r=30:d={dur:.3f},"
-            "geq=r='13+10*sin(2*PI*(X/1080+t/14))':g='17+14*cos(2*PI*(Y/1920+t/12))':b='26+22*sin(2*PI*((X+Y)/2400+t/10))',"
+            "geq=r='13+10*sin(2*PI*(X/1080+T/14))':g='17+14*cos(2*PI*(Y/1920+T/12))':b='26+22*sin(2*PI*((X+Y)/2400+T/10))',"
             "vignette=PI/4[bg];"
             "[bg]drawbox=x=80:y=420:w=920:h=820:color=#161B22@0.85:t=fill,"
             "drawbox=x=80:y=420:w=920:h=820:color=#30363D@0.9:t=3[card];"
