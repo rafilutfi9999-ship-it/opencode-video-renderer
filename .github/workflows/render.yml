@@ -31,19 +31,22 @@ jobs:
           mkdir -p engine/faceless-shorts
           unzip -q faceless-shorts-skill.zip -d engine/faceless-shorts
 
-      - name: Cache Kokoro & Whisper Models
+      - name: Cache Whisper Models
         id: cache-models
         uses: actions/cache@v4
         with:
           path: ~/.faceless-shorts
-          key: faceless-models-v2
+          key: faceless-models-edgetts-v1
 
-      - name: Setup Faceless Environment
+      - name: Setup Faceless Environment & Edge-TTS
         run: |
           ENGINE_DIR=$(find engine/faceless-shorts -name "setup.sh" -exec dirname {} \; | head -n 1)
           sed -i "s/'small.en'/'small'/g" "$ENGINE_DIR/setup.sh"
           sed -i "s/'small.en'/'small'/g" "$ENGINE_DIR/words.py"
           bash "$ENGINE_DIR/setup.sh"
+
+          PY=$(find "$PWD/engine/faceless-shorts" -name "py" | head -n 1)
+          "$PY" -m pip install -q edge-tts
 
       - name: Create Project & Inject AI Script/Shots
         env:
@@ -57,14 +60,106 @@ jobs:
           printf '%s' "$SCRIPT_JSON" > "$PROJ/script.json"
           printf '%s\n' "$SHOTS_JS" > "$PROJ/src/shots.js"
 
-      - name: Generate Voice, Word Timings, Cues & Audio Mix
+      - name: Generate Edge-TTS (Indonesian), Word Timings, Cues & Audio Mix
         run: |
           PROJ="$HOME/faceless-shorts/current-short"
           PY=$(find "$PWD/engine/faceless-shorts" -name "py" | head -n 1)
           VOICE_PY=$(find "$PWD/engine/faceless-shorts" -name "voice.py" | head -n 1)
           WORDS_PY=$(find "$PWD/engine/faceless-shorts" -name "words.py" | head -n 1)
 
-          "$PY" "$VOICE_PY" "$PROJ"
+          cat << 'EOF' > /tmp/edgetts_bridge.py
+          import asyncio, json, sys, subprocess
+          from pathlib import Path
+          import edge_tts
+
+          VOICE = "id-ID-ArdiNeural"
+          RATE = "+12%"
+          PITCH = "-2Hz"
+
+          proj = Path(sys.argv[1])
+          script_data = json.loads((proj / "script.json").read_text(encoding="utf-8"))
+
+          segments = []
+          if isinstance(script_data, list):
+              segments = script_data
+          elif isinstance(script_data, dict):
+              for key in ("beats", "scenes", "segments", "lines", "shots", "script"):
+                  if isinstance(script_data.get(key), list):
+                      segments = script_data[key]
+                      break
+
+          orig_voice = Path(sys.argv[2]).read_text(encoding="utf-8", errors="ignore")
+          out_dir = proj / "audio"
+          if "voice" in orig_voice and not (proj / "audio").exists():
+              out_dir = proj / "voice"
+          out_dir.mkdir(parents=True, exist_ok=True)
+
+          single_file = (
+              ("voice.wav" in orig_voice or "narration.wav" in orig_voice)
+              and "beat_" not in orig_voice
+              and "seg_" not in orig_voice
+              and "line_" not in orig_voice
+          )
+
+          texts = []
+          for idx, item in enumerate(segments):
+              if isinstance(item, str):
+                  txt = item
+              elif isinstance(item, dict):
+                  txt = (
+                      item.get("text")
+                      or item.get("narration")
+                      or item.get("line")
+                      or item.get("voiceover")
+                      or item.get("caption")
+                      or ""
+                  )
+              else:
+                  txt = ""
+              txt = str(txt).strip()
+              if txt:
+                  texts.append((idx, txt))
+
+          if not texts and isinstance(script_data, dict) and script_data.get("text"):
+              texts.append((0, str(script_data["text"]).strip()))
+
+          async def synth_to_wav(text_str, wav_path):
+              mp3_tmp = wav_path.with_suffix(".mp3")
+              communicate = edge_tts.Communicate(text_str, VOICE, rate=RATE, pitch=PITCH)
+              await communicate.save(str(mp3_tmp))
+              subprocess.run(
+                  ["ffmpeg", "-y", "-i", str(mp3_tmp), "-ar", "24000", "-ac", "1", str(wav_path)],
+                  check=True,
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              )
+              mp3_tmp.unlink(missing_ok=True)
+
+          async def main():
+              if single_file:
+                  full_text = " ".join(t for _, t in texts)
+                  target = proj / ("narration.wav" if "narration.wav" in orig_voice else "voice.wav")
+                  await synth_to_wav(full_text, target)
+              else:
+                  prefix = (
+                      "beat_" if "beat_" in orig_voice
+                      else ("seg_" if "seg_" in orig_voice
+                      else ("line_" if "line_" in orig_voice else ""))
+                  )
+                  pad = (
+                      3 if f"{prefix}000" in orig_voice or "03d" in orig_voice
+                      else (2 if f"{prefix}00" in orig_voice or "02d" in orig_voice else 0)
+                  )
+                  for idx, txt in texts:
+                      num = f"{idx:0{pad}d}" if pad else str(idx)
+                      wav_name = f"{prefix}{num}.wav"
+                      await synth_to_wav(txt, out_dir / wav_name)
+                      await synth_to_wav(txt, proj / wav_name)
+
+          asyncio.run(main())
+          EOF
+
+          "$PY" /tmp/edgetts_bridge.py "$PROJ" "$VOICE_PY"
           "$PY" "$WORDS_PY" "$PROJ"
           cd "$PROJ"
           node tools/capture.mjs check
