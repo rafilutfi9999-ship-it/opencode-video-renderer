@@ -15,36 +15,28 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Setup Python 3.10 untuk RVC
+      - name: Setup Python 3.10 untuk RVC & Renderer
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
-      - name: Cache Environment, Model Whisper, & RVC
+      - name: Cache Environment RVC
         uses: actions/cache@v4
         with:
           path: |
-            ~/.faceless-shorts
             ~/.cache/huggingface
             ~/.rvc-venv
           key: faceless-shorts-rvc-env-v10
 
-      - name: Install System Dependencies, OpenCode, & Edge-TTS
+      - name: Install System Dependencies
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg build-essential
-          npm install -g opencode-ai
-          pip install edge-tts
 
       - name: Siapkan Environment RVC (CPU) & Download Index
         run: |
@@ -76,7 +68,7 @@ jobs:
             fi
 
             ~/.rvc-venv/bin/pip install "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" "numba<0.60" soundfile av
-            ~/.rvc-venv/bin/pip install ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub fastapi uvicorn python-multipart python-dotenv wget gdown
+            ~/.rvc-venv/bin/pip install ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub fastapi uvicorn python-multipart python-dotenv wget gdown edge-tts
             ~/.rvc-venv/bin/pip install --no-deps rvc-python
 
             ~/.rvc-venv/bin/python -m rvc_python cli --help > /dev/null
@@ -88,88 +80,14 @@ jobs:
             ~/.rvc-venv/bin/gdown --id 1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi -O rvc-model/model.index
           fi
 
-      - name: Pasang Akun, Izin Otomatis, & Skill Faceless Shorts
-        env:
-          OPENCODE_AUTH_JSON: ${{ secrets.OPENCODE_AUTH_JSON }}
-        run: |
-          mkdir -p ~/.local/share/opencode ~/.config/opencode/skills/faceless-shorts /tmp/skill_extract
-          printf '%s' "$OPENCODE_AUTH_JSON" > ~/.local/share/opencode/auth.json
-          cat << 'EOF' > ~/.config/opencode/opencode.json
-          {
-            "$schema": "https://opencode.ai/config.json",
-            "permission": "allow"
-          }
-          EOF
-          unzip -q faceless-shorts-skill.zip -d /tmp/skill_extract
-          SKILL_DIR=$(find /tmp/skill_extract -name "SKILL.md" -exec dirname {} \; | head -n 1)
-          cp -a "$SKILL_DIR"/. ~/.config/opencode/skills/faceless-shorts/
-          cat << 'EOF' >> ~/.config/opencode/skills/faceless-shorts/SKILL.md
-
-          ## ATURAN WAJIB KODE KANVAS (ANTI REFERENCE ERROR)
-          - JANGAN PERNAH memanggil fungsi helper `circle()`, `rr()`, atau konstanta `TAU` tanpa mendefinisikannya terlebih dahulu di bagian paling atas file JS scene!
-          - Selalu definisikan di baris awal file scene:
-            `const TAU = Math.PI * 2;`
-            `const circle = (ctx, x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); };`
-            `const rr = (ctx, x, y, w, h, r = 0) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };`
-          EOF
-
-      - name: Siapkan Environment Skill (Python)
-        run: |
-          bash ~/.config/opencode/skills/faceless-shorts/scripts/setup.sh
-
-      - name: Generate Audio Narasi & Mastering (Edge-TTS + RVC + Whisper Subtitle)
+      - name: Generate Paced Audio (Jeda Antar-Paragraf + RVC) & Safe-Zone Subtitles
         env:
           SCRIPT_TEXT: ${{ inputs.script }}
         run: |
-          edge-tts --voice id-ID-ArdiNeural --rate="+4%" --text "$SCRIPT_TEXT" --write-media raw_voice.mp3
-          if [ -f "rvc-model/model.pth" ]; then
-            echo "Model RVC ditemukan, memulai konversi suara dengan preset optimal..."
-            ffmpeg -y -i raw_voice.mp3 -ar 44100 -ac 1 raw_voice.wav
-            INDEX_ARG=""
-            if [ -f "rvc-model/model.index" ]; then
-              INDEX_ARG="-ip rvc-model/model.index"
-            fi
-            ~/.rvc-venv/bin/python -m rvc_python cli \
-              -i raw_voice.wav \
-              -o voice_rvc.wav \
-              -mp rvc-model/model.pth \
-              $INDEX_ARG \
-              -de cpu \
-              -me rmvpe \
-              -pi -2 \
-              -ir 0.20 \
-              -fr 3 \
-              -rs 0 \
-              -rms 0.45 \
-              -pr 0.33
-
-            if [ -f "voice_rvc.wav" ]; then
-              ffmpeg -y -i voice_rvc.wav -af "highpass=f=80,lowpass=f=11000,afftdn=nf=-25" -codec:a libmp3lame -qscale:a 2 voice.mp3
-            else
-              echo "Output RVC tidak terbentuk, memakai suara standar."
-              cp raw_voice.mp3 voice.mp3
-            fi
-          else
-            echo "Model RVC tidak ditemukan, memakai suara standar."
-            cp raw_voice.mp3 voice.mp3
-          fi
-
           ~/.rvc-venv/bin/python scripts/audio_mastering.py
 
-      - name: Render Animasi 2D dengan OpenCode
-        env:
-          SCRIPT_TEXT: ${{ inputs.script }}
+      - name: Render Visual Bersih & Final Mixing
         run: |
-          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Gunakan skill faceless-shorts gaya flat 2D explainer (ringan, maksimal 4-5 komponen kit sederhana, tanpa objek 3D berat, TANPA teks subtitle bawaan karena subtitle akan dirender terpisah) rasio vertikal 9:16 untuk naskah berikut: '$SCRIPT_TEXT'. PENTING: Sebelum menulis kode animasi, pastikan semua helper seperti TAU, circle(), dan rr() didefinisikan eksplisit di dalam skrip atau gunakan API standar Canvas 2D agar 'node tools/capture.mjs check' langsung lolos tanpa ReferenceError. Gunakan file audio voice.mp3 yang ada di folder kerja saat ini dan simpan video finalnya ke raw_visual.mp4 di folder kerja saat ini."
-
-      - name: Post-Production (Dynamic Motion, Highlight Subtitles, & Audio Ducking)
-        run: |
-          if [ ! -f "raw_visual.mp4" ]; then
-            FOUND_MP4=$(find . -maxdepth 4 -name "*.mp4" -type f -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
-            if [ -n "$FOUND_MP4" ] && [ -f "$FOUND_MP4" ]; then
-              cp "$FOUND_MP4" raw_visual.mp4
-            fi
-          fi
           python3 scripts/post_produce.py
 
       - name: Kirim Video Final ke Telegram & Picu Upload YT
@@ -180,17 +98,8 @@ jobs:
           SCRIPT_TEXT: ${{ inputs.script }}
           N8N_UPLOAD_WEBHOOK: ${{ secrets.N8N_UPLOAD_WEBHOOK }}
         run: |
-          if [ ! -f "video_final.mp4" ]; then
-            FOUND_MP4=$(find . -maxdepth 4 -name "*.mp4" -type f -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
-            if [ -n "$FOUND_MP4" ] && [ -f "$FOUND_MP4" ]; then
-              echo "Video ditemukan di $FOUND_MP4, menyalin ke video_final.mp4..."
-              cp "$FOUND_MP4" video_final.mp4
-            fi
-          fi
-
           if [ ! -s "video_final.mp4" ]; then
             echo "ERROR: File video_final.mp4 tidak ditemukan setelah render!"
-            find . -maxdepth 4 -ls
             exit 1
           fi
 
@@ -198,12 +107,12 @@ jobs:
           export RESPONSE=$(curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
-            -F caption="Video 2D selesai dirender dari Cloud! (${VIDEO_ID})")
+            -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})")
           echo "$RESPONSE"
 
           if [ -n "$N8N_UPLOAD_WEBHOOK" ]; then
             python3 -c '
-          import os, json, urllib.request
+          import os, json, time, urllib.request
           resp = json.loads(os.environ["RESPONSE"])
           vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
           fid = vid.get("file_id")
@@ -213,14 +122,24 @@ jobs:
                   "file_id": fid,
                   "script": os.environ["SCRIPT_TEXT"]
               }).encode()
-              req = urllib.request.Request(
-                  os.environ["N8N_UPLOAD_WEBHOOK"],
-                  data=data,
-                  headers={
-                      "Content-Type": "application/json",
-                      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-                  }
-              )
-              urllib.request.urlopen(req, timeout=15)
+              for attempt in range(1, 4):
+                  try:
+                      req = urllib.request.Request(
+                          os.environ["N8N_UPLOAD_WEBHOOK"],
+                          data=data,
+                          headers={
+                              "Content-Type": "application/json",
+                              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                          }
+                      )
+                      with urllib.request.urlopen(req, timeout=20) as res:
+                          print("Webhook sukses terkirim:", res.status)
+                          break
+                  except Exception as e:
+                      print(f"Percobaan {attempt} gagal ({e}), menunggu 15 detik...")
+                      if attempt == 3:
+                          print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
+                      else:
+                          time.sleep(15)
           '
           fi
