@@ -2,7 +2,7 @@ name: Render Faceless Short
 
 on:
   repository_dispatch:
-    types: [render_faceless_short]
+    types: [Render_Faceless_Short]
 
 jobs:
   render:
@@ -91,32 +91,15 @@ jobs:
         run: |
           VIDEO_PATH="$HOME/faceless-shorts/current-short/renders/final.mp4"
           ls -lh "$VIDEO_PATH"
-          VIDEO_URL=$(curl -sS -F "reqtype=fileupload" -F "time=1h" -F "fileToUpload=@$VIDEO_PATH" https://litterbox.catbox.moe/resources/internals/api.php)
-          echo "Uploaded VIDEO_URL: $VIDEO_URL"
 
           TARGET_URL="$CALLBACK_URL"
           if [ -z "$TARGET_URL" ]; then
             TARGET_URL="https://n8n.rafilutfi.my.id/webhook/yt-upload-faceless"
           fi
 
-          EXPORT_VIDEO_URL="$VIDEO_URL" TARGET_URL="$TARGET_URL" python3 -c '
-          import json, os, urllib.request
-          url = os.environ["TARGET_URL"]
-          payload = {
-              "video_id": os.environ.get("VIDEO_ID", ""),
-              "video_url": os.environ.get("EXPORT_VIDEO_URL", ""),
-              "title": os.environ.get("VIDEO_TITLE", ""),
-              "description": os.environ.get("VIDEO_DESC", "")
-          }
-          req = urllib.request.Request(
-              url,
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-              },
-              method="POST"
-          )
-          with urllib.request.urlopen(req, timeout=30) as resp:
-              print("Webhook status:", resp.status)
-          '
+          curl -f -sS -X POST "$TARGET_URL" \
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" \
+            -F "video=@$VIDEO_PATH;type=video/mp4" \
+            -F "video_id=$VIDEO_ID" \
+            -F "title=$VIDEO_TITLE" \
+            -F "description=$VIDEO_DESC"
