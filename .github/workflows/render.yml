@@ -69,15 +69,52 @@ jobs:
           node tools/capture.mjs check
           node tools/capture.mjs cues
           "$PY" tools/mix.py .
-          
+
       - name: Render MP4 (Software WebGL for Cloud Runner)
         run: |
           cd "$HOME/faceless-shorts/current-short"
           SOFTWARE_GL=1 QS='&res=0.6&aa=0&shadow=1024' FPS=24 node tools/capture.mjs video renders/final.mp4
 
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-short
+          path: ~/faceless-shorts/current-short/renders/final.mp4
+
       - name: Send Rendered Video to n8n Webhook
+        env:
+          CALLBACK_URL: ${{ github.event.client_payload.callback_webhook }}
+          VIDEO_ID: ${{ github.event.client_payload.video_id }}
+          VIDEO_TITLE: ${{ github.event.client_payload.title }}
+          VIDEO_DESC: ${{ github.event.client_payload.description }}
         run: |
-          VIDEO_URL=$(curl -sF "reqtype=fileupload" -F "time=1h" -F "fileToUpload=@$HOME/faceless-shorts/current-short/renders/final.mp4" https://litterbox.catbox.moe/resources/internals/api.php)
-          curl -X POST "${{ github.event.client_payload.callback_webhook }}" \
-            -H "Content-Type: application/json" \
-            -d "{\"video_url\": \"$VIDEO_URL\", \"title\": \"${{ github.event.client_payload.title }}\", \"description\": \"${{ github.event.client_payload.description }}\"}"
+          VIDEO_PATH="$HOME/faceless-shorts/current-short/renders/final.mp4"
+          ls -lh "$VIDEO_PATH"
+          VIDEO_URL=$(curl -sS -F "reqtype=fileupload" -F "time=1h" -F "fileToUpload=@$VIDEO_PATH" https://litterbox.catbox.moe/resources/internals/api.php)
+          echo "Uploaded VIDEO_URL: $VIDEO_URL"
+
+          TARGET_URL="$CALLBACK_URL"
+          if [ -z "$TARGET_URL" ]; then
+            TARGET_URL="https://n8n.rafilutfi.my.id/webhook/yt-upload-faceless"
+          fi
+
+          EXPORT_VIDEO_URL="$VIDEO_URL" TARGET_URL="$TARGET_URL" python3 - << 'EOF'
+import json, os, urllib.request
+
+url = os.environ["TARGET_URL"]
+payload = {
+    "video_id": os.environ.get("VIDEO_ID", ""),
+    "video_url": os.environ.get("EXPORT_VIDEO_URL", ""),
+    "title": os.environ.get("VIDEO_TITLE", ""),
+    "description": os.environ.get("VIDEO_DESC", "")
+}
+
+req = urllib.request.Request(
+    url,
+    data=json.dumps(payload).encode("utf-8"),
+    headers={"Content-Type": "application/json"},
+    method="POST"
+)
+with urllib.request.urlopen(req, timeout=30) as resp:
+    print("Webhook status:", resp.status)
+EOF
