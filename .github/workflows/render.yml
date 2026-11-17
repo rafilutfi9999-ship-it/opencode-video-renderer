@@ -46,15 +46,16 @@ jobs:
           bash "$ENGINE_DIR/setup.sh"
 
       - name: Create Project & Inject AI Script/Shots
+        env:
+          SCRIPT_JSON: ${{ toJSON(github.event.client_payload.script_json) }}
+          SHOTS_JS: ${{ github.event.client_payload.shots_js }}
+          STYLE: ${{ github.event.client_payload.style || 'tall-tale' }}
         run: |
           ENGINE_DIR=$(find engine/faceless-shorts -name "new_video.sh" -exec dirname {} \; | head -n 1)
-          STYLE="${{ github.event.client_payload.style || 'tall-tale' }}"
           bash "$ENGINE_DIR/new_video.sh" "$STYLE" current-short
           PROJ="$HOME/faceless-shorts/current-short"
-          echo '${{ toJSON(github.event.client_payload.script_json) }}' > "$PROJ/script.json"
-          cat << 'EOF' > "$PROJ/src/shots.js"
-          ${{ github.event.client_payload.shots_js }}
-          EOF
+          printf '%s' "$SCRIPT_JSON" > "$PROJ/script.json"
+          printf '%s\n' "$SHOTS_JS" > "$PROJ/src/shots.js"
 
       - name: Generate Voice, Word Timings, Cues & Audio Mix
         run: |
@@ -98,23 +99,21 @@ jobs:
             TARGET_URL="https://n8n.rafilutfi.my.id/webhook/yt-upload-faceless"
           fi
 
-          EXPORT_VIDEO_URL="$VIDEO_URL" TARGET_URL="$TARGET_URL" python3 - << 'EOF'
-import json, os, urllib.request
-
-url = os.environ["TARGET_URL"]
-payload = {
-    "video_id": os.environ.get("VIDEO_ID", ""),
-    "video_url": os.environ.get("EXPORT_VIDEO_URL", ""),
-    "title": os.environ.get("VIDEO_TITLE", ""),
-    "description": os.environ.get("VIDEO_DESC", "")
-}
-
-req = urllib.request.Request(
-    url,
-    data=json.dumps(payload).encode("utf-8"),
-    headers={"Content-Type": "application/json"},
-    method="POST"
-)
-with urllib.request.urlopen(req, timeout=30) as resp:
-    print("Webhook status:", resp.status)
-EOF
+          EXPORT_VIDEO_URL="$VIDEO_URL" TARGET_URL="$TARGET_URL" python3 -c '
+          import json, os, urllib.request
+          url = os.environ["TARGET_URL"]
+          payload = {
+              "video_id": os.environ.get("VIDEO_ID", ""),
+              "video_url": os.environ.get("EXPORT_VIDEO_URL", ""),
+              "title": os.environ.get("VIDEO_TITLE", ""),
+              "description": os.environ.get("VIDEO_DESC", "")
+          }
+          req = urllib.request.Request(
+              url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST"
+          )
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              print("Webhook status:", resp.status)
+          '
