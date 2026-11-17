@@ -37,7 +37,6 @@ def render_clean_visual(dur):
     bg_video = find_asset("assets/bg_video/*.mp4")
 
     if bg_video:
-        # Gunakan footage latar konsisten dari assets/bg_video/ dengan vignette & slow zoom
         vf = (
             "scale=1080:1920:force_original_aspect_ratio=increase,"
             "crop=1080:1920,"
@@ -54,19 +53,17 @@ def render_clean_visual(dur):
             "-an", "visual_clean.mp4"
         ])
     else:
-        # Latar gelap bertekstur sinematik (100% bersih tanpa karakter acak) + bingkai safe-zone + audio waveform halus di tengah
+        # Perbaikan: [0:a] untuk input audio pertama, serta progress bar memakai overlay dinamis yang valid di FFmpeg
         fc = (
             f"color=c=#0D1117:s=1080x1920:r=30:d={dur:.3f},"
             "geq=r='13+10*sin(2*PI*(X/1080+t/14))':g='17+14*cos(2*PI*(Y/1920+t/12))':b='26+22*sin(2*PI*((X+Y)/2400+t/10))',"
             "vignette=PI/4[bg];"
-            # Bingkai card area aman tengah (X=80..1000, Y=420..1240)
             "[bg]drawbox=x=80:y=420:w=920:h=820:color=#161B22@0.85:t=fill,"
             "drawbox=x=80:y=420:w=920:h=820:color=#30363D@0.9:t=3[card];"
-            # Waveform suara narator halus di dalam area card tengah (Y=830)
-            f"[1:a]showwaves=s=820x180:mode=cline:rate=30:colors=#38BDF8@0.85:scale=sqrt[wave];"
+            "[0:a]showwaves=s=820x180:mode=cline:rate=30:colors=#38BDF8@0.85:scale=sqrt[wave];"
             "[card][wave]overlay=x=130:y=740:shortest=1[framed];"
-            # Progress bar tipis di bawah card (Y=1234)
-            f"[framed]drawbox=x=80:y=1234:w='920*(t/{dur:.3f})':h=6:color=#FACC15@0.95:t=fill,"
+            f"color=c=#FACC15:s=920x6:r=30:d={dur:.3f}[bar];"
+            f"[framed][bar]overlay=x='-920+920*(t/{dur:.3f})':y=1234:shortest=1,"
             f"ass={ASS_FILE}[vout]"
         )
         run_cmd([
@@ -80,7 +77,6 @@ def render_clean_visual(dur):
 def mix_audio_layers(dur, whoosh_path):
     bgm_path = find_asset("assets/bgm/*.mp3") or find_asset("assets/bgm/*.wav")
 
-    # SFX whoosh halus di pembukaan (0.05s) dan transisi tengah (~50% durasi)
     t1 = 50
     t2 = int(dur * 0.50 * 1000)
 
