@@ -22,9 +22,14 @@ jobs:
       - name: Install Chrome & FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg wget
+          sudo apt-get install -y ffmpeg wget unzip
           wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
           sudo dpkg -i google-chrome-stable_current_amd64.deb || sudo apt-get -f install -y
+
+      - name: Extract Faceless Shorts Engine
+        run: |
+          mkdir -p engine/faceless-shorts
+          unzip -q faceless-shorts-skill.zip -d engine/faceless-shorts
 
       - name: Cache Kokoro & Whisper Models
         id: cache-models
@@ -35,14 +40,16 @@ jobs:
 
       - name: Setup Faceless Environment
         run: |
-          sed -i "s/'small.en'/'small'/g" engine/faceless-shorts/scripts/setup.sh
-          sed -i "s/'small.en'/'small'/g" engine/faceless-shorts/scripts/words.py
-          bash engine/faceless-shorts/scripts/setup.sh
+          ENGINE_DIR=$(find engine/faceless-shorts -name "setup.sh" -exec dirname {} \; | head -n 1)
+          sed -i "s/'small.en'/'small'/g" "$ENGINE_DIR/setup.sh"
+          sed -i "s/'small.en'/'small'/g" "$ENGINE_DIR/words.py"
+          bash "$ENGINE_DIR/setup.sh"
 
       - name: Create Project & Inject AI Script/Shots
         run: |
+          ENGINE_DIR=$(find engine/faceless-shorts -name "new_video.sh" -exec dirname {} \; | head -n 1)
           STYLE="${{ github.event.client_payload.style || 'tall-tale' }}"
-          bash engine/faceless-shorts/scripts/new_video.sh "$STYLE" current-short
+          bash "$ENGINE_DIR/new_video.sh" "$STYLE" current-short
           PROJ="$HOME/faceless-shorts/current-short"
           echo '${{ toJSON(github.event.client_payload.script_json) }}' > "$PROJ/script.json"
           cat << 'EOF' > "$PROJ/src/shots.js"
@@ -52,28 +59,23 @@ jobs:
       - name: Generate Word Timings, Cues & Audio Mix (Indonesian TTS)
         run: |
           PROJ="$HOME/faceless-shorts/current-short"
-          PY="engine/faceless-shorts/scripts/py"
+          PY=$(find "$PWD/engine/faceless-shorts" -name "py" | head -n 1)
+          WORDS_PY=$(find "$PWD/engine/faceless-shorts" -name "words.py" | head -n 1)
           curl -sSL "${{ github.event.client_payload.audio_url }}" -o "$PROJ/input_tts.mp3"
-          $PY engine/faceless-shorts/scripts/words.py "$PROJ" --audio "$PROJ/input_tts.mp3"
+          "$PY" "$WORDS_PY" "$PROJ" --audio "$PROJ/input_tts.mp3"
           cd "$PROJ"
           node tools/capture.mjs check
           node tools/capture.mjs cues
-          $OLDPWD/$PY tools/mix.py .
+          "$PY" tools/mix.py .
 
       - name: Render MP4 (Software WebGL for Cloud Runner)
         run: |
           cd "$HOME/faceless-shorts/current-short"
           SOFTWARE_GL=1 QS='&res=0.6&aa=0&shadow=1024' FPS=24 node tools/capture.mjs video renders/final.mp4
 
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: rendered-short
-          path: ~/faceless-shorts/current-short/renders/final.mp4
-          
       - name: Send Rendered Video to n8n Webhook
-              run: |
-                VIDEO_URL=$(curl -sF "reqtype=fileupload" -F "time=1h" -F "fileToUpload=@$HOME/faceless-shorts/current-short/renders/final.mp4" https://litterbox.catbox.moe/resources/internals/api.php)
-                curl -X POST "${{ github.event.client_payload.callback_webhook }}" \
-                  -H "Content-Type: application/json" \
+        run: |
+          VIDEO_URL=$(curl -sF "reqtype=fileupload" -F "time=1h" -F "fileToUpload=@$HOME/faceless-shorts/current-short/renders/final.mp4" https://litterbox.catbox.moe/resources/internals/api.php)
+          curl -X POST "${{ github.event.client_payload.callback_webhook }}" \
+            -H "Content-Type: application/json" \
             -d "{\"video_url\": \"$VIDEO_URL\", \"title\": \"${{ github.event.client_payload.title }}\", \"description\": \"${{ github.event.client_payload.description }}\"}"
