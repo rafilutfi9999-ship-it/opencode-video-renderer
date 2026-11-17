@@ -38,7 +38,7 @@ jobs:
             ~/.faceless-shorts
             ~/.cache/huggingface
             ~/.rvc-venv
-          key: faceless-shorts-rvc-env-v9
+          key: faceless-shorts-rvc-env-v10
 
       - name: Install System Dependencies, OpenCode, & Edge-TTS
         run: |
@@ -46,7 +46,7 @@ jobs:
           npm install -g opencode-ai
           pip install edge-tts
 
-      - name: Siapkan Environment RVC (CPU)
+      - name: Siapkan Environment RVC (CPU) & Download Index
         run: |
           if [ ! -d "$HOME/.rvc-venv" ]; then
             cat << 'EOF' > /tmp/rvc_constraints.txt
@@ -76,11 +76,16 @@ jobs:
             fi
 
             ~/.rvc-venv/bin/pip install "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" "numba<0.60" soundfile av
-            ~/.rvc-venv/bin/pip install ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub fastapi uvicorn python-multipart python-dotenv wget
+            ~/.rvc-venv/bin/pip install ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub fastapi uvicorn python-multipart python-dotenv wget gdown
             ~/.rvc-venv/bin/pip install --no-deps rvc-python
 
             ~/.rvc-venv/bin/python -m rvc_python cli --help > /dev/null
             echo "RVC CLI & SEMUA DEPENDENSI SIAP!"
+          fi
+
+          mkdir -p rvc-model
+          if [ ! -f "rvc-model/model.index" ]; then
+            ~/.rvc-venv/bin/gdown --id 1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi -O rvc-model/model.index
           fi
 
       - name: Pasang Akun, Izin Otomatis, & Skill Faceless Shorts
@@ -118,15 +123,28 @@ jobs:
         run: |
           edge-tts --voice id-ID-ArdiNeural --rate="+4%" --text "$SCRIPT_TEXT" --write-media raw_voice.mp3
           if [ -f "rvc-model/model.pth" ]; then
-            echo "Model RVC ditemukan, memulai konversi suara..."
+            echo "Model RVC ditemukan, memulai konversi suara dengan preset optimal..."
             ffmpeg -y -i raw_voice.mp3 -ar 44100 -ac 1 raw_voice.wav
             INDEX_ARG=""
             if [ -f "rvc-model/model.index" ]; then
               INDEX_ARG="-ip rvc-model/model.index"
             fi
-            ~/.rvc-venv/bin/python -m rvc_python cli -i raw_voice.wav -o voice_rvc.wav -mp rvc-model/model.pth $INDEX_ARG -de cpu -me rmvpe -pi 0
+            ~/.rvc-venv/bin/python -m rvc_python cli \
+              -i raw_voice.wav \
+              -o voice_rvc.wav \
+              -mp rvc-model/model.pth \
+              $INDEX_ARG \
+              -de cpu \
+              -me rmvpe \
+              -pi -2 \
+              -ir 0.20 \
+              -fr 3 \
+              -rs 0 \
+              -rms 0.45 \
+              -pr 0.33
+
             if [ -f "voice_rvc.wav" ]; then
-              ffmpeg -y -i voice_rvc.wav -codec:a libmp3lame -qscale:a 2 voice.mp3
+              ffmpeg -y -i voice_rvc.wav -af "highpass=f=80,lowpass=f=11000,afftdn=nf=-25" -codec:a libmp3lame -qscale:a 2 voice.mp3
             else
               echo "Output RVC tidak terbentuk, memakai suara standar."
               cp raw_voice.mp3 voice.mp3
