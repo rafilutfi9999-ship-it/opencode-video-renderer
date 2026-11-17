@@ -1,9 +1,7 @@
 import os
 import glob
-import math
 import subprocess
 
-RAW_VIDEO = "raw_visual.mp4"
 VOICE_AUDIO = "voice.mp3"
 ASS_FILE = "subtitles.ass"
 FINAL_VIDEO = "video_final.mp4"
@@ -27,77 +25,78 @@ def ensure_sfx_assets():
     whoosh_path = find_asset("assets/sfx/*whoosh*.*")
     if not whoosh_path:
         whoosh_path = "assets/sfx/auto_whoosh.wav"
-        # Generate efek whoosh halus sintetis via FFmpeg pink noise + bandpass sweep
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "anoisesrc=d=0.45:c=pink:r=44100:a=0.35",
-            "-af", "bandpass=f=750:w=500,afade=t=in:st=0:d=0.18,afade=t=out:st=0.22:d=0.23,volume=0.55",
+            "-i", "anoisesrc=d=0.40:c=pink:r=44100:a=0.30",
+            "-af", "bandpass=f=700:w=450,afade=t=in:st=0:d=0.15,afade=t=out:st=0.20:d=0.20,volume=0.45",
             whoosh_path
         ])
     return whoosh_path
 
-def build_dynamic_visual_and_subtitles(dur):
-    # Variasi kamera dinamis (zoom-in halus, zoom-out, pan kiri/kanan, micro-shake di 45%-80% durasi twist)
-    # Menggunakan ekspresi periodik berbasis waktu 't' pada scale+crop 1080x1920 sehingga 100% stabil di semua durasi
-    zoom_expr = (
-        "1.06 + 0.045*sin(2*PI*t/6.5) + "
-        "if(between(t,{t_twist_start},{t_twist_end}), 0.03*abs(sin(2*PI*t*3.5)), 0)"
-    ).format(t_twist_start=dur * 0.42, t_twist_end=dur * 0.82)
+def render_clean_visual(dur):
+    bg_video = find_asset("assets/bg_video/*.mp4")
 
-    pan_x = (
-        "(iw-ow)/2 + ((iw-ow)*0.38)*sin(2*PI*t/7.5) + "
-        "if(between(t,{t_twist_start},{t_twist_end}), 14*sin(2*PI*t*14), 0)"
-    ).format(t_twist_start=dur * 0.42, t_twist_end=dur * 0.82)
-
-    pan_y = (
-        "(ih-oh)/2 + ((ih-oh)*0.35)*cos(2*PI*t/8.5) + "
-        "if(between(t,{t_twist_start},{t_twist_end}), 10*cos(2*PI*t*16), 0)"
-    ).format(t_twist_start=dur * 0.42, t_twist_end=dur * 0.82)
-
-    vf_parts = [
-        "scale=1080:1920:force_original_aspect_ratio=increase",
-        "crop=1080:1920",
-        f"scale=w='trunc(1080*({zoom_expr})/2)*2':h='trunc(1920*({zoom_expr})/2)*2':eval=frame",
-        f"crop=1080:1920:x='{pan_x}':y='{pan_y}'",
-        "vignette=PI/6",
-        "eq=contrast=1.04:saturation=1.08"
-    ]
-
-    if os.path.exists(ASS_FILE):
-        vf_parts.append(f"ass={ASS_FILE}")
-
-    vf_chain = ",".join(vf_parts)
-
-    run_cmd([
-        "ffmpeg", "-y", "-i", RAW_VIDEO,
-        "-vf", vf_chain,
-        "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-        "-an", "visual_styled.mp4"
-    ])
+    if bg_video:
+        # Gunakan footage latar konsisten dari assets/bg_video/ dengan vignette & slow zoom
+        vf = (
+            "scale=1080:1920:force_original_aspect_ratio=increase,"
+            "crop=1080:1920,"
+            "scale=w='trunc(1080*(1.05+0.03*sin(2*PI*t/9.0))/2)*2':h='trunc(1920*(1.05+0.03*sin(2*PI*t/9.0))/2)*2':eval=frame,"
+            "crop=1080:1920:x='(iw-ow)/2':y='(ih-oh)/2',"
+            "eq=brightness=-0.12:contrast=1.08:saturation=0.90,"
+            "vignette=PI/5,"
+            f"ass={ASS_FILE}"
+        )
+        run_cmd([
+            "ffmpeg", "-y", "-stream_loop", "-1", "-i", bg_video,
+            "-t", f"{dur:.3f}", "-vf", vf,
+            "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-an", "visual_clean.mp4"
+        ])
+    else:
+        # Latar gelap bertekstur sinematik (100% bersih tanpa karakter acak) + bingkai safe-zone + audio waveform halus di tengah
+        fc = (
+            f"color=c=#0D1117:s=1080x1920:r=30:d={dur:.3f},"
+            "geq=r='13+10*sin(2*PI*(X/1080+t/14))':g='17+14*cos(2*PI*(Y/1920+t/12))':b='26+22*sin(2*PI*((X+Y)/2400+t/10))',"
+            "vignette=PI/4[bg];"
+            # Bingkai card area aman tengah (X=80..1000, Y=420..1240)
+            "[bg]drawbox=x=80:y=420:w=920:h=820:color=#161B22@0.85:t=fill,"
+            "drawbox=x=80:y=420:w=920:h=820:color=#30363D@0.9:t=3[card];"
+            # Waveform suara narator halus di dalam area card tengah (Y=830)
+            f"[1:a]showwaves=s=820x180:mode=cline:rate=30:colors=#38BDF8@0.85:scale=sqrt[wave];"
+            "[card][wave]overlay=x=130:y=740:shortest=1[framed];"
+            # Progress bar tipis di bawah card (Y=1234)
+            f"[framed]drawbox=x=80:y=1234:w='920*(t/{dur:.3f})':h=6:color=#FACC15@0.95:t=fill,"
+            f"ass={ASS_FILE}[vout]"
+        )
+        run_cmd([
+            "ffmpeg", "-y", "-i", VOICE_AUDIO,
+            "-filter_complex", fc,
+            "-map", "[vout]", "-t", f"{dur:.3f}",
+            "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-an", "visual_clean.mp4"
+        ])
 
 def mix_audio_layers(dur, whoosh_path):
     bgm_path = find_asset("assets/bgm/*.mp3") or find_asset("assets/bgm/*.wav")
 
-    # Titik SFX whoosh: awal hook (0.05s), masuk babak 2 (~22% durasi), dan masuk plot twist (~52% durasi)
+    # SFX whoosh halus di pembukaan (0.05s) dan transisi tengah (~50% durasi)
     t1 = 50
-    t2 = int(dur * 0.22 * 1000)
-    t3 = int(dur * 0.52 * 1000)
+    t2 = int(dur * 0.50 * 1000)
 
     inputs = ["-i", VOICE_AUDIO, "-i", whoosh_path]
     filter_complex = [
         "[0:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,asplit=2[voice_main][voice_sc]",
-        f"[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,asplit=3[w1][w2][w3]",
+        "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,asplit=2[w1][w2]",
         f"[w1]adelay={t1}|{t1}[s1]",
         f"[w2]adelay={t2}|{t2}[s2]",
-        f"[w3]adelay={t3}|{t3}[s3]",
-        "[s1][s2][s3]amix=inputs=3:normalize=0,volume=0.45[sfx_mix]"
+        "[s1][s2]amix=inputs=2:normalize=0,volume=0.40[sfx_mix]"
     ]
 
     if bgm_path:
         inputs.extend(["-stream_loop", "-1", "-i", bgm_path])
-        # Auto-ducking BGM memakai sidechaincompress dari suara narator
         filter_complex.extend([
-            f"[2:a]atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,volume=0.22[bgm_raw]",
+            f"[2:a]atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,volume=0.20[bgm_raw]",
             "[bgm_raw][voice_sc]sidechaincompress=threshold=0.03:ratio=8:attack=40:release=350[bgm_ducked]",
             "[voice_main][bgm_ducked][sfx_mix]amix=inputs=3:duration=first:normalize=0,loudnorm=I=-14:TP=-1.0:LRA=9[aout]"
         ])
@@ -107,20 +106,20 @@ def mix_audio_layers(dur, whoosh_path):
             "[voice_main][sfx_mix]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.0:LRA=9[aout]"
         ])
 
-    cmd = ["ffmpeg", "-y"] + inputs + [
+    run_cmd([
+        "ffmpeg", "-y", *inputs,
         "-filter_complex", ";".join(filter_complex),
         "-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "audio_final.m4a"
-    ]
-    run_cmd(cmd)
+    ])
 
 if __name__ == "__main__":
     dur = get_duration(VOICE_AUDIO)
     whoosh = ensure_sfx_assets()
-    build_dynamic_visual_and_subtitles(dur)
+    render_clean_visual(dur)
     mix_audio_layers(dur, whoosh)
     run_cmd([
         "ffmpeg", "-y",
-        "-i", "visual_styled.mp4", "-i", "audio_final.m4a",
+        "-i", "visual_clean.mp4", "-i", "audio_final.m4a",
         "-c:v", "copy", "-c:a", "copy", "-shortest", FINAL_VIDEO
     ])
-    print("Post-production video_final.mp4 selesai!")
+    print("Render video bersih & safe-zone selesai!")
