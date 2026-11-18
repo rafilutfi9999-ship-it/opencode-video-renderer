@@ -173,14 +173,13 @@ jobs:
         env:
           VIDEO_ID: ${{ inputs.video_id }}
         run: |
-          SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
           PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
           cd "$PROJ_DIR"
 
           xvfb-run -a node tools/capture.mjs check
           xvfb-run -a node tools/capture.mjs cues
           if [ -f "tools/mix.py" ]; then
-            "$SKILL_DIR/scripts/py" tools/mix.py .
+            "$HOME/.rvc-venv/bin/python" tools/mix.py .
           fi
           xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
