@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       style:
-        description: 'Gaya visual (paper-atlas, stick-story, tall-tale, deep-dive, night-file, inside-out)'
+        description: 'Gaya visual (paper-atlas, inside-out, stick-story, tall-tale, deep-dive, night-file)'
         required: false
         default: 'paper-atlas'
         type: string
@@ -146,13 +146,18 @@ jobs:
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
           PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
 
-          PROMPT="Baca $SKILL_DIR/SKILL.md, $SKILL_DIR/styles/$STYLE_NAME/STYLE.md, serta contoh referensi asli di $SKILL_DIR/styles/$STYLE_NAME/example/src/shots.js secara lengkap. Baca juga $PROJ_DIR/scenes_timeline.json, $PROJ_DIR/script.json, $PROJ_DIR/src/core/kit.js, $PROJ_DIR/src/core/board.js, dan $PROJ_DIR/tools/mix.py.
+          PROMPT="Baca $SKILL_DIR/SKILL.md, $SKILL_DIR/styles/$STYLE_NAME/STYLE.md, serta contoh referensi asli di $SKILL_DIR/styles/$STYLE_NAME/example/src/shots.js secara lengkap. Baca juga $PROJ_DIR/scenes_timeline.json (untuk timing & banner), $PROJ_DIR/raw_script_input.json (untuk arahan field 'visual' tiap adegan), $PROJ_DIR/script.json, $PROJ_DIR/src/core/kit.js, $PROJ_DIR/src/core/board.js, dan $PROJ_DIR/tools/mix.py.
 
-          KERJAKAN 5 ATURAN WAJIB INI AGAR VISUAL HIDUP DAN DINAMIS (BUKAN SLIDE STATIS):
-          1. BERSIHKAN NARASI & SUBTITLE ($PROJ_DIR/script.json): Gunakan HANYA teks bersih bahasa Indonesia dari field 'narration' di $PROJ_DIR/scenes_timeline.json. Buang nomor urut ('Satu.', 'Dua.', dll.) dan semua metadata Inggris ('happy', 'angry', 'shy', 'sick', 'flat', 'shock', 'peluang', 'kesalahan fatal', 'hasil akhir').
-          2. CUT CEPAT 2-3,5 DETIK PER SHOT: Jangan membuat 1 shot panjang (8-10 detik) per adegan! Pecah setiap adegan di scenes_timeline.json menjadi 2 sampai 3 sub-shot berdurasi 2-3,5 detik dengan sudut pandang kamera berbeda (Shot 1: Wide establishing lingkungan -> Shot 2: Medium/Close-up aksi & reaksi karakter -> Shot 3: Detail ancaman/properti cerita).
-          3. KARAKTER ARTIKULASI & EKSPRESIF ($PROJ_DIR/src/core/kit.js): Tambahkan fungsi helper karakter kertas potong yang hidup di kit.js: karakter punya kepala, torso, lengan yang bisa bergerak menunjuk/panik/menutup wajah, serta WAJAH EKSPRESIF (mata berkedip dan melotot/menyipit, alis menukik, mulut terbuka/tersenyum/meringis sesuai field 'expression' di scenes_timeline.json) ditambah gerakan napas halus (Math.sin(t * 3)) agar tidak pernah diam seperti patung.
-          4. KAMERA SELALU BERGERAK & EFEK AMBIENT ($PROJ_DIR/src/shots.js): Dilarang membuat frame diam. Setiap shot wajib memiliki gerak kamera halus berbasis waktu (ctx.scale / ctx.translate untuk slow zoom-in, pan menyamping, atau camera shake saat momen bahaya/ledakan), paralaks 3 lapisan kertas dengan drop-shadow, serta partikel bergerak (asap/kabut melayang, cahaya berkedip, percikan api/debu). Tampilkan juga HUD indikator persentase 'PELUANG HIDUP: XX%' (dari field 'odds' dan 'odds_delta' di scenes_timeline.json) di pojok kanan atas dengan warna merah jika turun dan hijau jika naik.
+          KERJAKAN 5 ATURAN WAJIB INI AGAR DIORAMA KERTAS POTONG HALUS DAN HIDUP:
+          1. BERSIHKAN SUBTITLE ($PROJ_DIR/script.json): Gunakan HANYA teks bersih bahasa Indonesia dari field 'narration' di $PROJ_DIR/scenes_timeline.json. DILARANG memasukkan nomor urut atau metadata Inggris ke dalam teks maupun captions.
+          2. CUT CEPAT & IKUTI ARAHAN VISUAL ($PROJ_DIR/src/shots.js): Hapus semua adegan contoh bawaan. Buat shot sesuai jumlah dan durasi di $PROJ_DIR/scenes_timeline.json (2-3,5 detik per adegan) dengan menggambar ilustrasi kertas potong yang persis mengikuti deskripsi pada field 'visual' di $PROJ_DIR/raw_script_input.json.
+          3. DETAIL KERTAS POTONG & KARAKTER ($PROJ_DIR/src/core/kit.js): Tambahkan fungsi helper diorama kertas potong berlapis dengan drop-shadow realistis, garis peta/koordinat perkamen, jalur rute/panah merah putus-putus yang merambat mulus mengikuti progres shot (p dari 0 ke 1), serta figur karakter/tokoh dengan gestur lengan bergerak halus.
+          4. KAMERA SINEMATIK HALUS & ANTI-GETAR:
+             - DILARANG KERAS memakai Math.random(), camera shake, atau gelombang sinus frekuensi tinggi pada kamera maupun objek (penyebab layar bergetar).
+             - Wajib bungkus transformasi kamera dengan ctx.save() dan ctx.restore(), dan terapkan HANYA pada lapisan diorama (bingkai perkamen tepi dan pita judul emas di atas harus tetap diam terkunci).
+             - Gunakan HANYA gerakan kamera satu arah yang lambat dan mulus menggunakan smooth easing (easeInOutSine dari progres shot p: 0 -> 1): misalnya slow zoom-in dari skala 1.04 ke 1.10, atau slow pan menyamping maksimal 25px dengan skala dasar 1.10 agar pinggiran latar tidak pernah terpotong.
+             - Jika ada gerakan napas/mengapung pada elemen kertas, gunakan frekuensi rendah (Math.sin(t * 1.5)) dengan amplitudo maksimal 3-5 pixel saja.
+             - Tampilkan pita judul emas di atas layar sesuai field 'banner' di scenes_timeline.json dan jaga area tengah-bawah tetap bersih untuk subtitle.
           5. AUDIO RVC & VALIDASI: Pastikan $PROJ_DIR/tools/mix.py memakai $PROJ_DIR/voiceover_rvc.mp3 sebagai audio utama, lalu jalankan 'cd $PROJ_DIR && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK'."
 
           ALT_MODELS=$(opencode models 2>/dev/null | grep -E '^opencode/' | grep -v 'glm-5.3-flash-free' | head -n 3 || true)
