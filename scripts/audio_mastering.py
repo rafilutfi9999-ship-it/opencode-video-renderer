@@ -1,7 +1,8 @@
 import os
 import re
+import sys
+import glob
 import asyncio
-import textwrap
 import subprocess
 import edge_tts
 
@@ -10,166 +11,84 @@ VOICE_NAME = "id-ID-ArdiNeural"
 FINAL_VOICE = "voice.mp3"
 ASS_OUTPUT = "subtitles.ass"
 
-SENTENCE_PAUSE_SEC = 0.45   # Jeda hening antar-kalimat
-PARAGRAPH_PAUSE_SEC = 0.85  # Jeda hening antar-paragraf/babak
+SENTENCE_PAUSE_SEC = 0.30   # jeda hening antar-kalimat
+PARAGRAPH_PAUSE_SEC = 0.60  # jeda hening antar-paragraf/babak
 
-EXTREME_WORDS = {
-    "mati", "hancur", "meledak", "musnah", "hilang", "panik", "kacau",
-    "ekstrem", "mustahil", "gila", "parah", "bahaya", "darurat", "selamanya",
-    "detik", "menit", "jam", "hari", "tahun", "juta", "miliar", "triliun",
-    "nol", "seratus", "ribu", "bumi", "otak", "jantung", "oksigen", "gravitasi"
-}
 
 def run_cmd(cmd):
     subprocess.run(cmd, check=True)
 
-def get_duration(path):
+
+def get_audio_duration(path):
     res = subprocess.check_output([
         "ffprobe", "-v", "error", "-show_entries", "format=duration",
         "-of", "default=noprint_wrappers=1:nokey=1", path
     ]).decode().strip()
     return float(res)
 
-def make_silence(duration_sec, out_wav):
+
+def make_silence(out_path, duration):
     run_cmd([
-        "ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
-        "-t", f"{duration_sec:.3f}", "-c:a", "pcm_s16le", out_wav
+        "ffmpeg", "-y", "-f", "lavfi",
+        "-i", "anullsrc=r=44100:cl=mono",
+        "-t", f"{duration:.3f}",
+        "-c:a", "pcm_s16le", out_path
     ])
 
-async def synth_tts(text, out_mp3):
-    communicate = edge_tts.Communicate(text, VOICE_NAME, rate="+4%")
-    await communicate.save(out_mp3)
 
-def split_paragraphs_and_sentences(script):
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", script) if p.strip()]
-    if len(paragraphs) <= 1 and len(script) > 300:
-        all_sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", script) if s.strip()]
-        paragraphs = [" ".join(all_sents[i:i+2]) for i in range(0, len(all_sents), 2)]
-
+def split_paragraphs_and_sentences(text):
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n+", text) if p.strip()]
     structured = []
     for p in paragraphs:
-        sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", p) if s.strip()]
-        if sents:
-            structured.append(sents)
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", p) if s.strip()]
+        if sentences:
+            structured.append(sentences)
     return structured
 
-def build_paced_audio_and_timeline(structured_paragraphs):
-    os.makedirs("/tmp/tts_parts", exist_ok=True)
-    concat_files = []
-    timeline_words = []
-    cursor_time = 0.25
 
-    lead_wav = "/tmp/tts_parts/lead.wav"
-    make_silence(0.25, lead_wav)
-    concat_files.append(lead_wav)
+async def synthesize_sentence(text, raw_mp3):
+    communicate = edge_tts.Communicate(text, VOICE_NAME)
+    word_events = []
+    with open(raw_mp3, "wb") as f:
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                f.write(chunk["data"])
+            elif chunk["type"] == "WordBoundary":
+                start_s = chunk["offset"] / 10_000_000.0
+                dur_s = chunk["duration"] / 10_000_000.0
+                w = chunk["text"].strip()
+                if w:
+                    word_events.append((start_s, start_s + max(dur_s, 0.08), w))
+    return word_events
 
-    sent_pause_wav = "/tmp/tts_parts/pause_sent.wav"
-    para_pause_wav = "/tmp/tts_parts/pause_para.wav"
-    make_silence(SENTENCE_PAUSE_SEC, sent_pause_wav)
-    make_silence(PARAGRAPH_PAUSE_SEC, para_pause_wav)
 
-    idx = 0
-    for p_idx, sentences in enumerate(structured_paragraphs):
-        for s_idx, sentence in enumerate(sentences):
-            raw_mp3 = f"/tmp/tts_parts/s_{idx}.mp3"
-            clean_wav = f"/tmp/tts_parts/s_{idx}.wav"
-            asyncio.run(synth_tts(sentence, raw_mp3))
+def build_proportional_words(text, dur):
+    words = [w.strip() for w in text.split() if w.strip()]
+    if not words:
+        return []
+    weights = [max(len(re.sub(r"[^a-zA-Z0-9]", "", w)), 2) for w in words]
+    total_w = sum(weights)
+    cur = 0.0
+    events = []
+    for w, wt in zip(words, weights):
+        seg = dur * (wt / total_w)
+        events.append((cur, cur + seg, w))
+        cur += seg
+    return events
 
-            run_cmd([
-                "ffmpeg", "-y", "-i", raw_mp3,
-                "-af", "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB:stop_periods=1:stop_duration=0.05:stop_threshold=-45dB",
-                "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", clean_wav
-            ])
-
-            dur = get_duration(clean_wav)
-            words = [w for w in sentence.split() if w.strip()]
-            total_chars = max(1, sum(len(w) for w in words))
-
-            w_cursor = cursor_time
-            for w in words:
-                w_dur = dur * (len(w) / total_chars)
-                timeline_words.append((w, w_cursor, w_cursor + w_dur))
-                w_cursor += w_dur
-
-            cursor_time += dur
-            concat_files.append(clean_wav)
-            idx += 1
-
-            if s_idx < len(sentences) - 1:
-                concat_files.append(sent_pause_wav)
-                cursor_time += SENTENCE_PAUSE_SEC
-
-        if p_idx < len(structured_paragraphs) - 1:
-            concat_files.append(para_pause_wav)
-            cursor_time += PARAGRAPH_PAUSE_SEC
-
-    tail_wav = "/tmp/tts_parts/tail.wav"
-    make_silence(0.35, tail_wav)
-    concat_files.append(tail_wav)
-    cursor_time += 0.35
-
-    list_txt = "/tmp/tts_parts/concat.txt"
-    with open(list_txt, "w", encoding="utf-8") as f:
-        for path in concat_files:
-            f.write(f"file '{path}'\n")
-
-    raw_combined_wav = "raw_voice_paced.wav"
-    run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", list_txt, "-c", "copy", raw_combined_wav])
-
-    # Konversi RVC memakai preset optimal kamu (-pi -2 -ir 0.20 -fr 3 -rs 0 -rms 0.45 -pr 0.33)
-    if os.path.exists("rvc-model/model.pth"):
-        print("Model RVC ditemukan, memulai konversi suara dengan preset optimal...")
-        cmd_rvc = [
-            os.path.expanduser("~/.rvc-venv/bin/python"), "-m", "rvc_python", "cli",
-            "-i", raw_combined_wav, "-o", "voice_rvc.wav",
-            "-mp", "rvc-model/model.pth", "-de", "cpu", "-me", "rmvpe",
-            "-pi", "-2", "-ir", "0.20", "-fr", "3", "-rs", "0", "-rms", "0.45", "-pr", "0.33"
-        ]
-        if os.path.exists("rvc-model/model.index"):
-            cmd_rvc.extend(["-ip", "rvc-model/model.index"])
-        try:
-            run_cmd(cmd_rvc)
-        except Exception as e:
-            print(f"Peringatan RVC fallback ke TTS standar: {e}")
-
-    if os.path.exists("voice_rvc.wav"):
-        run_cmd([
-            "ffmpeg", "-y", "-i", "voice_rvc.wav",
-            "-af", "highpass=f=80,lowpass=f=11000,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11",
-            "-ar", "44100", "-ac", "2", "-codec:a", "libmp3lame", "-qscale:a", "2", FINAL_VOICE
-        ])
-    else:
-        run_cmd([
-            "ffmpeg", "-y", "-i", raw_combined_wav,
-            "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
-            "-ar", "44100", "-ac", "2", "-codec:a", "libmp3lame", "-qscale:a", "2", FINAL_VOICE
-        ])
-
-    return timeline_words, get_duration(FINAL_VOICE)
 
 def format_ass_time(seconds):
+    seconds = max(0.0, seconds)
     h = int(seconds // 3600)
     m = int((seconds % 3600) // 60)
-    s = int(seconds % 60)
-    cs = int(round((seconds - int(seconds)) * 100))
-    if cs >= 100:
-        s += 1
-        cs = 0
-    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+    s = seconds % 60
+    return f"{h}:{m:02d}:{s:05.2f}"
 
-def style_chunk(words):
-    styled = []
-    for w in words:
-        clean = re.sub(r"[^a-zA-Z0-9]", "", w).lower()
-        if re.search(r"\d", w) or clean in EXTREME_WORDS:
-            styled.append(r"{\c&H0000D7FF&}" + w.upper() + r"{\c&H00FFFFFF&}")
-        else:
-            styled.append(w.upper())
-    return " ".join(styled)
 
-def build_safe_zone_ass(words, total_dur, hook_sentence):
+def generate_one_word_ass(word_timeline, out_ass):
+    # Gaya 5. CAPTIONS dari style-sheet.png:
+    # One word at a time, Putih (#FFFFFF), Outline Hitam Tebal, Posisi Tengah Layar (Alignment=5)
     header = """[Script Info]
-Title: Clean Safe-Zone Shorts Subtitles
 ScriptType: v4.00+
 PlayResX: 1080
 PlayResY: 1920
@@ -178,52 +97,127 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: SubtitleSafe,DejaVu Sans,66,&H00FFFFFF,&H000000FF,&H00000000,&HAA000000,-1,0,0,0,100,100,0,0,1,5,2,2,100,100,560,1
-Style: HeaderSafe,DejaVu Sans,46,&H0000D7FF,&H000000FF,&H00000000,&HCC000000,-1,0,0,0,100,100,0,0,1,4,2,8,110,110,230,1
+Style: HeroWord,Inter Black,112,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,1,0,1,9,3,5,70,70,80,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    events = []
+    lines = [header.strip()]
+    for idx, (st, en, word) in enumerate(word_timeline):
+        if idx + 1 < len(word_timeline):
+            next_st = word_timeline[idx + 1][0]
+            if next_st > st:
+                en = min(en, next_st)
+        if en - st < 0.07:
+            en = st + 0.07
 
-    clean_hook = hook_sentence.strip()
-    wrapped_lines = textwrap.wrap(clean_hook.upper(), width=24)[:2]
-    formatted_header = r"\N".join(wrapped_lines)
-    events.append(
-        f"Dialogue: 1,{format_ass_time(0.0)},{format_ass_time(min(4.2, total_dur))},"
-        f"HeaderSafe,,0,0,0,,{{\\fad(180,250)}}{formatted_header}"
-    )
-
-    i = 0
-    while i < len(words):
-        chunk = [words[i]]
-        char_count = len(words[i][0])
-        j = i + 1
-        while j < len(words) and len(chunk) < 3 and (char_count + 1 + len(words[j][0])) <= 22:
-            chunk.append(words[j])
-            char_count += 1 + len(words[j][0])
-            j += 1
-
-        start_t = chunk[0][1]
-        end_t = chunk[-1][2]
-        if j < len(words):
-            next_start = words[j][1]
-            if (next_start - end_t) < 0.25:
-                end_t = next_start
-
-        text_line = style_chunk([c[0] for c in chunk])
-        anim = r"{\fscx92\fscy92\t(0,80,\fscx100\fscy100)}"
-        events.append(
-            f"Dialogue: 0,{format_ass_time(start_t)},{format_ass_time(end_t)},SubtitleSafe,,0,0,0,,{anim}{text_line}"
+        clean_word = word.replace("{", "").replace("}", "").replace("\\", "")
+        anim = r"{\fscx114\fscy114\t(0,75,\fscx100\fscy100)}"
+        lines.append(
+            f"Dialogue: 0,{format_ass_time(st)},{format_ass_time(en)},HeroWord,,0,0,0,,{anim}{clean_word}"
         )
-        i = j
 
-    with open(ASS_OUTPUT, "w", encoding="utf-8") as f:
-        f.write(header + "\n".join(events) + "\n")
+    with open(out_ass, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def apply_rvc_if_available(in_wav, out_wav):
+    pth_files = sorted(glob.glob("rvc-model/*.pth"))
+    idx_files = sorted(glob.glob("rvc-model/*.index"))
+    if not pth_files:
+        print("Model .pth tidak ditemukan di rvc-model/, memakai audio TTS langsung.")
+        return in_wav
+
+    model_pth = pth_files[0]
+    cmd = [
+        sys.executable, "-m", "rvc_python", "cli",
+        "-i", in_wav,
+        "-o", out_wav,
+        "-mp", model_pth,
+        "-de", "cpu",
+        "-me", "rmvpe",
+        "-ir", "0.75",
+        "-pi", "0"
+    ]
+    if idx_files and os.path.getsize(idx_files[0]) > 0:
+        cmd.extend(["-ip", idx_files[0]])
+
+    try:
+        run_cmd(cmd)
+        if os.path.exists(out_wav) and os.path.getsize(out_wav) > 0:
+            print(f"Konversi RVC berhasil menggunakan {model_pth}")
+            return out_wav
+    except Exception as e:
+        print(f"Peringatan RVC gagal ({e}), fallback ke audio TTS.")
+    return in_wav
+
+
+async def main():
+    if not SCRIPT_TEXT:
+        raise ValueError("SCRIPT_TEXT kosong! Pastikan n8n mengirim naskah.")
+
+    os.makedirs("tmp_audio", exist_ok=True)
+    structured = split_paragraphs_and_sentences(SCRIPT_TEXT)
+
+    concat_list = []
+    word_timeline = []
+    cursor = 0.0
+    part_idx = 0
+
+    sent_pause_wav = "tmp_audio/pause_sent.wav"
+    para_pause_wav = "tmp_audio/pause_para.wav"
+    make_silence(sent_pause_wav, SENTENCE_PAUSE_SEC)
+    make_silence(para_pause_wav, PARAGRAPH_PAUSE_SEC)
+
+    for p_i, sentences in enumerate(structured):
+        for s_i, sentence in enumerate(sentences):
+            raw_mp3 = f"tmp_audio/seg_{part_idx:03d}.mp3"
+            raw_wav = f"tmp_audio/seg_{part_idx:03d}.wav"
+            part_idx += 1
+
+            events = await synthesize_sentence(sentence, raw_mp3)
+            run_cmd([
+                "ffmpeg", "-y", "-i", raw_mp3,
+                "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", raw_wav
+            ])
+            dur = get_audio_duration(raw_wav)
+
+            if not events:
+                events = build_proportional_words(sentence, dur)
+
+            for st, en, w in events:
+                word_timeline.append((cursor + st, cursor + min(en, dur), w))
+
+            concat_list.append(f"file '{os.path.abspath(raw_wav)}'")
+            cursor += dur
+
+            if s_i < len(sentences) - 1:
+                concat_list.append(f"file '{os.path.abspath(sent_pause_wav)}'")
+                cursor += SENTENCE_PAUSE_SEC
+
+        if p_i < len(structured) - 1:
+            concat_list.append(f"file '{os.path.abspath(para_pause_wav)}'")
+            cursor += PARAGRAPH_PAUSE_SEC
+
+    concat_txt = "tmp_audio/concat.txt"
+    with open(concat_txt, "w", encoding="utf-8") as f:
+        f.write("\n".join(concat_list) + "\n")
+
+    stitched_wav = "tmp_audio/stitched.wav"
+    run_cmd([
+        "ffmpeg", "-y", "-f", "concat", "-safe", "0",
+        "-i", concat_txt, "-c", "copy", stitched_wav
+    ])
+
+    rvc_wav = apply_rvc_if_available(stitched_wav, "tmp_audio/rvc_out.wav")
+    run_cmd([
+        "ffmpeg", "-y", "-i", rvc_wav,
+        "-ar", "44100", "-ac", "2", "-b:a", "192k", FINAL_VOICE
+    ])
+
+    generate_one_word_ass(word_timeline, ASS_OUTPUT)
+    print(f"Audio & One-Word Subtitles selesai! Total kata: {len(word_timeline)}, Durasi: {cursor:.2f}s")
+
 
 if __name__ == "__main__":
-    structured = split_paragraphs_and_sentences(SCRIPT_TEXT)
-    words, total_dur = build_paced_audio_and_timeline(structured)
-    first_sent = structured[0][0] if structured else "BAGAIMANA JIKA INI TERJADI?"
-    build_safe_zone_ass(words, total_dur, first_sent)
-    print(f"Audio berjeda + RVC preset optimal & safe-zone subtitles selesai ({total_dur:.2f}s).")
+    asyncio.run(main())
