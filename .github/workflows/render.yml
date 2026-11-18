@@ -21,6 +21,30 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install OpenCode
+        run: npm install -g opencode-ai
+
+      - name: Pasang Akun, Izin Otomatis, & Skill Faceless Shorts
+        env:
+          OPENCODE_AUTH_JSON: ${{ secrets.OPENCODE_AUTH_JSON }}
+        run: |
+          mkdir -p ~/.local/share/opencode ~/.config/opencode/skills/faceless-shorts /tmp/skill_extract
+          printf '%s' "$OPENCODE_AUTH_JSON" > ~/.local/share/opencode/auth.json
+          cat << 'EOF' > ~/.config/opencode/opencode.json
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permission": "allow"
+          }
+          EOF
+          unzip -q faceless-shorts-skill.zip -d /tmp/skill_extract
+          SKILL_DIR=$(find /tmp/skill_extract -name "SKILL.md" -exec dirname {} \; | head -n 1)
+          cp -a "$SKILL_DIR"/. ~/.config/opencode/skills/faceless-shorts/
+
       - name: Setup Python 3.10 untuk RVC & Renderer
         uses: actions/setup-python@v5
         with:
@@ -36,7 +60,8 @@ jobs:
 
       - name: Install System Dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg build-essential
+          sudo apt-get update && sudo apt-get install -y ffmpeg build-essential xvfb
+          python3 -m pip install -q pillow
 
       - name: Siapkan Environment RVC (CPU) & Download Index
         run: |
@@ -85,6 +110,16 @@ jobs:
           SCRIPT_TEXT: ${{ inputs.script }}
         run: |
           ~/.rvc-venv/bin/python scripts/audio_mastering.py
+
+      - name: Gambar Ilustrasi Latar 2D per Adegan (OpenCode)
+        continue-on-error: true
+        env:
+          SCRIPT_TEXT: ${{ inputs.script }}
+        run: |
+          mkdir -p assets/bg_images
+          rm -f assets/bg_images/scene_*.png
+          printf '%s' "$SCRIPT_TEXT" > script_input.json
+          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Gunakan skill faceless-shorts gaya flat 2D vector explainer (warna kontras, detail lingkungan dan properti cerita jelas, tanpa teks atau subtitle di dalam gambar). Baca file script_input.json dan scenes_timeline.json. Tulis dan jalankan skrip Python (menggunakan Pillow) untuk menggambar 1 ilustrasi latar vertikal ukuran 1200x2134 sesuai narasi dan lokasi tiap adegan, lalu simpan sebagai assets/bg_images/scene_00.png, assets/bg_images/scene_01.png, dan seterusnya sesuai jumlah adegan di scenes_timeline.json. Biarkan area tengah-bawah agak lapang untuk karakter utama."
 
       - name: Render Visual Bersih & Final Mixing
         run: |
