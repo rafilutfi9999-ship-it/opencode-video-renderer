@@ -10,7 +10,7 @@ ASS_FILE = "subtitles.ass"
 FINAL_VIDEO = "video_final.mp4"
 SKILL_ZIP = "faceless-shorts-skill.zip"
 TAIL_PAD = 0.65       # Jeda penutup 0.65 detik agar akhir kalimat tidak terpotong
-SHOT_DURATION = 2.20  # Pergantian shot, tema & gerak kamera baru setiap 2.2 detik
+SHOT_DURATION = 2.20  # Pergantian shot, ekspresi & gerak kamera baru setiap 2.2 detik
 
 
 def run_cmd(cmd):
@@ -23,6 +23,18 @@ def get_duration(path):
         "-of", "default=noprint_wrappers=1:nokey=1", path
     ]).decode().strip()
     return float(res)
+
+
+def has_alpha_channel(img_path):
+    try:
+        out = subprocess.check_output([
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=pix_fmt",
+            "-of", "default=noprint_wrappers=1:nokey=1", img_path
+        ]).decode().strip().lower()
+        return any(k in out for k in ("rgba", "yuva", "ya8", "ya16", "argb", "bgra", "abgr", "pal8"))
+    except Exception:
+        return False
 
 
 def list_assets(patterns):
@@ -75,26 +87,22 @@ def camera_motion_filter(shot_idx, shot_dur):
     mode = shot_idx % 4
     d = max(shot_dur, 0.5)
     if mode == 0:
-        # Push-In (Zoom mendekat)
         return (
             f"scale=w='trunc(1080*(1.02+0.12*(t/{d:.3f}))/2)*2':"
             f"h='trunc(1920*(1.02+0.12*(t/{d:.3f}))/2)*2':eval=frame,"
             "crop=1080:1920:x='(iw-1080)/2':y='(ih-1920)/2'"
         )
     elif mode == 1:
-        # Pan Kanan
         return (
             "scale=1220:2168,"
             f"crop=1080:1920:x='min(iw-1080,max(0,(iw-1080)*(t/{d:.3f})))':y='(ih-1920)/2'"
         )
     elif mode == 2:
-        # Pan Kiri
         return (
             "scale=1220:2168,"
             f"crop=1080:1920:x='min(iw-1080,max(0,(iw-1080)*(1.0-t/{d:.3f})))':y='(ih-1920)/2'"
         )
     else:
-        # Pull-Back (Zoom menjauh)
         return (
             f"scale=w='trunc(1080*(1.14-0.12*(t/{d:.3f}))/2)*2':"
             f"h='trunc(1920*(1.14-0.12*(t/{d:.3f}))/2)*2':eval=frame,"
@@ -103,25 +111,21 @@ def camera_motion_filter(shot_idx, shot_dur):
 
 
 def build_atmospheric_world_clip(shot_idx, shot_dur, out_mp4):
-    # Opsi 3: Latar atmosferik 2.5D murni FFmpeg (gradasi langit + partikel bokeh melayang + siluet lanskap berlapis)
     theme = shot_idx % 3
     bokeh = "exp(-14*(1-sin(X*0.036+T*1.6)*cos(Y*0.036-T*1.2)))"
     ridge1 = "gt(Y,H*(0.73+0.035*sin(X*0.015+0.8)))"
     ridge2 = "gt(Y,H*(0.81+0.045*cos(X*0.019-0.6)))"
 
     if theme == 0:
-        # Tema 1: Midnight Aurora & Cosmos
         r_expr = f"lte({ridge1},0)*(14+18*(Y/H)+130*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*16+gt({ridge2},0)*8"
         g_expr = f"lte({ridge1},0)*(22+36*(Y/H)+12*sin(2*PI*(X/W+T/8))+190*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*26+gt({ridge2},0)*14"
         b_expr = f"lte({ridge1},0)*(52+64*(Y/H)+18*cos(2*PI*(Y/H+T/10))+230*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*52+gt({ridge2},0)*28"
     elif theme == 1:
-        # Tema 2: Warm Sunset & Golden Horizon
         sun = "1/(1+(((X-310)*(X-310)+(Y-730)*(Y-730))/36000))"
         r_expr = f"lte({ridge1},0)*(85+150*(Y/H)+110*{sun}+210*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*54+gt({ridge2},0)*26"
         g_expr = f"lte({ridge1},0)*(38+110*(Y/H)+85*{sun}+165*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*24+gt({ridge2},0)*12"
         b_expr = f"lte({ridge1},0)*(92+36*sin(PI*(Y/H))+35*{sun}+70*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*38+gt({ridge2},0)*22"
     else:
-        # Tema 3: Mystic Emerald & Cyber Mist
         r_expr = f"lte({ridge1},0)*(10+22*(Y/H)+70*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*12+gt({ridge2},0)*6"
         g_expr = f"lte({ridge1},0)*(38+88*(Y/H)+16*sin(2*PI*(X/W-T/8))+215*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*40+gt({ridge2},0)*22"
         b_expr = f"lte({ridge1},0)*(48+78*(Y/H)+14*cos(2*PI*(Y/H+T/9))+195*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*38+gt({ridge2},0)*24"
@@ -147,7 +151,7 @@ def render_clean_visual(total_dur):
     os.makedirs("tmp_shots", exist_ok=True)
     bg_videos = list_assets(["assets/bg_video/*.mp4", "assets/bg_video/*.mov"])
     bg_images = list_assets(["assets/bg_images/*.png", "assets/bg_images/*.jpg", "assets/bg_images/*.jpeg"])
-    char_images = list_assets(["assets/characters/*.png"])
+    char_images = list_assets(["assets/characters/*.png", "assets/characters/*.jpg", "assets/characters/*.jpeg"])
 
     num_shots = max(1, math.ceil(total_dur / SHOT_DURATION))
     shot_files = []
@@ -196,16 +200,16 @@ def render_clean_visual(total_dur):
         else:
             build_atmospheric_world_clip(i, cur_dur, shot_out)
 
-        # Slot Opsi 2: Jika ada gambar PNG karakter di assets/characters/, otomatis tampil & ganti ekspresi tiap shot
         if char_images:
-            char_png = char_images[i % len(char_images)]
+            char_file = char_images[i % len(char_images)]
             shot_with_char = f"tmp_shots/shot_char_{i:03d}.mp4"
+            alpha_chain = "format=rgba" if has_alpha_channel(char_file) else "format=rgba,colorkey=0xFF00FF:0.28:0.08"
             fc_char = (
-                "[1:v]scale=-1:860[char];"
+                f"[1:v]scale=-1:860,{alpha_chain}[char];"
                 "[0:v][char]overlay=x='(W-w)/2':y='H-h-60+10*sin(2*PI*t/1.8)':shortest=1[vout]"
             )
             run_cmd([
-                "ffmpeg", "-y", "-i", shot_out, "-loop", "1", "-i", char_png,
+                "ffmpeg", "-y", "-i", shot_out, "-loop", "1", "-i", char_file,
                 "-filter_complex", fc_char, "-map", "[vout]",
                 "-t", f"{cur_dur:.3f}", "-r", "30",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
@@ -225,7 +229,6 @@ def render_clean_visual(total_dur):
         "-i", concat_txt, "-c", "copy", stitched_visual
     ])
 
-    # Tambahkan progress bar tipis di tepi atas + tempelkan subtitle One-Word-At-A-Time
     fc_final = (
         f"color=c=#FACC15:s=1080x8:r=30:d={total_dur:.3f}[bar];"
         f"[0:v][bar]overlay=x='-1080+1080*(t/{total_dur:.3f})':y=0:shortest=1,"
@@ -287,4 +290,4 @@ if __name__ == "__main__":
         "-i", "visual_clean.mp4", "-i", "audio_final.m4a",
         "-c:v", "copy", "-c:a", "copy", "-shortest", FINAL_VIDEO
     ])
-    print(f"Render video atmosferik + slot karakter selesai! Total durasi: {total_dur:.2f} detik")
+    print(f"Render video karakter + latar atmosferik selesai! Total durasi: {total_dur:.2f} detik")
