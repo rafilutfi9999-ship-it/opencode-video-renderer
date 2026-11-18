@@ -22,7 +22,6 @@ TIMELINE_FILE = "scenes_timeline.json"
 FINAL_VIDEO = "video_final.mp4"
 SKILL_ZIP = os.path.join(REPO_ROOT, "faceless-shorts-skill.zip")
 TAIL_PAD = 0.65
-SUBSHOT_MAX = 2.40
 
 
 def run_cmd(cmd):
@@ -116,7 +115,6 @@ def load_font(size):
 
 
 def build_scene_hud_png(scene, out_png):
-    # Render kotak HUD PELUANG SELAMAT + Banner Babak transparan 1080x1920
     img = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
@@ -124,7 +122,7 @@ def build_scene_hud_png(scene, out_png):
     font_label = load_font(24)
     font_odds = load_font(54)
 
-    # 1. Banner Babak (Kiri Atas, y=95)
+    # Banner Babak (Kiri Atas)
     banner_txt = scene.get("banner", "SKENARIO").upper()
     bbox_b = draw.textbbox((0, 0), banner_txt, font=font_banner)
     bw = (bbox_b[2] - bbox_b[0]) + 52
@@ -132,24 +130,21 @@ def build_scene_hud_png(scene, out_png):
     draw.rounded_rectangle([48, 95, 48 + bw, 95 + bh], radius=18, fill=(15, 23, 42, 225), outline=(250, 204, 21, 255), width=3)
     draw.text((48 + 26, 95 + 14), banner_txt, font=font_banner, fill=(250, 204, 21, 255))
 
-    # 2. Kotak HUD Peluang Selamat (Kanan Atas, y=95)
+    # Kotak HUD Peluang Selamat (Kanan Atas)
     odds = int(scene.get("odds", 50))
     delta = int(scene.get("odds_delta", 0))
     if delta > 0:
-        accent = (34, 197, 94, 255)    # Hijau naik
+        accent = (34, 197, 94, 255)
     elif delta < 0 or odds < 35:
-        accent = (239, 68, 68, 255)    # Merah bahaya
+        accent = (239, 68, 68, 255)
     else:
-        accent = (250, 204, 21, 255)   # Kuning netral
+        accent = (250, 204, 21, 255)
 
     hud_x1, hud_y1, hud_x2, hud_y2 = 640, 95, 1032, 222
     draw.rounded_rectangle([hud_x1, hud_y1, hud_x2, hud_y2], radius=22, fill=(15, 23, 42, 230), outline=accent, width=4)
     draw.text((hud_x1 + 24, hud_y1 + 14), "PELUANG SELAMAT", font=font_label, fill=(226, 232, 240, 255))
+    draw.text((hud_x1 + 24, hud_y1 + 46), f"{odds}%", font=font_odds, fill=accent)
 
-    odds_str = f"{odds}%"
-    draw.text((hud_x1 + 24, hud_y1 + 46), odds_str, font=font_odds, fill=accent)
-
-    # Gambar ikon segitiga naik / turun
     tri_x = hud_x2 - 58
     tri_y = hud_y1 + 78
     if delta > 0:
@@ -158,6 +153,71 @@ def build_scene_hud_png(scene, out_png):
         draw.polygon([(tri_x, tri_y + 18), (tri_x - 18, tri_y - 14), (tri_x + 18, tri_y - 14)], fill=(239, 68, 68, 255))
 
     img.save(out_png)
+
+
+def build_world_background_png(world, scene_idx, out_png):
+    # Render latar atmosferik 1200x2134 super cepat via Pillow (< 0.05 detik/gambar)
+    W, H = 1200, 2134
+    w = world.lower()
+
+    if any(k in w for k in ("danger", "zombie", "red", "alarm", "fire")):
+        top_c, bot_c = (45, 10, 18), (165, 32, 42)
+        glow_c = (255, 110, 90)
+        hill1_c, hill2_c = (32, 10, 14), (16, 5, 8)
+    elif any(k in w for k in ("sunset", "meadow", "warm", "outside")):
+        top_c, bot_c = (52, 28, 78), (225, 115, 68)
+        glow_c = (255, 215, 130)
+        hill1_c, hill2_c = (46, 24, 42), (22, 12, 24)
+    elif any(k in w for k in ("bunker", "market", "inside", "room")):
+        top_c, bot_c = (10, 32, 40), (28, 115, 105)
+        glow_c = (130, 255, 220)
+        hill1_c, hill2_c = (12, 34, 34), (6, 18, 20)
+    else:
+        top_c, bot_c = (12, 20, 48), (36, 78, 148)
+        glow_c = (160, 215, 255)
+        hill1_c, hill2_c = (14, 24, 46), (8, 12, 26)
+
+    base = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+    draw = ImageDraw.Draw(base)
+    for y in range(H):
+        t = y / (H - 1)
+        r = int(top_c[0] + (bot_c[0] - top_c[0]) * t)
+        g = int(top_c[1] + (bot_c[1] - top_c[1]) * t)
+        b = int(top_c[2] + (bot_c[2] - top_c[2]) * t)
+        draw.line([(0, y), (W, y)], fill=(r, g, b, 255))
+
+    # Partikel cahaya bokeh organik (acak non-grid)
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    rng = random.Random(scene_idx * 97 + 13)
+    for _ in range(36):
+        cx = rng.randint(40, W - 40)
+        cy = rng.randint(80, int(H * 0.72))
+        rad = rng.randint(10, 52)
+        alpha = rng.randint(18, 55)
+        odraw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=(glow_c[0], glow_c[1], glow_c[2], alpha))
+        core = max(3, rad // 3)
+        odraw.ellipse([cx - core, cy - core, cx + core, cy + core], fill=(255, 255, 255, min(140, alpha * 2)))
+
+    base = Image.alpha_composite(base, overlay)
+    hdraw = ImageDraw.Draw(base)
+
+    # Siluet lanskap 2 lapis di bagian bawah
+    pts1 = [(0, H)]
+    for x in range(0, W + 40, 40):
+        y = int(H * 0.73 + 55 * math.sin(x * 0.006 + scene_idx * 1.1) + 25 * math.cos(x * 0.014))
+        pts1.append((x, y))
+    pts1.append((W, H))
+    hdraw.polygon(pts1, fill=(hill1_c[0], hill1_c[1], hill1_c[2], 255))
+
+    pts2 = [(0, H)]
+    for x in range(0, W + 40, 40):
+        y = int(H * 0.81 + 65 * math.cos(x * 0.007 - scene_idx * 0.8) + 20 * math.sin(x * 0.017))
+        pts2.append((x, y))
+    pts2.append((W, H))
+    hdraw.polygon(pts2, fill=(hill2_c[0], hill2_c[1], hill2_c[2], 255))
+
+    base.convert("RGB").save(out_png, "PNG")
 
 
 def select_character_for_expression(char_files, expression, fallback_idx):
@@ -183,81 +243,20 @@ def select_character_for_expression(char_files, expression, fallback_idx):
     return char_files[fallback_idx % len(char_files)]
 
 
-def camera_motion_filter(shot_idx, shot_dur, shake=False):
-    mode = shot_idx % 4
-    d = max(shot_dur, 0.4)
+def fast_camera_crop(scene_idx, dur, shake=False):
+    # Gerak kamera murni via crop pada kanvas 1200x2134 (super ringan, >100 fps di CPU)
+    d = max(dur, 0.25)
     if shake:
-        return (
-            "scale=1180:2098,"
-            "crop=1080:1920:x='(iw-1080)/2+18*sin(28*t)':y='(ih-1920)/2+14*cos(33*t)'"
-        )
+        return "crop=1080:1920:x='60+18*sin(28*t)':y='107+14*cos(33*t)'"
+    mode = scene_idx % 4
     if mode == 0:
-        return (
-            f"scale=w='trunc(1080*(1.02+0.11*(t/{d:.3f}))/2)*2':"
-            f"h='trunc(1920*(1.02+0.11*(t/{d:.3f}))/2)*2':eval=frame,"
-            "crop=1080:1920:x='(iw-1080)/2':y='(ih-1920)/2'"
-        )
+        return f"crop=1080:1920:x='120*min(1,t/{d:.3f})':y='107'"
     elif mode == 1:
-        return (
-            "scale=1200:2134,"
-            f"crop=1080:1920:x='min(iw-1080,max(0,(iw-1080)*(t/{d:.3f})))':y='(ih-1920)/2'"
-        )
+        return f"crop=1080:1920:x='120*max(0,1-t/{d:.3f})':y='107'"
     elif mode == 2:
-        return (
-            "scale=1200:2134,"
-            f"crop=1080:1920:x='min(iw-1080,max(0,(iw-1080)*(1.0-t/{d:.3f})))':y='(ih-1920)/2'"
-        )
+        return f"crop=1080:1920:x='20+80*min(1,t/{d:.3f})':y='40+130*min(1,t/{d:.3f})'"
     else:
-        return (
-            f"scale=w='trunc(1080*(1.13-0.11*(t/{d:.3f}))/2)*2':"
-            f"h='trunc(1920*(1.13-0.11*(t/{d:.3f}))/2)*2':eval=frame,"
-            "crop=1080:1920:x='(iw-1080)/2':y='(ih-1920)/2'"
-        )
-
-
-def build_world_background(world, shot_idx, shot_dur, shake, out_mp4):
-    # Latar dunia 2D bertingkat sesuai adegan (warna terkunci aman 0-255)
-    p1 = "pow(max(0,sin(X*0.017+Y*0.011+T*1.1)*sin(X*0.013-Y*0.019-T*0.9)),6)"
-    ridge1 = "gt(Y,H*(0.72+0.03*sin(X*0.015+0.8)))"
-    ridge2 = "gt(Y,H*(0.81+0.04*cos(X*0.019-0.6)))"
-
-    w = world.lower()
-    if any(k in w for k in ("danger", "zombie", "red", "alarm", "fire")):
-        # Merah Darurat & Siluet Kota
-        r_expr = f"clip(lte({ridge1},0)*(95+110*(Y/H)+130*{p1})+gt({ridge1},0)*lte({ridge2},0)*42+gt({ridge2},0)*20,0,255)"
-        g_expr = f"clip(lte({ridge1},0)*(18+28*(Y/H)+45*{p1})+gt({ridge1},0)*lte({ridge2},0)*12+gt({ridge2},0)*6,0,255)"
-        b_expr = f"clip(lte({ridge1},0)*(28+35*(Y/H)+55*{p1})+gt({ridge1},0)*lte({ridge2},0)*18+gt({ridge2},0)*10,0,255)"
-    elif any(k in w for k in ("sunset", "meadow", "warm", "outside")):
-        # Senja Emas Hangat
-        r_expr = f"clip(lte({ridge1},0)*(110+130*(Y/H)+120*{p1})+gt({ridge1},0)*lte({ridge2},0)*52+gt({ridge2},0)*24,0,255)"
-        g_expr = f"clip(lte({ridge1},0)*(55+105*(Y/H)+95*{p1})+gt({ridge1},0)*lte({ridge2},0)*26+gt({ridge2},0)*12,0,255)"
-        b_expr = f"clip(lte({ridge1},0)*(95+25*sin(PI*(Y/H))+55*{p1})+gt({ridge1},0)*lte({ridge2},0)*38+gt({ridge2},0)*20,0,255)"
-    elif any(k in w for k in ("bunker", "market", "inside", "room")):
-        # Zamrud & Cahaya Neon Gudang/Toko
-        r_expr = f"clip(lte({ridge1},0)*(14+24*(Y/H)+75*{p1})+gt({ridge1},0)*lte({ridge2},0)*14+gt({ridge2},0)*8,0,255)"
-        g_expr = f"clip(lte({ridge1},0)*(45+85*(Y/H)+165*{p1})+gt({ridge1},0)*lte({ridge2},0)*38+gt({ridge2},0)*20,0,255)"
-        b_expr = f"clip(lte({ridge1},0)*(55+75*(Y/H)+145*{p1})+gt({ridge1},0)*lte({ridge2},0)*36+gt({ridge2},0)*22,0,255)"
-    else:
-        # Midnight Blue & Aurora
-        r_expr = f"clip(lte({ridge1},0)*(16+20*(Y/H)+90*{p1})+gt({ridge1},0)*lte({ridge2},0)*16+gt({ridge2},0)*8,0,255)"
-        g_expr = f"clip(lte({ridge1},0)*(28+42*(Y/H)+155*{p1})+gt({ridge1},0)*lte({ridge2},0)*28+gt({ridge2},0)*14,0,255)"
-        b_expr = f"clip(lte({ridge1},0)*(62+72*(Y/H)+200*{p1})+gt({ridge1},0)*lte({ridge2},0)*52+gt({ridge2},0)*28,0,255)"
-
-    cam = camera_motion_filter(shot_idx, shot_dur, shake=shake)
-    vf = (
-        f"geq=r='{r_expr}':g='{g_expr}':b='{b_expr}',"
-        "scale=1200:2134:flags=bilinear,"
-        f"{cam},"
-        "vignette=PI/5"
-    )
-    run_cmd([
-        "ffmpeg", "-y", "-f", "lavfi",
-        "-i", f"color=c=black:s=600x1067:r=30:d={shot_dur:.3f}",
-        "-vf", vf,
-        "-t", f"{shot_dur:.3f}", "-r", "30",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-        "-an", out_mp4
-    ])
+        return f"crop=1080:1920:x='20+80*max(0,1-t/{d:.3f})':y='40+130*max(0,1-t/{d:.3f})'"
 
 
 def render_clean_visual(total_dur, scenes):
@@ -268,84 +267,71 @@ def render_clean_visual(total_dur, scenes):
     print(f"ASSETS_DIR: {ASSETS_DIR} | Karakter tersedia: {len(char_images)} file")
 
     shot_files = []
-    global_shot_idx = 0
     bg_vid_dur = get_duration(bg_videos[0]) if bg_videos else 0.0
 
     for sc_i, sc in enumerate(scenes):
         sc_start = sc["start"]
         sc_end = total_dur if sc_i == len(scenes) - 1 else sc["end"]
-        sc_dur = max(0.2, sc_end - sc_start)
+        sc_dur = max(0.25, sc_end - sc_start)
 
         hud_png = f"tmp_shots/hud_{sc_i:03d}.png"
         build_scene_hud_png(sc, hud_png)
 
         char_file = select_character_for_expression(char_images, sc.get("expression", "flat"), sc_i)
         is_danger = sc.get("odds_delta", 0) < -15 or sc.get("expression") in ("shock", "angry")
+        cam_crop = fast_camera_crop(sc_i, sc_dur, shake=is_danger)
 
-        sub_count = max(1, math.ceil(sc_dur / SUBSHOT_MAX))
-        sub_dur = sc_dur / sub_count
+        comp_out = f"tmp_shots/scene_{sc_i:03d}.mp4"
 
-        for s_k in range(sub_count):
-            shot_out = f"tmp_shots/shot_{global_shot_idx:03d}.mp4"
-            shake = is_danger and s_k == 0
-            cam = camera_motion_filter(global_shot_idx, sub_dur, shake=shake)
+        if bg_videos:
+            vid = bg_videos[sc_i % len(bg_videos)]
+            seek_t = (sc_i * 4.0) % max(1.0, bg_vid_dur - sc_dur) if bg_vid_dur > sc_dur else 0.0
+            bg_inputs = ["-ss", f"{seek_t:.2f}", "-stream_loop", "-1", "-i", vid]
+            bg_chain = f"[0:v]scale=1200:2134:force_original_aspect_ratio=increase,crop=1200:2134,{cam_crop},eq=brightness=-0.06:contrast=1.06[bg]"
+        elif bg_images:
+            img = bg_images[sc_i % len(bg_images)]
+            bg_inputs = ["-loop", "1", "-framerate", "30", "-i", img]
+            bg_chain = f"[0:v]scale=1200:2134:force_original_aspect_ratio=increase,crop=1200:2134,{cam_crop},eq=brightness=-0.05:contrast=1.05[bg]"
+        else:
+            bg_png = f"tmp_shots/bg_{sc_i:03d}.png"
+            build_world_background_png(sc.get("world", "market"), sc_i, bg_png)
+            bg_inputs = ["-loop", "1", "-framerate", "30", "-i", bg_png]
+            bg_chain = f"[0:v]{cam_crop}[bg]"
 
-            if bg_videos:
-                vid = bg_videos[global_shot_idx % len(bg_videos)]
-                seek_t = (global_shot_idx * 3.2) % max(1.0, bg_vid_dur - sub_dur) if bg_vid_dur > sub_dur else 0.0
-                vf = (
-                    "scale=1200:2134:force_original_aspect_ratio=increase,crop=1200:2134,"
-                    f"{cam},eq=brightness=-0.08:contrast=1.08,vignette=PI/5"
-                )
-                run_cmd([
-                    "ffmpeg", "-y", "-ss", f"{seek_t:.2f}", "-stream_loop", "-1", "-i", vid,
-                    "-t", f"{sub_dur:.3f}", "-vf", vf,
-                    "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-                    "-an", shot_out
-                ])
-            elif bg_images:
-                img = bg_images[global_shot_idx % len(bg_images)]
-                vf = (
-                    "scale=1200:2134:force_original_aspect_ratio=increase,crop=1200:2134,"
-                    f"{cam},eq=brightness=-0.05:contrast=1.06,vignette=PI/5"
-                )
-                run_cmd([
-                    "ffmpeg", "-y", "-loop", "1", "-i", img,
-                    "-t", f"{sub_dur:.3f}", "-vf", vf,
-                    "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-                    "-an", shot_out
-                ])
-            else:
-                build_world_background(sc.get("world", "market"), global_shot_idx, sub_dur, shake, shot_out)
+        if char_file:
+            alpha_chain = "format=rgba" if has_alpha_channel(char_file) else "format=rgba,colorkey=0xFF00FF:0.28:0.08"
+            fc = (
+                f"{bg_chain};"
+                f"[1:v]scale=-1:820,{alpha_chain}[char];"
+                "[bg][char]overlay=x='(W-w)/2':y='H-h-35+10*sin(2*PI*t/1.7)':shortest=1[with_char];"
+                "[with_char][2:v]overlay=x=0:y=0:shortest=1[vout]"
+            )
+            run_cmd([
+                "ffmpeg", "-y",
+                *bg_inputs,
+                "-loop", "1", "-framerate", "30", "-i", char_file,
+                "-loop", "1", "-framerate", "30", "-i", hud_png,
+                "-filter_complex", fc, "-map", "[vout]",
+                "-t", f"{sc_dur:.3f}", "-r", "30",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "21", "-pix_fmt", "yuv420p",
+                "-an", comp_out
+            ])
+        else:
+            fc = (
+                f"{bg_chain};"
+                "[bg][1:v]overlay=x=0:y=0:shortest=1[vout]"
+            )
+            run_cmd([
+                "ffmpeg", "-y",
+                *bg_inputs,
+                "-loop", "1", "-framerate", "30", "-i", hud_png,
+                "-filter_complex", fc, "-map", "[vout]",
+                "-t", f"{sc_dur:.3f}", "-r", "30",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "21", "-pix_fmt", "yuv420p",
+                "-an", comp_out
+            ])
 
-            # Gabungkan Karakter + Kotak HUD Peluang Selamat + Banner Babak
-            comp_out = f"tmp_shots/comp_{global_shot_idx:03d}.mp4"
-            if char_file:
-                alpha_chain = "format=rgba" if has_alpha_channel(char_file) else "format=rgba,colorkey=0xFF00FF:0.28:0.08"
-                fc = (
-                    f"[1:v]scale=-1:820,{alpha_chain}[char];"
-                    "[0:v][char]overlay=x='(W-w)/2':y='H-h-35+10*sin(2*PI*t/1.7)':shortest=1[with_char];"
-                    "[with_char][2:v]overlay=x=0:y=0:shortest=1[vout]"
-                )
-                run_cmd([
-                    "ffmpeg", "-y", "-i", shot_out, "-loop", "1", "-i", char_file, "-loop", "1", "-i", hud_png,
-                    "-filter_complex", fc, "-map", "[vout]",
-                    "-t", f"{sub_dur:.3f}", "-r", "30",
-                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-                    "-an", comp_out
-                ])
-            else:
-                fc = "[0:v][1:v]overlay=x=0:y=0:shortest=1[vout]"
-                run_cmd([
-                    "ffmpeg", "-y", "-i", shot_out, "-loop", "1", "-i", hud_png,
-                    "-filter_complex", fc, "-map", "[vout]",
-                    "-t", f"{sub_dur:.3f}", "-r", "30",
-                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-                    "-an", comp_out
-                ])
-
-            shot_files.append(f"file '{os.path.abspath(comp_out)}'")
-            global_shot_idx += 1
+        shot_files.append(f"file '{os.path.abspath(comp_out)}'")
 
     concat_txt = "tmp_shots/shots_concat.txt"
     with open(concat_txt, "w", encoding="utf-8") as f:
