@@ -2,11 +2,13 @@ import os
 import glob
 import math
 import random
+import zipfile
 import subprocess
 
 VOICE_AUDIO = "voice.mp3"
 ASS_FILE = "subtitles.ass"
 FINAL_VIDEO = "video_final.mp4"
+SKILL_ZIP = "faceless-shorts-skill.zip"
 TAIL_PAD = 0.65       # Jeda penutup 0.65 detik agar akhir kalimat tidak terpotong
 SHOT_DURATION = 2.20  # Pergantian shot & gerak kamera baru setiap 2.2 detik
 
@@ -30,6 +32,21 @@ def list_assets(patterns):
     return sorted(set(files))
 
 
+def extract_fonts_from_zip(zip_path=SKILL_ZIP):
+    if not os.path.exists(zip_path):
+        return
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for member in zf.namelist():
+            if member.startswith("__MACOSX") or member.endswith("/"):
+                continue
+            if member.lower().endswith((".ttf", ".otf")):
+                out_path = os.path.join("assets/fonts", os.path.basename(member))
+                if not os.path.exists(out_path):
+                    with zf.open(member) as src, open(out_path, "wb") as dst:
+                        dst.write(src.read())
+                    print(f"Font diekstrak dari ZIP: {out_path}")
+
+
 def ensure_directories():
     os.makedirs("assets/sfx", exist_ok=True)
     os.makedirs("assets/fonts", exist_ok=True)
@@ -37,6 +54,7 @@ def ensure_directories():
     os.makedirs("assets/bg_images", exist_ok=True)
     os.makedirs("assets/characters", exist_ok=True)
     os.makedirs("assets/bgm", exist_ok=True)
+    extract_fonts_from_zip()
 
 
 def ensure_sfx_assets():
@@ -85,19 +103,17 @@ def camera_motion_filter(shot_idx, shot_dur):
 
 
 def build_stylized_world_clip(shot_idx, shot_dur, out_mp4):
-    # Terinspirasi 4. WORLDS pada style-sheet.png:
-    # (A) Main Street Sunny Day, (B) Warm Interior, (C) Pink Sunset & Green Meadow
     world = shot_idx % 3
     if world == 0:
-        # Sunny Main Street (Langit biru cerah + jalanan cokelat hangat)
+        # Sunny Main Street
         sky_rgb = "r='115+15*sin(2*PI*T/8)':g='195+15*cos(2*PI*T/9)':b='245'"
         ground_color = "#D99B52"
     elif world == 1:
-        # Inside Warm Room (Dinding merah-terakota hangat + lantai kayu)
+        # Inside Warm Room
         sky_rgb = "r='155+18*sin(2*PI*T/7)':g='58+12*cos(2*PI*T/8)':b='52'"
         ground_color = "#8C5230"
     else:
-        # Sunset Meadow (Langit senja pink-ungu + padang rumput hijau)
+        # Sunset Meadow
         sky_rgb = "r='235+12*sin(2*PI*T/8)':g='145+18*cos(2*PI*T/9)':b='175'"
         ground_color = "#4F9D45"
 
@@ -171,7 +187,6 @@ def render_clean_visual(total_dur):
         else:
             build_stylized_world_clip(i, cur_dur, shot_out)
 
-        # Jika ada aset karakter 2D PNG transparan (2. THE CAST / 3. FACES), tempelkan & ganti ekspresi tiap shot
         if char_images:
             char_png = char_images[i % len(char_images)]
             shot_with_char = f"tmp_shots/shot_char_{i:03d}.mp4"
@@ -200,7 +215,6 @@ def render_clean_visual(total_dur):
         "-i", concat_txt, "-c", "copy", stitched_visual
     ])
 
-    # Tempelkan One-Word-At-A-Time Captions dengan font dari assets/fonts/
     run_cmd([
         "ffmpeg", "-y", "-i", stitched_visual,
         "-vf", f"ass={ASS_FILE}:fontsdir=assets/fonts",
