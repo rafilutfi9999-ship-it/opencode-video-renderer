@@ -113,12 +113,24 @@ jobs:
         env:
           SCRIPT_TEXT: ${{ inputs.script }}
           STYLE_NAME: ${{ inputs.style }}
+          VIDEO_ID: ${{ inputs.video_id }}
         run: |
           ~/.rvc-venv/bin/python scripts/audio_mastering.py
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
-          PROJ_NAME="short_${{ inputs.video_id }}"
+          PROJ_NAME="short_${VIDEO_ID}"
+          PROJ_DIR="$HOME/faceless-shorts/$PROJ_NAME"
+
           bash "$SKILL_DIR/scripts/new_video.sh" "$STYLE_NAME" "$PROJ_NAME"
-          printf '%s' "$SCRIPT_TEXT" > "$HOME/faceless-shorts/$PROJ_NAME/raw_script_input.json"
+          printf '%s' "$SCRIPT_TEXT" > "$PROJ_DIR/raw_script_input.json"
+
+          # Deteksi otomatis file audio hasil audio_mastering.py dan salin ke folder proyek
+          AUDIO_SRC=$(find . -maxdepth 4 -type f \( -name "*master*.wav" -o -name "*master*.mp3" -o -name "*rvc*.wav" -o -name "*rvc*.mp3" -o -name "*voice*.wav" -o -name "*voice*.mp3" -o -name "*audio*.wav" -o -name "*audio*.mp3" \) ! -path "./.git/*" ! -path "./rvc-model/*" | head -n 1)
+          if [ -n "$AUDIO_SRC" ] && [ -s "$AUDIO_SRC" ]; then
+            cp -f "$AUDIO_SRC" "$PROJ_DIR/voiceover_rvc.${AUDIO_SRC##*.}"
+            echo "Audio RVC ditemukan dan disalin: $AUDIO_SRC -> $PROJ_DIR/voiceover_rvc.${AUDIO_SRC##*.}"
+          else
+            echo "PERINGATAN: File audio output audio_mastering.py tidak terdeteksi otomatis."
+          fi
 
       - name: Susun Naskah & Shots Animasi via OpenCode
         env:
@@ -126,20 +138,32 @@ jobs:
           VIDEO_ID: ${{ inputs.video_id }}
         run: |
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
-          PROJ_DIR="$HOME/faceless-shorts/short_${{ inputs.video_id }}"
-          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Baca $SKILL_DIR/SKILL.md dan $SKILL_DIR/styles/$STYLE_NAME/STYLE.md secara lengkap. Lalu baca $PROJ_DIR/raw_script_input.json dan perbarui $PROJ_DIR/script.json serta $PROJ_DIR/src/shots.js sesuai aturan gaya $STYLE_NAME dan panduan skill faceless-shorts."
+          PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
 
-      - name: Capture Frame & Mixing Video Final
+          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Baca $SKILL_DIR/SKILL.md dan $SKILL_DIR/styles/$STYLE_NAME/STYLE.md secara lengkap. Baca juga $PROJ_DIR/raw_script_input.json, $PROJ_DIR/script.json, $PROJ_DIR/src/shots.js, serta daftar file di $PROJ_DIR dan $PROJ_DIR/tools/. Sesuaikan $PROJ_DIR/script.json dan $PROJ_DIR/src/shots.js dengan naskah dan gaya $STYLE_NAME. Jika ada file audio voiceover_rvc.* di $PROJ_DIR, pastikan $PROJ_DIR/tools/mix.py atau skrip timing/mixing di $PROJ_DIR/tools/ menggunakan file audio tersebut agar suara RVC masuk ke hasil akhir."
+
+      - name: Capture Frame, Mixing Audio RVC, & Render Video Final
         env:
           VIDEO_ID: ${{ inputs.video_id }}
         run: |
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
-          PROJ_DIR="$HOME/faceless-shorts/short_${{ inputs.video_id }}"
+          PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
           cd "$PROJ_DIR"
+
           xvfb-run -a node tools/capture.mjs check
           xvfb-run -a node tools/capture.mjs cues
-          "$SKILL_DIR/scripts/py" tools/mix.py .
+          if [ -f "tools/mix.py" ]; then
+            "$SKILL_DIR/scripts/py" tools/mix.py .
+          fi
           xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
+
+          # Jika capture.mjs menulis output ke lokasi lain di dalam PROJ_DIR, salin ke GITHUB_WORKSPACE/video_final.mp4
+          if [ ! -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
+            FOUND_MP4=$(find . -maxdepth 3 -name "*.mp4" -type f | head -n 1)
+            if [ -n "$FOUND_MP4" ] && [ -s "$FOUND_MP4" ]; then
+              cp -f "$FOUND_MP4" "$GITHUB_WORKSPACE/video_final.mp4"
+            fi
+          fi
 
       - name: Kirim Video Final ke Telegram & Picu Upload YT
         env:
