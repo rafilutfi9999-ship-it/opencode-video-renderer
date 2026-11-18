@@ -10,7 +10,7 @@ ASS_FILE = "subtitles.ass"
 FINAL_VIDEO = "video_final.mp4"
 SKILL_ZIP = "faceless-shorts-skill.zip"
 TAIL_PAD = 0.65       # Jeda penutup 0.65 detik agar akhir kalimat tidak terpotong
-SHOT_DURATION = 2.20  # Pergantian shot & gerak kamera baru setiap 2.2 detik
+SHOT_DURATION = 2.20  # Pergantian shot, tema & gerak kamera baru setiap 2.2 detik
 
 
 def run_cmd(cmd):
@@ -102,34 +102,43 @@ def camera_motion_filter(shot_idx, shot_dur):
         )
 
 
-def build_stylized_world_clip(shot_idx, shot_dur, out_mp4):
-    world = shot_idx % 3
-    if world == 0:
-        # Sunny Main Street
-        sky_rgb = "r='115+15*sin(2*PI*T/8)':g='195+15*cos(2*PI*T/9)':b='245'"
-        ground_color = "#D99B52"
-    elif world == 1:
-        # Inside Warm Room
-        sky_rgb = "r='155+18*sin(2*PI*T/7)':g='58+12*cos(2*PI*T/8)':b='52'"
-        ground_color = "#8C5230"
+def build_atmospheric_world_clip(shot_idx, shot_dur, out_mp4):
+    # Opsi 3: Latar atmosferik 2.5D murni FFmpeg (gradasi langit + partikel bokeh melayang + siluet lanskap berlapis)
+    theme = shot_idx % 3
+    bokeh = "exp(-14*(1-sin(X*0.036+T*1.6)*cos(Y*0.036-T*1.2)))"
+    ridge1 = "gt(Y,H*(0.73+0.035*sin(X*0.015+0.8)))"
+    ridge2 = "gt(Y,H*(0.81+0.045*cos(X*0.019-0.6)))"
+
+    if theme == 0:
+        # Tema 1: Midnight Aurora & Cosmos
+        r_expr = f"lte({ridge1},0)*(14+18*(Y/H)+130*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*16+gt({ridge2},0)*8"
+        g_expr = f"lte({ridge1},0)*(22+36*(Y/H)+12*sin(2*PI*(X/W+T/8))+190*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*26+gt({ridge2},0)*14"
+        b_expr = f"lte({ridge1},0)*(52+64*(Y/H)+18*cos(2*PI*(Y/H+T/10))+230*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*52+gt({ridge2},0)*28"
+    elif theme == 1:
+        # Tema 2: Warm Sunset & Golden Horizon
+        sun = "1/(1+(((X-310)*(X-310)+(Y-730)*(Y-730))/36000))"
+        r_expr = f"lte({ridge1},0)*(85+150*(Y/H)+110*{sun}+210*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*54+gt({ridge2},0)*26"
+        g_expr = f"lte({ridge1},0)*(38+110*(Y/H)+85*{sun}+165*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*24+gt({ridge2},0)*12"
+        b_expr = f"lte({ridge1},0)*(92+36*sin(PI*(Y/H))+35*{sun}+70*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*38+gt({ridge2},0)*22"
     else:
-        # Sunset Meadow
-        sky_rgb = "r='235+12*sin(2*PI*T/8)':g='145+18*cos(2*PI*T/9)':b='175'"
-        ground_color = "#4F9D45"
+        # Tema 3: Mystic Emerald & Cyber Mist
+        r_expr = f"lte({ridge1},0)*(10+22*(Y/H)+70*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*12+gt({ridge2},0)*6"
+        g_expr = f"lte({ridge1},0)*(38+88*(Y/H)+16*sin(2*PI*(X/W-T/8))+215*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*40+gt({ridge2},0)*22"
+        b_expr = f"lte({ridge1},0)*(48+78*(Y/H)+14*cos(2*PI*(Y/H+T/9))+195*{bokeh})+gt({ridge1},0)*lte({ridge2},0)*38+gt({ridge2},0)*24"
 
     cam = camera_motion_filter(shot_idx, shot_dur)
-    fc = (
-        f"color=c=#87CEEB:s=1240x2204:r=30:d={shot_dur:.3f},"
-        f"geq={sky_rgb}[sky];"
-        f"color=c={ground_color}:s=1240x760:r=30:d={shot_dur:.3f}[gnd];"
-        "[sky][gnd]overlay=x=0:y=1444[scene];"
-        "[scene]drawbox=x=0:y=1438:w=1240:h=12:color=#1E1E1E@0.85:t=fill,"
-        f"{cam},vignette=PI/6[vout]"
+    vf = (
+        f"geq=r='{r_expr}':g='{g_expr}':b='{b_expr}',"
+        "scale=1240:2204:flags=bilinear,"
+        f"{cam},"
+        "vignette=PI/5"
     )
     run_cmd([
-        "ffmpeg", "-y", "-filter_complex", fc,
-        "-map", "[vout]", "-t", f"{shot_dur:.3f}",
-        "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+        "ffmpeg", "-y", "-f", "lavfi",
+        "-i", f"color=c=black:s=620x1102:r=30:d={shot_dur:.3f}",
+        "-vf", vf,
+        "-t", f"{shot_dur:.3f}", "-r", "30",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
         "-an", out_mp4
     ])
 
@@ -185,14 +194,15 @@ def render_clean_visual(total_dur):
                 "-an", shot_out
             ])
         else:
-            build_stylized_world_clip(i, cur_dur, shot_out)
+            build_atmospheric_world_clip(i, cur_dur, shot_out)
 
+        # Slot Opsi 2: Jika ada gambar PNG karakter di assets/characters/, otomatis tampil & ganti ekspresi tiap shot
         if char_images:
             char_png = char_images[i % len(char_images)]
             shot_with_char = f"tmp_shots/shot_char_{i:03d}.mp4"
             fc_char = (
-                "[1:v]scale=-1:940[char];"
-                "[0:v][char]overlay=x='(W-w)/2':y='H-h-150+10*sin(2*PI*t/1.6)':shortest=1[vout]"
+                "[1:v]scale=-1:860[char];"
+                "[0:v][char]overlay=x='(W-w)/2':y='H-h-60+10*sin(2*PI*t/1.8)':shortest=1[vout]"
             )
             run_cmd([
                 "ffmpeg", "-y", "-i", shot_out, "-loop", "1", "-i", char_png,
@@ -215,9 +225,15 @@ def render_clean_visual(total_dur):
         "-i", concat_txt, "-c", "copy", stitched_visual
     ])
 
+    # Tambahkan progress bar tipis di tepi atas + tempelkan subtitle One-Word-At-A-Time
+    fc_final = (
+        f"color=c=#FACC15:s=1080x8:r=30:d={total_dur:.3f}[bar];"
+        f"[0:v][bar]overlay=x='-1080+1080*(t/{total_dur:.3f})':y=0:shortest=1,"
+        f"ass={ASS_FILE}:fontsdir=assets/fonts[vout]"
+    )
     run_cmd([
         "ffmpeg", "-y", "-i", stitched_visual,
-        "-vf", f"ass={ASS_FILE}:fontsdir=assets/fonts",
+        "-filter_complex", fc_final, "-map", "[vout]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
         "-an", "visual_clean.mp4"
     ])
@@ -271,4 +287,4 @@ if __name__ == "__main__":
         "-i", "visual_clean.mp4", "-i", "audio_final.m4a",
         "-c:v", "copy", "-c:a", "copy", "-shortest", FINAL_VIDEO
     ])
-    print(f"Render video bergaya style-sheet selesai! Total durasi: {total_dur:.2f} detik")
+    print(f"Render video atmosferik + slot karakter selesai! Total durasi: {total_dur:.2f} detik")
