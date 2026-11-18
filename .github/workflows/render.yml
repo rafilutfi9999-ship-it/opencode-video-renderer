@@ -146,7 +146,28 @@ jobs:
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
           PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
 
-          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Baca $SKILL_DIR/SKILL.md dan $SKILL_DIR/styles/$STYLE_NAME/STYLE.md secara lengkap. Baca juga $PROJ_DIR/raw_script_input.json, $PROJ_DIR/script.json, $PROJ_DIR/src/shots.js, serta daftar file di $PROJ_DIR dan $PROJ_DIR/tools/. Sesuaikan $PROJ_DIR/script.json dan $PROJ_DIR/src/shots.js dengan naskah dan gaya $STYLE_NAME. Jika ada file audio voiceover_rvc.* di $PROJ_DIR, pastikan $PROJ_DIR/tools/mix.py atau skrip timing/mixing di $PROJ_DIR/tools/ menggunakan file audio tersebut agar suara RVC masuk ke hasil akhir."
+          PROMPT="Baca $SKILL_DIR/SKILL.md dan $SKILL_DIR/styles/$STYLE_NAME/STYLE.md secara lengkap. Baca juga $PROJ_DIR/raw_script_input.json, $PROJ_DIR/script.json, $PROJ_DIR/src/shots.js, serta daftar file di $PROJ_DIR dan $PROJ_DIR/tools/. Sesuaikan $PROJ_DIR/script.json dan $PROJ_DIR/src/shots.js dengan naskah dan gaya $STYLE_NAME. Jika ada file audio voiceover_rvc.* di $PROJ_DIR, gunakan file tersebut untuk timing dan pastikan $PROJ_DIR/tools/mix.py atau skrip di $PROJ_DIR/tools/ memakai voiceover_rvc.* agar suara RVC masuk ke hasil akhir."
+
+          ALT_MODELS=$(opencode models 2>/dev/null | grep -E '^opencode/' | grep -v 'glm-5.3-flash-free' | head -n 3 || true)
+          MODELS_TO_TRY="opencode/glm-5.3-flash-free $ALT_MODELS"
+
+          SUCCESS=0
+          for MODEL in $MODELS_TO_TRY; do
+            echo "=== Mencoba model: $MODEL ==="
+            for ATTEMPT in 1 2; do
+              if xvfb-run -a opencode run --model "$MODEL" "$PROMPT"; then
+                SUCCESS=1
+                break 2
+              fi
+              echo "Percobaan $ATTEMPT dengan $MODEL gagal (server error), menunggu 15 detik..."
+              sleep 15
+            done
+          done
+
+          if [ "$SUCCESS" -ne 1 ]; then
+            echo "ERROR: Semua model OpenCode gagal merespons."
+            exit 1
+          fi
 
       - name: Capture Frame, Mixing Audio RVC, & Render Video Final
         env:
