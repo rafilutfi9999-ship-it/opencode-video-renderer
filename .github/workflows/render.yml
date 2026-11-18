@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       style:
-        description: 'Gaya visual (paper-atlas, inside-out, stick-story, tall-tale, deep-dive, night-file)'
+        description: 'Gaya visual (paper-atlas, stick-story, tall-tale, deep-dive, night-file, inside-out)'
         required: false
         default: 'paper-atlas'
         type: string
@@ -148,15 +148,12 @@ jobs:
 
           PROMPT="Baca $SKILL_DIR/SKILL.md, $SKILL_DIR/styles/$STYLE_NAME/STYLE.md, serta contoh referensi asli di $SKILL_DIR/styles/$STYLE_NAME/example/src/shots.js secara lengkap. Baca juga $PROJ_DIR/scenes_timeline.json, $PROJ_DIR/script.json, $PROJ_DIR/src/core/kit.js, $PROJ_DIR/src/core/board.js, dan $PROJ_DIR/tools/mix.py.
 
-          KERJAKAN 4 LANGKAH INI DENGAN KETAT:
-          1. BERSIHKAN SUBTITLE ($PROJ_DIR/script.json): Gunakan HANYA teks bahasa Indonesia pada field 'narration' di $PROJ_DIR/scenes_timeline.json untuk mengisi $PROJ_DIR/script.json. JANGAN PERNAH memasukkan kata metadata Inggris seperti 'happy', 'angry', 'shy', 'sick', 'flat', 'shock', 'peluang', atau 'skenario' ke dalam teks maupun captions.
-          2. PERKAYA VISUAL KERTAS POTONG ($PROJ_DIR/src/shots.js & $PROJ_DIR/src/core/kit.js): Hapus semua adegan contoh bawaan dan label debug seperti 'SHOT 1', 'SHOT 2', dst. Tulis ulang seluruh daftar shots di $PROJ_DIR/src/shots.js (dan tambahkan helper komponen baru di $PROJ_DIR/src/core/kit.js jika diperlukan) dengan standar kualitas diorama kertas potong ($STYLE_NAME):
-             - Gunakan 3 lapisan kedalaman (latar peta/langit bertekstur, lapisan siluet tengah dengan drop-shadow kertas yang realistis, dan bingkai elemen latar depan).
-             - Jangan pernah membuat bangunan kotak polos; gambar siluet arsitektur bertingkat, atap, jendela bercahaya, papan nama, kabut/awan berlapis, dan jalur rute merah putus-putus yang bergerak halus.
-             - Jika menampilkan manusia, makhluk, atau ancaman dalam gelap, gambar siluet tubuh/kepala/jubah secara utuh terlebih dahulu agar elemen seperti mata atau ekspresi tidak terlihat melayang.
-             - Pastikan pita judul emas di bagian atas selaras dengan konteks cerita setiap adegan dan area subtitle di tengah-bawah tetap bersih dari tabrakan objek.
-          3. AUDIO RVC ($PROJ_DIR/tools/mix.py): Pastikan mix.py menggunakan $PROJ_DIR/voiceover_rvc.mp3 sebagai audio narasi utama.
-          4. VALIDASI: Jalankan 'cd $PROJ_DIR && node tools/capture.mjs check' dan pastikan outputnya 'CHECK OK' tanpa error."
+          KERJAKAN 5 ATURAN WAJIB INI AGAR VISUAL HIDUP DAN DINAMIS (BUKAN SLIDE STATIS):
+          1. BERSIHKAN NARASI & SUBTITLE ($PROJ_DIR/script.json): Gunakan HANYA teks bersih bahasa Indonesia dari field 'narration' di $PROJ_DIR/scenes_timeline.json. Buang nomor urut ('Satu.', 'Dua.', dll.) dan semua metadata Inggris ('happy', 'angry', 'shy', 'sick', 'flat', 'shock', 'peluang', 'kesalahan fatal', 'hasil akhir').
+          2. CUT CEPAT 2-3,5 DETIK PER SHOT: Jangan membuat 1 shot panjang (8-10 detik) per adegan! Pecah setiap adegan di scenes_timeline.json menjadi 2 sampai 3 sub-shot berdurasi 2-3,5 detik dengan sudut pandang kamera berbeda (Shot 1: Wide establishing lingkungan -> Shot 2: Medium/Close-up aksi & reaksi karakter -> Shot 3: Detail ancaman/properti cerita).
+          3. KARAKTER ARTIKULASI & EKSPRESIF ($PROJ_DIR/src/core/kit.js): Tambahkan fungsi helper karakter kertas potong yang hidup di kit.js: karakter punya kepala, torso, lengan yang bisa bergerak menunjuk/panik/menutup wajah, serta WAJAH EKSPRESIF (mata berkedip dan melotot/menyipit, alis menukik, mulut terbuka/tersenyum/meringis sesuai field 'expression' di scenes_timeline.json) ditambah gerakan napas halus (Math.sin(t * 3)) agar tidak pernah diam seperti patung.
+          4. KAMERA SELALU BERGERAK & EFEK AMBIENT ($PROJ_DIR/src/shots.js): Dilarang membuat frame diam. Setiap shot wajib memiliki gerak kamera halus berbasis waktu (ctx.scale / ctx.translate untuk slow zoom-in, pan menyamping, atau camera shake saat momen bahaya/ledakan), paralaks 3 lapisan kertas dengan drop-shadow, serta partikel bergerak (asap/kabut melayang, cahaya berkedip, percikan api/debu). Tampilkan juga HUD indikator persentase 'PELUANG HIDUP: XX%' (dari field 'odds' dan 'odds_delta' di scenes_timeline.json) di pojok kanan atas dengan warna merah jika turun dan hijau jika naik.
+          5. AUDIO RVC & VALIDASI: Pastikan $PROJ_DIR/tools/mix.py memakai $PROJ_DIR/voiceover_rvc.mp3 sebagai audio utama, lalu jalankan 'cd $PROJ_DIR && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK'."
 
           ALT_MODELS=$(opencode models 2>/dev/null | grep -E '^opencode/' | grep -v 'glm-5.3-flash-free' | head -n 3 || true)
           MODELS_TO_TRY="opencode/glm-5.3-flash-free $ALT_MODELS"
