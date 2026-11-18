@@ -129,13 +129,13 @@ jobs:
           bash "$SKILL_DIR/scripts/new_video.sh" "$STYLE_NAME" "$PROJ_NAME"
           printf '%s' "$SCRIPT_TEXT" > "$PROJ_DIR/raw_script_input.json"
 
-          # Deteksi otomatis file audio hasil audio_mastering.py dan salin ke folder proyek
-          AUDIO_SRC=$(find . -maxdepth 4 -type f \( -name "*master*.wav" -o -name "*master*.mp3" -o -name "*rvc*.wav" -o -name "*rvc*.mp3" -o -name "*voice*.wav" -o -name "*voice*.mp3" -o -name "*audio*.wav" -o -name "*audio*.mp3" \) ! -path "./.git/*" ! -path "./rvc-model/*" | head -n 1)
-          if [ -n "$AUDIO_SRC" ] && [ -s "$AUDIO_SRC" ]; then
-            cp -f "$AUDIO_SRC" "$PROJ_DIR/voiceover_rvc.${AUDIO_SRC##*.}"
-            echo "Audio RVC ditemukan dan disalin: $AUDIO_SRC -> $PROJ_DIR/voiceover_rvc.${AUDIO_SRC##*.}"
-          else
-            echo "PERINGATAN: File audio output audio_mastering.py tidak terdeteksi otomatis."
+          if [ -s "scenes_timeline.json" ]; then
+            cp -f "scenes_timeline.json" "$PROJ_DIR/scenes_timeline.json"
+          fi
+
+          if [ -s "voice.mp3" ]; then
+            cp -f "voice.mp3" "$PROJ_DIR/voiceover_rvc.mp3"
+            echo "Audio RVC disalin: voice.mp3 -> $PROJ_DIR/voiceover_rvc.mp3"
           fi
 
       - name: Susun Naskah & Shots Animasi via OpenCode
@@ -146,7 +146,13 @@ jobs:
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
           PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
 
-          PROMPT="Baca $SKILL_DIR/SKILL.md dan $SKILL_DIR/styles/$STYLE_NAME/STYLE.md secara lengkap. Baca juga $PROJ_DIR/raw_script_input.json, $PROJ_DIR/script.json, $PROJ_DIR/src/shots.js, serta daftar file di $PROJ_DIR dan $PROJ_DIR/tools/. Sesuaikan $PROJ_DIR/script.json dan $PROJ_DIR/src/shots.js dengan naskah dan gaya $STYLE_NAME. Jika ada file audio voiceover_rvc.* di $PROJ_DIR, gunakan file tersebut untuk timing dan pastikan $PROJ_DIR/tools/mix.py atau skrip di $PROJ_DIR/tools/ memakai voiceover_rvc.* agar suara RVC masuk ke hasil akhir."
+          PROMPT="Baca $SKILL_DIR/SKILL.md dan $SKILL_DIR/styles/$STYLE_NAME/STYLE.md secara lengkap. Baca juga $PROJ_DIR/scenes_timeline.json, $PROJ_DIR/script.json, $PROJ_DIR/src/core/kit.js, $PROJ_DIR/src/shots.js, dan $PROJ_DIR/tools/mix.py.
+
+          KERJAKAN 4 LANGKAH INI DENGAN KETAT:
+          1. BERSIHKAN SUBTITLE ($PROJ_DIR/script.json): Gunakan HANYA teks bahasa Indonesia pada field 'narration' di $PROJ_DIR/scenes_timeline.json untuk mengisi $PROJ_DIR/script.json. JANGAN PERNAH memasukkan kata metadata Inggris seperti 'happy', 'angry', 'shy', 'sick', 'flat', 'shock', 'peluang', atau 'skenario' ke dalam teks maupun captions.
+          2. TULIS ULANG VISUAL ADEGAN ($PROJ_DIR/src/shots.js): JANGAN menyisakan adegan contoh bawaan (ruang tamu) maupun label teks debug seperti 'SHOT 1', 'SHOT 2', dst. Tulis ulang seluruh daftar shots di $PROJ_DIR/src/shots.js menggunakan fungsi helper dari $PROJ_DIR/src/core/kit.js agar latar belakang, properti, dan animasi berubah sesuai isi narasi dan 'world' tiap adegan di scenes_timeline.json, serta ekspresi karakter mengikuti field 'expression' (happy, shock, angry, sick, shy, flat).
+          3. AUDIO RVC ($PROJ_DIR/tools/mix.py): Pastikan mix.py menggunakan $PROJ_DIR/voiceover_rvc.mp3 sebagai audio narasi utama.
+          4. VALIDASI: Jalankan 'cd $PROJ_DIR && node tools/capture.mjs check' dan pastikan outputnya 'CHECK OK' tanpa error."
 
           ALT_MODELS=$(opencode models 2>/dev/null | grep -E '^opencode/' | grep -v 'glm-5.3-flash-free' | head -n 3 || true)
           MODELS_TO_TRY="opencode/glm-5.3-flash-free $ALT_MODELS"
@@ -183,7 +189,6 @@ jobs:
           fi
           xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
-          # Jika capture.mjs menulis output ke lokasi lain di dalam PROJ_DIR, salin ke GITHUB_WORKSPACE/video_final.mp4
           if [ ! -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
             FOUND_MP4=$(find . -maxdepth 3 -name "*.mp4" -type f | head -n 1)
             if [ -n "$FOUND_MP4" ] && [ -s "$FOUND_MP4" ]; then
