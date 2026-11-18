@@ -77,7 +77,7 @@ jobs:
 
           mkdir -p rvc-model
           if [ ! -s "rvc-model/model.index" ]; then
-            ~/.rvc-venv/bin/gdown --fuzzy "https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi" -O rvc-model/model.index
+            ~/.rvc-venv/bin/gdown "https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi" -O rvc-model/model.index
           fi
 
       - name: Generate Paced Audio (Jeda Antar-Paragraf + RVC) & Safe-Zone Subtitles
