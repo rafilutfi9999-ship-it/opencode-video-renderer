@@ -11,6 +11,11 @@ on:
         description: 'Naskah video dari Gemini'
         required: true
         type: string
+      style:
+        description: 'Gaya visual (inside-out, stick-story, tall-tale, deep-dive, night-file, paper-atlas)'
+        required: false
+        default: 'inside-out'
+        type: string
 
 jobs:
   render:
@@ -26,13 +31,11 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install OpenCode
-        run: npm install -g opencode-ai
-
-      - name: Pasang Akun, Izin Otomatis, & Skill Faceless Shorts
+      - name: Install OpenCode & Pasang Skill Faceless Shorts
         env:
           OPENCODE_AUTH_JSON: ${{ secrets.OPENCODE_AUTH_JSON }}
         run: |
+          npm install -g opencode-ai
           mkdir -p ~/.local/share/opencode ~/.config/opencode/skills/faceless-shorts /tmp/skill_extract
           printf '%s' "$OPENCODE_AUTH_JSON" > ~/.local/share/opencode/auth.json
           cat << 'EOF' > ~/.config/opencode/opencode.json
@@ -44,8 +47,9 @@ jobs:
           unzip -q faceless-shorts-skill.zip -d /tmp/skill_extract
           SKILL_DIR=$(find /tmp/skill_extract -name "SKILL.md" -exec dirname {} \; | head -n 1)
           cp -a "$SKILL_DIR"/. ~/.config/opencode/skills/faceless-shorts/
+          chmod +x ~/.config/opencode/skills/faceless-shorts/scripts/*.sh ~/.config/opencode/skills/faceless-shorts/scripts/py
 
-      - name: Setup Python 3.10 untuk RVC & Renderer
+      - name: Setup Python 3.10 untuk RVC
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
@@ -58,9 +62,9 @@ jobs:
             ~/.rvc-venv
           key: faceless-shorts-rvc-env-v10
 
-      - name: Install System Dependencies
+      - name: Install System Dependencies & Chromium
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg build-essential xvfb
+          sudo apt-get update && sudo apt-get install -y ffmpeg build-essential xvfb chromium-browser
           python3 -m pip install -q pillow
 
       - name: Siapkan Environment RVC (CPU) & Download Index
@@ -105,25 +109,37 @@ jobs:
             ~/.rvc-venv/bin/gdown "https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi" -O rvc-model/model.index
           fi
 
-      - name: Generate Paced Audio (Jeda Antar-Paragraf + RVC) & Safe-Zone Subtitles
+      - name: Generate Audio RVC & Inisialisasi Proyek Faceless Shorts
         env:
           SCRIPT_TEXT: ${{ inputs.script }}
+          STYLE_NAME: ${{ inputs.style }}
         run: |
           ~/.rvc-venv/bin/python scripts/audio_mastering.py
+          SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
+          PROJ_NAME="short_${{ inputs.video_id }}"
+          bash "$SKILL_DIR/scripts/new_video.sh" "$STYLE_NAME" "$PROJ_NAME"
+          printf '%s' "$SCRIPT_TEXT" > "$HOME/faceless-shorts/$PROJ_NAME/raw_script_input.json"
 
-      - name: Gambar Ilustrasi Latar 2D per Adegan (OpenCode)
-        continue-on-error: true
+      - name: Susun Naskah & Shots Animasi via OpenCode
         env:
-          SCRIPT_TEXT: ${{ inputs.script }}
+          STYLE_NAME: ${{ inputs.style }}
+          VIDEO_ID: ${{ inputs.video_id }}
         run: |
-          mkdir -p assets/bg_images
-          rm -f assets/bg_images/scene_*.png
-          printf '%s' "$SCRIPT_TEXT" > script_input.json
-          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Gunakan skill faceless-shorts gaya flat 2D vector explainer (warna kontras, detail lingkungan dan properti cerita jelas, tanpa teks atau subtitle di dalam gambar). Baca file script_input.json dan scenes_timeline.json. Tulis dan jalankan skrip Python (menggunakan Pillow) untuk menggambar 1 ilustrasi latar vertikal ukuran 1200x2134 sesuai narasi dan lokasi tiap adegan, lalu simpan sebagai assets/bg_images/scene_00.png, assets/bg_images/scene_01.png, dan seterusnya sesuai jumlah adegan di scenes_timeline.json. Biarkan area tengah-bawah agak lapang untuk karakter utama."
+          SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
+          PROJ_DIR="$HOME/faceless-shorts/short_${{ inputs.video_id }}"
+          xvfb-run -a opencode run --model opencode/glm-5.3-flash-free "Baca $SKILL_DIR/SKILL.md dan $SKILL_DIR/styles/$STYLE_NAME/STYLE.md secara lengkap. Lalu baca $PROJ_DIR/raw_script_input.json dan perbarui $PROJ_DIR/script.json serta $PROJ_DIR/src/shots.js sesuai aturan gaya $STYLE_NAME dan panduan skill faceless-shorts."
 
-      - name: Render Visual Bersih & Final Mixing
+      - name: Capture Frame & Mixing Video Final
+        env:
+          VIDEO_ID: ${{ inputs.video_id }}
         run: |
-          python3 scripts/post_produce.py
+          SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
+          PROJ_DIR="$HOME/faceless-shorts/short_${{ inputs.video_id }}"
+          cd "$PROJ_DIR"
+          xvfb-run -a node tools/capture.mjs check
+          xvfb-run -a node tools/capture.mjs cues
+          "$SKILL_DIR/scripts/py" tools/mix.py .
+          xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
       - name: Kirim Video Final ke Telegram & Picu Upload YT
         env:
