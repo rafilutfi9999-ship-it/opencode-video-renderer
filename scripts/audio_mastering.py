@@ -44,6 +44,38 @@ def make_silence(out_path, duration):
     ])
 
 
+def clean_narration_text(text: str) -> str:
+    """Membersihkan teks narasi dari label metadata agar tidak terbaca suara maupun subtitle."""
+    if not text:
+        return ""
+    # Hapus tag metadata di dalam kurung siku/biasa seperti [SKENARIO | Peluang 75% | shock]
+    text = re.sub(
+        r"\[[^\]]*(?:peluang|odds|shock|happy|angry|shy|sick|flat|skenario|babak)[^\]]*\]",
+        " ",
+        text,
+        flags=re.IGNORECASE
+    )
+    text = re.sub(
+        r"\([^\)]*(?:peluang|odds|shock|happy|angry|shy|sick|flat|skenario|babak)[^\)]*\)",
+        " ",
+        text,
+        flags=re.IGNORECASE
+    )
+    # Hapus awalan metadata seperti "Skenario peluang 75% shock." atau "Strategi: Peluang 88% happy -"
+    text = re.sub(
+        r"^(?:skenario|aturan\s*\d*|bahaya|strategi|kritis|solusi|babak\s*\d*|hook|ending|penutup)?\s*[:\-|—,]?\s*"
+        r"(?:peluang\s*\d+\s*%?)?\s*[:\-|—,]?\s*"
+        r"(?:shock|happy|angry|shy|sick|flat|neutral|sad|serious)?\s*[:\-|—,.]+\s*",
+        "",
+        text.strip(),
+        flags=re.IGNORECASE
+    )
+    # Hapus sisa kata label emosi Inggris yang berdiri sendiri di awal/akhir kalimat
+    text = re.sub(r"^(?:shock|happy|angry|shy|sick|flat)\b\s*[:\-|—,.]*\s*", "", text.strip(), flags=re.IGNORECASE)
+    text = re.sub(r"\s*[:\-|—,.]*\s*\b(?:shock|happy|angry|shy|sick|flat)\b\.?$", "", text.strip(), flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def fallback_text_to_scenes(raw_text):
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n+", raw_text) if p.strip()]
     if len(paragraphs) <= 1:
@@ -59,9 +91,12 @@ def fallback_text_to_scenes(raw_text):
     ]
     scenes = []
     for idx, text in enumerate(paragraphs):
-        p = presets[idx % len(presets)]
+        clean_t = clean_narration_text(text)
+        if not clean_t:
+            continue
+        p = presets[len(scenes) % len(presets)]
         scenes.append({
-            "narration": text,
+            "narration": clean_t,
             "odds": p["odds"],
             "odds_delta": p["delta"],
             "banner": p["banner"],
@@ -74,23 +109,58 @@ def fallback_text_to_scenes(raw_text):
 
 def parse_script_input(raw_text):
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.IGNORECASE)
+    # Ambil blok JSON terluar jika ada teks pengantar dari LLM
+    obj_match = re.search(r"(\{[\s\S]*\}|\[[\s\S]*\])", cleaned)
+    if obj_match:
+        cleaned = obj_match.group(1)
+    # Hapus trailing comma sebelum } atau ]
+    cleaned = re.sub(r",\s*([}\]])", r"\1", cleaned)
+
     try:
-        data = json.loads(cleaned)
-        if isinstance(data, dict) and isinstance(data.get("scenes"), list):
-            raw_scenes = data["scenes"]
+        data = json.loads(cleaned, strict=False)
+        raw_scenes = None
+        if isinstance(data, dict):
+            for key in ("scenes", "segments", "parts", "steps", "blocks", "items", "script", "story"):
+                if isinstance(data.get(key), list):
+                    raw_scenes = data[key]
+                    break
         elif isinstance(data, list):
             raw_scenes = data
-        else:
+
+        if not raw_scenes:
             return fallback_text_to_scenes(raw_text)
 
         scenes = []
         prev_odds = 45
         for idx, item in enumerate(raw_scenes):
+            if isinstance(item, str):
+                narr = clean_narration_text(item)
+                if not narr:
+                    continue
+                scenes.append({
+                    "narration": narr,
+                    "odds": prev_odds,
+                    "odds_delta": 0,
+                    "banner": f"BABAK {idx + 1}",
+                    "expression": "flat",
+                    "world": "market",
+                    "highlight": []
+                })
+                continue
+
             if not isinstance(item, dict):
                 continue
-            narr = str(item.get("narration") or item.get("text") or "").strip()
+
+            raw_narr = ""
+            for n_key in ("narration", "narasi", "text", "voiceover", "vo", "line", "content", "script"):
+                if item.get(n_key):
+                    raw_narr = str(item.get(n_key))
+                    break
+
+            narr = clean_narration_text(raw_narr)
             if not narr:
                 continue
+
             odds = int(item.get("odds", prev_odds))
             delta = int(item.get("odds_delta", odds - prev_odds if idx > 0 else 0))
             prev_odds = odds
@@ -148,7 +218,6 @@ def format_ass_time(seconds):
 
 
 def group_words_into_chunks(word_events, highlight_hints):
-    # Kelompokkan 2-3 kata per tampilan (gaya @zerohourodds)
     chunks = []
     cur = []
     for ev in word_events:
@@ -170,7 +239,6 @@ def group_words_into_chunks(word_events, highlight_hints):
         en = ch[-1][1]
         words = [x[2] for x in ch]
 
-        # Tentukan 1 kata kunci untuk disorot kuning (#FACC15 -> &H0015CCFA&)
         hi_idx = -1
         for i, w in enumerate(words):
             clean = re.sub(r"[^a-zA-Z0-9%]", "", w).lower()
@@ -197,7 +265,6 @@ def group_words_into_chunks(word_events, highlight_hints):
 
 
 def generate_ass_subtitles(all_chunks, out_ass):
-    # Posisi tengah-atas (Alignment=5, MarginV / \pos(540,860)) agar pas di atas kepala karakter
     header = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -320,6 +387,7 @@ async def main():
             "index": sc_i,
             "start": round(sc_start, 3),
             "end": round(cursor, 3),
+            "narration": sc["narration"],
             "odds": sc["odds"],
             "odds_delta": sc["odds_delta"],
             "banner": sc["banner"],
