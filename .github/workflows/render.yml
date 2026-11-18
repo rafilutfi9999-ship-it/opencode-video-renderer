@@ -12,9 +12,9 @@ on:
         required: true
         type: string
       style:
-        description: 'Gaya visual (inside-out, stick-story, tall-tale, deep-dive, night-file, paper-atlas)'
+        description: 'Gaya visual (paper-atlas, inside-out, stick-story, tall-tale, deep-dive, night-file)'
         required: false
-        default: 'inside-out'
+        default: 'paper-atlas'
         type: string
 
 jobs:
@@ -146,11 +146,11 @@ jobs:
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
           PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
 
-          PROMPT="Baca $SKILL_DIR/SKILL.md dan $SKILL_DIR/styles/$STYLE_NAME/STYLE.md secara lengkap. Baca juga $PROJ_DIR/scenes_timeline.json, $PROJ_DIR/script.json, $PROJ_DIR/src/core/kit.js, $PROJ_DIR/src/shots.js, dan $PROJ_DIR/tools/mix.py.
+          PROMPT="Baca $SKILL_DIR/SKILL.md dan $SKILL_DIR/styles/$STYLE_NAME/STYLE.md secara lengkap. Baca juga $PROJ_DIR/scenes_timeline.json, $PROJ_DIR/script.json, $PROJ_DIR/src/core/kit.js, $PROJ_DIR/src/core/board.js (jika ada), $PROJ_DIR/src/shots.js, dan $PROJ_DIR/tools/mix.py.
 
           KERJAKAN 4 LANGKAH INI DENGAN KETAT:
           1. BERSIHKAN SUBTITLE ($PROJ_DIR/script.json): Gunakan HANYA teks bahasa Indonesia pada field 'narration' di $PROJ_DIR/scenes_timeline.json untuk mengisi $PROJ_DIR/script.json. JANGAN PERNAH memasukkan kata metadata Inggris seperti 'happy', 'angry', 'shy', 'sick', 'flat', 'shock', 'peluang', atau 'skenario' ke dalam teks maupun captions.
-          2. TULIS ULANG VISUAL ADEGAN ($PROJ_DIR/src/shots.js): JANGAN menyisakan adegan contoh bawaan (ruang tamu) maupun label teks debug seperti 'SHOT 1', 'SHOT 2', dst. Tulis ulang seluruh daftar shots di $PROJ_DIR/src/shots.js menggunakan fungsi helper dari $PROJ_DIR/src/core/kit.js agar latar belakang, properti, dan animasi berubah sesuai isi narasi dan 'world' tiap adegan di scenes_timeline.json, serta ekspresi karakter mengikuti field 'expression' (happy, shock, angry, sick, shy, flat).
+          2. TULIS ULANG VISUAL ADEGAN ($PROJ_DIR/src/shots.js): JANGAN menyisakan adegan contoh bawaan maupun label teks debug seperti 'SHOT 1', 'SHOT 2', dst. Tulis ulang seluruh daftar shots di $PROJ_DIR/src/shots.js menggunakan fungsi helper yang tersedia di $PROJ_DIR/src/core/kit.js dan $PROJ_DIR/src/core/board.js sesuai aturan gaya $STYLE_NAME (peta perkamen, rute/jalur merah, pita label emas, serta ilustrasi kertas potong yang sesuai dengan narasi dan banner tiap adegan di scenes_timeline.json).
           3. AUDIO RVC ($PROJ_DIR/tools/mix.py): Pastikan mix.py menggunakan $PROJ_DIR/voiceover_rvc.mp3 sebagai audio narasi utama.
           4. VALIDASI: Jalankan 'cd $PROJ_DIR && node tools/capture.mjs check' dan pastikan outputnya 'CHECK OK' tanpa error."
 
