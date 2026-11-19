@@ -1,5 +1,5 @@
 // scripts/paper_kit.js
-// Library Layout & Ikon Kertas Potong (Paper Atlas Design System)
+// Library Layout & Ikon Kertas Potong (Paper Atlas Design System - 9:16 Balanced)
 
 const PALETTE = {
   paperLight: '#FBF7EE',
@@ -8,11 +8,8 @@ const PALETTE = {
   inkDark: '#261C14',
   inkMuted: '#5C4B3B',
   crimson: '#B91C1C',
-  crimsonSoft: '#FEE2E2',
   gold: '#D97706',
-  goldSoft: '#FEF3C7',
   teal: '#0F766E',
-  tealSoft: '#CCFBF1',
   shadow: 'rgba(38, 26, 16, 0.22)'
 };
 
@@ -47,21 +44,20 @@ function drawCutoutCard(ctx, cx, cy, w, h, rot = 0, fill = PALETTE.paperLight, b
   ctx.rotate(rot);
 
   ctx.shadowColor = PALETTE.shadow;
-  ctx.shadowBlur = 24;
+  ctx.shadowBlur = 26;
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 12;
+  ctx.shadowOffsetY = 14;
 
-  rRect(ctx, -w / 2, -h / 2, w, h, 22);
+  rRect(ctx, -w / 2, -h / 2, w, h, 24);
   ctx.fillStyle = fill;
   ctx.fill();
 
   ctx.shadowColor = 'transparent';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3.5;
   ctx.strokeStyle = border;
   ctx.stroke();
 
-  // Garis tepi dalam halus khas kartu arsip
-  rRect(ctx, -w / 2 + 12, -h / 2 + 12, w - 24, h - 24, 14);
+  rRect(ctx, -w / 2 + 14, -h / 2 + 14, w - 28, h - 28, 16);
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = 'rgba(180, 160, 130, 0.35)';
   ctx.stroke();
@@ -69,21 +65,21 @@ function drawCutoutCard(ctx, cx, cy, w, h, rot = 0, fill = PALETTE.paperLight, b
   ctx.restore();
 }
 
-function drawTagPill(ctx, cx, cy, text, bg = PALETTE.inkDark, fg = '#FBF7EE', maxW = 460) {
+function drawTagPill(ctx, cx, cy, text, bg = PALETTE.inkDark, fg = '#FBF7EE', maxW = 520) {
   if (!text) return;
   const label = String(text).toUpperCase().trim();
   ctx.save();
-  ctx.font = '800 28px Inter, Arial, sans-serif';
+  ctx.font = '800 30px Inter, Arial, sans-serif';
   const measured = ctx.measureText(label).width;
-  const padX = 30;
-  const w = Math.min(maxW, Math.max(150, measured + padX * 2));
-  const h = 54;
+  const padX = 34;
+  const w = Math.min(maxW, Math.max(170, measured + padX * 2));
+  const h = 60;
 
   ctx.shadowColor = 'rgba(0,0,0,0.2)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 5;
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 6;
 
-  rRect(ctx, cx - w / 2, cy - h / 2, w, h, 27);
+  rRect(ctx, cx - w / 2, cy - h / 2, w, h, 30);
   ctx.fillStyle = bg;
   ctx.fill();
 
@@ -91,7 +87,7 @@ function drawTagPill(ctx, cx, cy, text, bg = PALETTE.inkDark, fg = '#FBF7EE', ma
   ctx.fillStyle = fg;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, cx, cy + 1, w - 24);
+  ctx.fillText(label, cx, cy + 1, w - 28);
   ctx.restore();
 }
 
@@ -99,13 +95,13 @@ function drawDashedRoute(ctx, x1, y1, x2, y2, progress, color = PALETTE.crimson)
   const p = clamp01(progress);
   if (p <= 0) return;
   const cx = (x1 + x2) / 2;
-  const cy = Math.min(y1, y2) - 55;
+  const cy = Math.min(y1, y2) - 65;
 
   ctx.save();
   ctx.strokeStyle = color;
-  ctx.lineWidth = 7;
+  ctx.lineWidth = 8;
   ctx.lineCap = 'round';
-  ctx.setLineDash([16, 12]);
+  ctx.setLineDash([18, 14]);
 
   const steps = Math.max(2, Math.floor(32 * p));
   ctx.beginPath();
@@ -119,14 +115,13 @@ function drawDashedRoute(ctx, x1, y1, x2, y2, progress, color = PALETTE.crimson)
   }
   ctx.stroke();
 
-  // Titik ujung panah
   const inv = 1 - p;
   const ex = inv * inv * x1 + 2 * inv * p * cx + p * p * x2;
   const ey = inv * inv * y1 + 2 * inv * p * cy + p * p * y2;
   ctx.setLineDash([]);
   ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.arc(ex, ey, 11, 0, Math.PI * 2);
+  ctx.arc(ex, ey, 12, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -135,7 +130,7 @@ function drawVectorShape(ctx, name, r, accent) {
   const key = String(name || 'globe').toLowerCase().trim();
   ctx.fillStyle = accent;
   ctx.strokeStyle = PALETTE.inkDark;
-  ctx.lineWidth = Math.max(3, r * 0.06);
+  ctx.lineWidth = Math.max(3.5, r * 0.065);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
@@ -234,7 +229,6 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.fillStyle = '#64748B';
       ctx.fillRect(r * 0.26, -r * 0.35, r * 0.32, r * 1.0);
       ctx.strokeRect(r * 0.26, -r * 0.35, r * 0.32, r * 1.0);
-      // Jendela kuning menyala
       ctx.fillStyle = '#FACC15';
       for (let wy = -r * 0.46; wy <= r * 0.35; wy += r * 0.24) {
         ctx.fillRect(-r * 0.08, wy, r * 0.08, r * 0.11);
@@ -265,11 +259,9 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.ellipse(0, r * 0.08, r * 0.55, r * 0.36, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      // Garis belang lebah
       ctx.fillStyle = PALETTE.inkDark;
       ctx.fillRect(-r * 0.15, -r * 0.25, r * 0.12, r * 0.66);
       ctx.fillRect(r * 0.12, -r * 0.23, r * 0.12, r * 0.62);
-      // Sayap kertas putih
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
       ctx.ellipse(-r * 0.1, -r * 0.42, r * 0.24, r * 0.16, -0.3, 0, Math.PI * 2);
@@ -360,7 +352,7 @@ function drawVectorShape(ctx, name, r, accent) {
     case 'chart_down': {
       const isDown = key === 'chart_down';
       ctx.strokeStyle = isDown ? '#DC2626' : '#15803D';
-      ctx.lineWidth = Math.max(6, r * 0.12);
+      ctx.lineWidth = Math.max(7, r * 0.13);
       ctx.beginPath();
       if (isDown) {
         ctx.moveTo(-r * 0.55, -r * 0.4);
@@ -408,21 +400,20 @@ function drawVectorShape(ctx, name, r, accent) {
   }
 }
 
-export function drawPaperIcon(ctx, name, cx, cy, size = 180, accent = PALETTE.crimson) {
+export function drawPaperIcon(ctx, name, cx, cy, size = 210, accent = PALETTE.crimson) {
   ctx.save();
   ctx.translate(cx, cy);
 
-  // Stiker kertas putih bundar dengan bayangan
   ctx.shadowColor = PALETTE.shadow;
-  ctx.shadowBlur = 16;
-  ctx.shadowOffsetY = 8;
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 9;
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath();
   ctx.arc(0, 0, size * 0.54, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.shadowColor = 'transparent';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3.5;
   ctx.strokeStyle = PALETTE.paperBorder;
   ctx.stroke();
 
@@ -431,45 +422,44 @@ export function drawPaperIcon(ctx, name, cx, cy, size = 180, accent = PALETTE.cr
 }
 
 // ============================================================================
-// 5 TEMPLATE LAYOUT TERKUNCI (ZONA AMAN: Y = 290 .. 1090)
+// 5 TEMPLATE LAYOUT TERKUNCI (ZONA AMAN 9:16: Y = 330 .. 1250)
 // ============================================================================
 
 export function renderHeroSpotlight(ctx, p, opts = {}) {
   const ease = easeOutCubic(Math.min(1, p * 2.2));
   const camScale = 1.0 + 0.04 * easeInOutSine(p);
+  const centerY = 790;
 
   ctx.save();
-  ctx.translate(540, 660);
+  ctx.translate(540, centerY);
   ctx.scale(camScale, camScale);
-  ctx.translate(-540, -660);
+  ctx.translate(-540, -centerY);
 
-  // Lingkaran radar peta dekoratif
   ctx.strokeStyle = 'rgba(185, 28, 28, 0.16)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([10, 10]);
-  [240, 330].forEach((rad) => {
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([12, 12]);
+  [290, 395].forEach((rad) => {
     ctx.beginPath();
-    ctx.arc(540, 650, rad, 0, Math.PI * 2);
+    ctx.arc(540, centerY, rad, 0, Math.PI * 2);
     ctx.stroke();
   });
   ctx.setLineDash([]);
 
-  // Kartu utama
   const cardScale = 0.88 + 0.12 * ease;
   ctx.save();
-  ctx.translate(540, 650);
+  ctx.translate(540, centerY);
   ctx.scale(cardScale, cardScale);
-  drawCutoutCard(ctx, 0, 0, 560, 560, -0.015);
-  drawPaperIcon(ctx, opts.icon || 'globe', 0, -45, 270);
+  drawCutoutCard(ctx, 0, 0, 660, 660, -0.015);
+  drawPaperIcon(ctx, opts.icon || 'globe', 0, -55, 320);
 
   if (opts.value) {
     ctx.fillStyle = PALETTE.crimson;
-    ctx.font = '900 54px Inter, Arial, sans-serif';
+    ctx.font = '900 62px Inter, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(opts.value).toUpperCase(), 0, 145, 480);
+    ctx.fillText(String(opts.value).toUpperCase(), 0, 175, 560);
   }
-  drawTagPill(ctx, 0, 225, opts.label || 'SITUASI UTAMA', PALETTE.inkDark, '#FBF7EE');
+  drawTagPill(ctx, 0, 265, opts.label || 'SITUASI UTAMA', PALETTE.inkDark, '#FBF7EE');
   ctx.restore();
 
   ctx.restore();
@@ -478,25 +468,23 @@ export function renderHeroSpotlight(ctx, p, opts = {}) {
 export function renderSplitCompare(ctx, p, opts = {}) {
   const ease = easeOutCubic(Math.min(1, p * 2.4));
   const slideOffset = (1 - ease) * 60;
+  const centerY = 795;
 
   ctx.save();
-  // Kartu Kiri
-  drawCutoutCard(ctx, 290 - slideOffset, 655, 420, 540, -0.025, PALETTE.paperLight);
-  drawPaperIcon(ctx, opts.icon || 'globe', 290 - slideOffset, 595, 210, PALETTE.teal);
-  drawTagPill(ctx, 290 - slideOffset, 815, opts.label || 'KONDISI A', PALETTE.teal, '#FFFFFF', 360);
+  drawCutoutCard(ctx, 285 - slideOffset, centerY, 440, 640, -0.025, PALETTE.paperLight);
+  drawPaperIcon(ctx, opts.icon || 'globe', 285 - slideOffset, centerY - 75, 240, PALETTE.teal);
+  drawTagPill(ctx, 285 - slideOffset, centerY + 195, opts.label || 'KONDISI AWAL', PALETTE.teal, '#FFFFFF', 380);
 
-  // Kartu Kanan
-  drawCutoutCard(ctx, 790 + slideOffset, 655, 420, 540, 0.025, PALETTE.paperWarm, PALETTE.crimson);
-  drawPaperIcon(ctx, opts.icon2 || 'warning', 790 + slideOffset, 595, 210, PALETTE.crimson);
-  drawTagPill(ctx, 790 + slideOffset, 815, opts.label2 || 'KONDISI B', PALETTE.crimson, '#FFFFFF', 360);
+  drawCutoutCard(ctx, 795 + slideOffset, centerY, 440, 640, 0.025, PALETTE.paperWarm, PALETTE.crimson);
+  drawPaperIcon(ctx, opts.icon2 || 'warning', 795 + slideOffset, centerY - 75, 240, PALETTE.crimson);
+  drawTagPill(ctx, 795 + slideOffset, centerY + 195, opts.label2 || 'DAMPAK AKHIR', PALETTE.crimson, '#FFFFFF', 380);
 
-  // Stempel penghubung di tengah (tanpa garis hitam membelah layar)
   if (ease > 0.3) {
     ctx.shadowColor = PALETTE.shadow;
     ctx.shadowBlur = 14;
     ctx.fillStyle = PALETTE.gold;
     ctx.beginPath();
-    ctx.arc(540, 655, 44, 0, Math.PI * 2);
+    ctx.arc(540, centerY, 48, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.lineWidth = 4;
@@ -504,10 +492,10 @@ export function renderSplitCompare(ctx, p, opts = {}) {
     ctx.stroke();
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 28px Inter, Arial, sans-serif';
+    ctx.font = '900 30px Inter, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('VS', 540, 657);
+    ctx.fillText('VS', 540, centerY + 2);
   }
   ctx.restore();
 }
@@ -518,7 +506,7 @@ export function renderFlowChain(ctx, p, opts = {}) {
     { icon: opts.icon2 || 'warning', text: opts.label2 || 'REAKSI LANJUT', start: 0.25 },
     { icon: opts.icon3 || opts.icon2 || 'skull', text: opts.value || 'DAMPAK AKHIR', start: 0.5 }
   ];
-  const ys = [415, 655, 895];
+  const ys = [495, 795, 1095];
 
   ctx.save();
   items.forEach((it, idx) => {
@@ -531,17 +519,17 @@ export function renderFlowChain(ctx, p, opts = {}) {
 
     if (idx < 2) {
       const lineP = clamp01((p - (it.start + 0.15)) / 0.25);
-      drawDashedRoute(ctx, 540, cy + 75, 540, ys[idx + 1] - 75, lineP);
+      drawDashedRoute(ctx, 540, cy + 92, 540, ys[idx + 1] - 92, lineP);
     }
 
-    drawCutoutCard(ctx, 540 + shiftX, cy, 800, 165, (idx % 2 === 0 ? -0.01 : 0.01));
-    drawPaperIcon(ctx, it.icon, 250 + shiftX, cy, 118);
+    drawCutoutCard(ctx, 540 + shiftX, cy, 860, 195, (idx % 2 === 0 ? -0.01 : 0.01));
+    drawPaperIcon(ctx, it.icon, 235 + shiftX, cy, 136);
 
     ctx.fillStyle = PALETTE.inkDark;
-    ctx.font = '900 34px Inter, Arial, sans-serif';
+    ctx.font = '900 36px Inter, Arial, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(it.text).toUpperCase(), 345 + shiftX, cy, 540);
+    ctx.fillText(String(it.text).toUpperCase(), 340 + shiftX, cy, 580);
   });
   ctx.restore();
 }
@@ -551,37 +539,36 @@ export function renderImpactMeter(ctx, p, opts = {}) {
   const rawPct = Number(opts.percent);
   const targetPct = Number.isFinite(rawPct) ? Math.max(5, Math.min(100, rawPct)) : 75;
   const curPct = Math.round(targetPct * ease);
+  const centerY = 795;
 
   ctx.save();
-  drawCutoutCard(ctx, 540, 655, 840, 560, -0.01);
-  drawPaperIcon(ctx, opts.icon || 'chart_up', 310, 575, 220);
+  drawCutoutCard(ctx, 540, centerY, 880, 650, -0.01);
+  drawPaperIcon(ctx, opts.icon || 'chart_up', 295, centerY - 95, 250);
 
-  // Angka besar
   ctx.fillStyle = PALETTE.crimson;
-  ctx.font = '900 92px Inter, Arial, sans-serif';
+  ctx.font = '900 104px Inter, Arial, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   const displayVal = opts.value ? String(opts.value).toUpperCase() : `${curPct}%`;
-  ctx.fillText(displayVal, 465, 545, 430);
+  ctx.fillText(displayVal, 465, centerY - 130, 450);
 
   ctx.fillStyle = PALETTE.inkDark;
-  ctx.font = '800 32px Inter, Arial, sans-serif';
-  ctx.fillText(String(opts.label || 'TINGKAT DAMPAK').toUpperCase(), 465, 625, 430);
+  ctx.font = '800 34px Inter, Arial, sans-serif';
+  ctx.fillText(String(opts.label || 'TINGKAT DAMPAK').toUpperCase(), 465, centerY - 35, 450);
 
-  // Bar indikator kertas potong
-  const barX = 180;
-  const barY = 770;
-  const barW = 720;
-  const barH = 56;
-  rRect(ctx, barX, barY, barW, barH, 28);
+  const barX = 160;
+  const barY = centerY + 135;
+  const barW = 760;
+  const barH = 66;
+  rRect(ctx, barX, barY, barW, barH, 33);
   ctx.fillStyle = '#E5DAC6';
   ctx.fill();
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3.5;
   ctx.strokeStyle = PALETTE.paperBorder;
   ctx.stroke();
 
-  const fillW = Math.max(48, (barW - 12) * (curPct / 100));
-  rRect(ctx, barX + 6, barY + 6, fillW, barH - 12, 22);
+  const fillW = Math.max(56, (barW - 14) * (curPct / 100));
+  rRect(ctx, barX + 7, barY + 7, fillW, barH - 14, 26);
   ctx.fillStyle = PALETTE.crimson;
   ctx.fill();
 
@@ -589,49 +576,45 @@ export function renderImpactMeter(ctx, p, opts = {}) {
 }
 
 export function renderPinRadar(ctx, p, opts = {}) {
-  const ease = easeOutCubic(Math.min(1, p * 2.0));
   const routeP = clamp01(p * 1.35);
+  const centerY = 795;
 
   ctx.save();
-  drawCutoutCard(ctx, 540, 655, 860, 580, 0.01, PALETTE.paperWarm);
+  drawCutoutCard(ctx, 540, centerY, 900, 660, 0.01, PALETTE.paperWarm);
 
-  // Grid koordinat peta halus
   ctx.strokeStyle = 'rgba(130, 105, 75, 0.22)';
   ctx.lineWidth = 1.5;
-  for (let gx = 190; gx <= 890; gx += 140) {
+  for (let gx = 180; gx <= 900; gx += 144) {
     ctx.beginPath();
-    ctx.moveTo(gx, 400);
-    ctx.lineTo(gx, 910);
+    ctx.moveTo(gx, centerY - 290);
+    ctx.lineTo(gx, centerY + 290);
     ctx.stroke();
   }
-  for (let gy = 430; gy <= 880; gy += 110) {
+  for (let gy = centerY - 250; gy <= centerY + 250; gy += 125) {
     ctx.beginPath();
-    ctx.moveTo(150, gy);
-    ctx.lineTo(930, gy);
+    ctx.moveTo(130, gy);
+    ctx.lineTo(950, gy);
     ctx.stroke();
   }
 
-  // Rute merah merambat dari titik awal ke target
-  drawDashedRoute(ctx, 270, 790, 760, 540, routeP, PALETTE.crimson);
+  drawDashedRoute(ctx, 255, centerY + 150, 775, centerY - 125, routeP, PALETTE.crimson);
 
-  // Titik awal
   ctx.fillStyle = PALETTE.inkDark;
   ctx.beginPath();
-  ctx.arc(270, 790, 14, 0, Math.PI * 2);
+  ctx.arc(255, centerY + 150, 16, 0, Math.PI * 2);
   ctx.fill();
 
-  // Gelombang radar halus di target
   const pulse = 1 + 0.15 * Math.sin(p * Math.PI * 4);
   ctx.strokeStyle = 'rgba(185, 28, 28, 0.35)';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 4.5;
   ctx.beginPath();
-  ctx.arc(760, 540, 88 * pulse, 0, Math.PI * 2);
+  ctx.arc(775, centerY - 125, 98 * pulse, 0, Math.PI * 2);
   ctx.stroke();
 
-  drawPaperIcon(ctx, opts.icon || 'globe', 760, 540, 150);
-  drawTagPill(ctx, 430, 510, opts.label || 'TITIK LOKASI', PALETTE.inkDark, '#FBF7EE', 360);
+  drawPaperIcon(ctx, opts.icon || 'globe', 775, centerY - 125, 170);
+  drawTagPill(ctx, 420, centerY - 155, opts.label || 'TITIK LOKASI', PALETTE.inkDark, '#FBF7EE', 390);
   if (opts.value || opts.label2) {
-    drawTagPill(ctx, 680, 820, opts.value || opts.label2, PALETTE.crimson, '#FFFFFF', 380);
+    drawTagPill(ctx, 690, centerY + 185, opts.value || opts.label2, PALETTE.crimson, '#FFFFFF', 410);
   }
   ctx.restore();
 }
