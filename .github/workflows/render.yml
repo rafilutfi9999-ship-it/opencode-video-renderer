@@ -38,15 +38,11 @@ jobs:
           npm install -g opencode-ai
           mkdir -p ~/.local/share/opencode ~/.config/opencode/skills/faceless-shorts /tmp/skill_extract
           printf '%s' "$OPENCODE_AUTH_JSON" > ~/.local/share/opencode/auth.json
-          cat << 'EOF' > ~/.config/opencode/opencode.json
-          {
-            "$schema": "[https://opencode.ai/config.json](https://opencode.ai/config.json)",
-            "permission": "allow"
-          }
-          EOF
+          python3 scripts/workflow_utils.py setup-opencode
           unzip -q faceless-shorts-skill.zip -d /tmp/skill_extract
-          SKILL_DIR=$(find /tmp/skill_extract -name "SKILL.md" -exec dirname {} \; | head -n 1)
-          cp -a "$SKILL_DIR"/. ~/.config/opencode/skills/faceless-shorts/
+          SKILL_MD_PATH=`find /tmp/skill_extract -name "SKILL.md" | head -n 1`
+          SKILL_SRC_DIR=`dirname "$SKILL_MD_PATH"`
+          cp -a "$SKILL_SRC_DIR"/. ~/.config/opencode/skills/faceless-shorts/
           chmod +x ~/.config/opencode/skills/faceless-shorts/scripts/*.sh ~/.config/opencode/skills/faceless-shorts/scripts/py
 
       - name: Setup Python 3.10 untuk RVC
@@ -71,27 +67,17 @@ jobs:
       - name: Siapkan Environment RVC (CPU) & Model Index Permanen
         run: |
           if [ ! -d "$HOME/.rvc-venv" ]; then
-            cat << 'EOF' > /tmp/rvc_constraints.txt
-          numpy==1.23.5
-          torch==2.3.1
-          torchaudio==2.3.1
-          scipy<1.12
-          numba<0.60
-          EOF
+            python3 scripts/workflow_utils.py write-constraints
             export PIP_CONSTRAINT=/tmp/rvc_constraints.txt
 
             python3.10 -m venv ~/.rvc-venv
             ~/.rvc-venv/bin/pip install -q "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
-            ~/.rvc-venv/bin/pip install -q torch==2.3.1 torchaudio==2.3.1 --extra-index-url [https://download.pytorch.org/whl/cpu](https://download.pytorch.org/whl/cpu)
+            ~/.rvc-venv/bin/pip install -q torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
 
             ~/.rvc-venv/bin/pip download -q --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
             tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
-            rm -f /tmp/fairseq_dl/fairseq-0.12.2/pyproject.toml
-            printf 'from setuptools import setup, find_packages\nsetup(name="fairseq", version="0.12.2", packages=find_packages())\n' > /tmp/fairseq_dl/fairseq-0.12.2/setup.py
+            python3 scripts/workflow_utils.py patch-fairseq
             ~/.rvc-venv/bin/pip install -q --no-build-isolation --no-deps /tmp/fairseq_dl/fairseq-0.12.2
-
-            mkdir -p ~/.rvc-venv/lib/python3.10/site-packages/pyworld
-            touch ~/.rvc-venv/lib/python3.10/site-packages/pyworld/__init__.py
 
             ~/.rvc-venv/bin/pip install -q "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" "numba<0.60" soundfile av
             ~/.rvc-venv/bin/pip install -q ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub python-dotenv gdown edge-tts pillow
@@ -103,7 +89,7 @@ jobs:
 
           mkdir -p ~/.cache/rvc-model rvc-model
           if [ ! -s "$HOME/.cache/rvc-model/model.index" ]; then
-            ~/.rvc-venv/bin/gdown "[https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi](https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi)" -O "$HOME/.cache/rvc-model/model.index"
+            ~/.rvc-venv/bin/gdown "https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi" -O "$HOME/.cache/rvc-model/model.index"
           fi
           cp -f "$HOME/.cache/rvc-model/model.index" rvc-model/model.index
 
@@ -114,19 +100,8 @@ jobs:
           VIDEO_ID: ${{ inputs.video_id }}
         run: |
           ~/.rvc-venv/bin/pip install -q --upgrade edge-tts
-
-          export SCRIPT_TEXT=$(python3 -c '
-          import os, json, re
-          raw = os.environ.get("RAW_SCRIPT_TEXT", "").strip()
-          try:
-              data = json.loads(raw)
-              if isinstance(data, dict) and "content" in data:
-                  raw = data["content"]["parts"][0]["text"].strip()
-          except Exception:
-              pass
-          raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
-          print(raw)
-          ')
+          python3 scripts/workflow_utils.py normalize-script /tmp/clean_script.json
+          export SCRIPT_TEXT=`cat /tmp/clean_script.json`
 
           ~/.rvc-venv/bin/python scripts/audio_mastering.py
 
@@ -135,7 +110,7 @@ jobs:
           PROJ_DIR="$HOME/faceless-shorts/$PROJ_NAME"
 
           bash "$SKILL_DIR/scripts/new_video.sh" "$STYLE_NAME" "$PROJ_NAME"
-          printf '%s' "$SCRIPT_TEXT" > "$PROJ_DIR/raw_script_input.json"
+          cp -f /tmp/clean_script.json "$PROJ_DIR/raw_script_input.json"
 
           if [ -s "scenes_timeline.json" ]; then
             cp -f "scenes_timeline.json" "$PROJ_DIR/scenes_timeline.json"
@@ -154,45 +129,7 @@ jobs:
           STYLE_NAME: ${{ inputs.style }}
           VIDEO_ID: ${{ inputs.video_id }}
         run: |
-          SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
-          PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
-
-          PROMPT="Baca $SKILL_DIR/SKILL.md, $SKILL_DIR/styles/$STYLE_NAME/STYLE.md, serta contoh referensi asli di $SKILL_DIR/styles/$STYLE_NAME/example/src/shots.js secara lengkap. Baca juga $PROJ_DIR/scenes_timeline.json, $PROJ_DIR/raw_script_input.json, $PROJ_DIR/script.json, $PROJ_DIR/src/core/kit.js, $PROJ_DIR/src/core/board.js, $PROJ_DIR/src/core/paper_kit.js, dan$PROJ_DIR/tools/mix.py.
-
-          KERJAKAN 4 ATURAN WAJIB INI:
-          1. BERSIHKAN SUBTITLE ($PROJ_DIR/script.json): Gunakan HANYA teks bersih bahasa Indonesia dari field 'narration' di$PROJ_DIR/scenes_timeline.json. DILARANG memasukkan nomor urut atau metadata Inggris ke dalam teks maupun captions.
-          2. GUNAKAN KOMPONEN BAKU PAPER_KIT ($PROJ_DIR/src/shots.js):
-             - Impor * as pkit from './core/paper_kit.js' di $PROJ_DIR/src/shots.js.
-             - DILARANG KERAS menggambar bentuk mentah manual (ctx.fillRect, ctx.arc, garis pembatas tengah, atau titik berulang) di dalam shots.js.
-             - Untuk setiap adegan di scenes_timeline.json & raw_script_input.json, tetap gambar latar kertas perkamen dan pita judul emas ('banner') memakai helper bawaan kit.js/board.js, lalu panggil pkit.renderPaperScene(ctx, t, dur, sceneOpts) dengan meneruskan field layout, icon, icon2, label, label2, value, dan percent dari raw_script_input.json.
-             - Pastikan tidak ada Math.random() atau getaran kamera, dan area tengah-bawah tetap bersih untuk subtitle.
-          3. AUDIO RVC ($PROJ_DIR/tools/mix.py): Pastikan mix.py memakai$PROJ_DIR/voiceover_rvc.mp3 sebagai audio narasi utama.
-          4. VALIDASI: Jalankan 'cd $PROJ_DIR && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."
-
-          ALT_MODELS=$(opencode models 2>/dev/null | grep -E '^opencode/' | grep -v 'glm-5.3-flash-free' | head -n 3 || true)
-          MODELS_TO_TRY="opencode/glm-5.3-flash-free $ALT_MODELS"
-
-          SUCCESS=0
-          for MODEL in $MODELS_TO_TRY; do
-            echo "=== Mencoba model: $MODEL ==="
-            for ATTEMPT in 1 2; do
-              if xvfb-run -a opencode run --model "$MODEL" "$PROMPT"; then
-                if (cd "$PROJ_DIR" && xvfb-run -a node tools/capture.mjs check); then
-                  SUCCESS=1
-                  break 2
-                fi
-                echo "Kode hasil $MODEL belum lolos capture.mjs check, mencoba ulang..."
-              else
-                echo "Percobaan $ATTEMPT dengan$MODEL gagal, menunggu 10 detik..."
-                sleep 10
-              fi
-            done
-          done
-
-          if [ "$SUCCESS" -ne 1 ]; then
-            echo "ERROR: Semua model OpenCode gagal menghasilkan kode valid."
-            exit 1
-          fi
+          python3 scripts/workflow_utils.py run-opencode
 
       - name: Capture Frame, Mixing Audio RVC, & Render Video Final
         env:
@@ -208,7 +145,7 @@ jobs:
           xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
           if [ ! -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
-            FOUND_MP4=$(find . -maxdepth 3 -name "*.mp4" -type f | head -n 1)
+            FOUND_MP4=`find . -maxdepth 3 -name "*.mp4" -type f | head -n 1`
             if [ -n "$FOUND_MP4" ] && [ -s "$FOUND_MP4" ]; then
               cp -f "$FOUND_MP4" "$GITHUB_WORKSPACE/video_final.mp4"
             fi
@@ -228,42 +165,9 @@ jobs:
           fi
 
           ls -lh video_final.mp4
-          export RESPONSE=$(curl -s -X POST "[https://api.telegram.org/bot$](https://api.telegram.org/bot$){BOT_TOKEN}/sendVideo" \
+          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
-            -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})")
-          echo "$RESPONSE"
-
-          if [ -n "$N8N_UPLOAD_WEBHOOK" ]; then
-            python3 -c '
-          import os, json, time, urllib.request
-          resp = json.loads(os.environ["RESPONSE"])
-          vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
-          fid = vid.get("file_id")
-          if fid:
-              data = json.dumps({
-                  "video_id": os.environ["VIDEO_ID"],
-                  "file_id": fid,
-                  "script": os.environ["SCRIPT_TEXT"]
-              }).encode()
-              for attempt in range(1, 4):
-                  try:
-                      req = urllib.request.Request(
-                          os.environ["N8N_UPLOAD_WEBHOOK"],
-                          data=data,
-                          headers={
-                              "Content-Type": "application/json",
-                              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-                          }
-                      )
-                      with urllib.request.urlopen(req, timeout=20) as res:
-                          print("Webhook sukses terkirim:", res.status)
-                          break
-                  except Exception as e:
-                      print(f"Percobaan {attempt} gagal ({e}), menunggu 15 detik...")
-                      if attempt == 3:
-                          print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
-                      else:
-                          time.sleep(15)
-          '
-          fi
+            -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})" > /tmp/tg_response.json
+          cat /tmp/tg_response.json
+          python3 scripts/workflow_utils.py notify-webhook /tmp/tg_response.json
