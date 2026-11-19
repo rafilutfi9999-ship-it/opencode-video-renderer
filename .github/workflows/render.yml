@@ -1,174 +1,193 @@
-name: Render 2D Short Video
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
 
-on:
-  workflow_dispatch:
-    inputs:
-      video_id:
-        description: 'ID Unik Video dari n8n'
-        required: true
-        type: string
-      script:
-        description: 'Naskah video dari Gemini'
-        required: true
-        type: string
-      style:
-        description: 'Gaya visual (paper-atlas, inside-out, stick-story, tall-tale, deep-dive, night-file)'
-        required: false
-        default: 'paper-atlas'
-        type: string
 
-jobs:
-  render:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+def setup_opencode():
+    cfg_dir = Path.home() / ".config" / "opencode"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    (cfg_dir / "opencode.json").write_text(
+        json.dumps(
+            {"$schema": "https://opencode.ai/config.json", "permission": "allow"},
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
 
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+def write_constraints():
+    Path("/tmp/rvc_constraints.txt").write_text(
+        "numpy==1.23.5\n"
+        "torch==2.3.1\n"
+        "torchaudio==2.3.1\n"
+        "scipy<1.12\n"
+        "numba<0.60\n",
+        encoding="utf-8",
+    )
 
-      - name: Install OpenCode & Pasang Skill Faceless Shorts
-        env:
-          OPENCODE_AUTH_JSON: ${{ secrets.OPENCODE_AUTH_JSON }}
-        run: |
-          npm install -g opencode-ai
-          mkdir -p ~/.local/share/opencode ~/.config/opencode/skills/faceless-shorts /tmp/skill_extract
-          printf '%s' "$OPENCODE_AUTH_JSON" > ~/.local/share/opencode/auth.json
-          python3 scripts/workflow_utils.py setup-opencode
-          unzip -q faceless-shorts-skill.zip -d /tmp/skill_extract
-          SKILL_MD_PATH=`find /tmp/skill_extract -name "SKILL.md" | head -n 1`
-          SKILL_SRC_DIR=`dirname "$SKILL_MD_PATH"`
-          cp -a "$SKILL_SRC_DIR"/. ~/.config/opencode/skills/faceless-shorts/
-          chmod +x ~/.config/opencode/skills/faceless-shorts/scripts/*.sh ~/.config/opencode/skills/faceless-shorts/scripts/py
 
-      - name: Setup Python 3.10 untuk RVC
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.10'
+def patch_fairseq():
+    fairseq_dir = Path("/tmp/fairseq_dl/fairseq-0.12.2")
+    pyproject = fairseq_dir / "pyproject.toml"
+    if pyproject.exists():
+        pyproject.unlink()
 
-      - name: Cache Environment RVC & Model Index
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/huggingface
-            ~/.cache/rvc-model
-            ~/.rvc-venv
-          key: faceless-shorts-rvc-env-v12
+    (fairseq_dir / "setup.py").write_text(
+        "from setuptools import setup, find_packages\n"
+        'setup(name="fairseq", version="0.12.2", packages=find_packages())\n',
+        encoding="utf-8",
+    )
 
-      - name: Install FFMPEG & Xvfb untuk Headless Render
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb
-          ffmpeg -version
-          google-chrome --version
+    pyworld_dir = (
+        Path.home()
+        / ".rvc-venv"
+        / "lib"
+        / "python3.10"
+        / "site-packages"
+        / "pyworld"
+    )
+    pyworld_dir.mkdir(parents=True, exist_ok=True)
+    init_file = pyworld_dir / "__init__.py"
+    if not init_file.exists():
+        init_file.write_text("", encoding="utf-8")
 
-      - name: Siapkan Environment RVC (CPU) & Model Index Permanen
-        run: |
-          if [ ! -d "$HOME/.rvc-venv" ]; then
-            python3 scripts/workflow_utils.py write-constraints
-            export PIP_CONSTRAINT=/tmp/rvc_constraints.txt
 
-            python3.10 -m venv ~/.rvc-venv
-            ~/.rvc-venv/bin/pip install -q "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
-            ~/.rvc-venv/bin/pip install -q torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
+def normalize_script(out_path: str):
+    raw = os.environ.get("RAW_SCRIPT_TEXT", "").strip()
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict) and "content" in parsed:
+            raw = parsed["content"]["parts"][0]["text"].strip()
+    except Exception:
+        pass
 
-            ~/.rvc-venv/bin/pip download -q --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
-            tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
-            python3 scripts/workflow_utils.py patch-fairseq
-            ~/.rvc-venv/bin/pip install -q --no-build-isolation --no-deps /tmp/fairseq_dl/fairseq-0.12.2
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
+    Path(out_path).write_text(raw, encoding="utf-8")
+    print(f"Naskah & storyboard berhasil dinormalisasi ({len(raw)} karakter).")
 
-            ~/.rvc-venv/bin/pip install -q "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" "numba<0.60" soundfile av
-            ~/.rvc-venv/bin/pip install -q ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub fastapi uvicorn python-multipart python-dotenv gdown edge-tts pillow
-            ~/.rvc-venv/bin/pip install -q --no-deps rvc-python
 
-            ~/.rvc-venv/bin/python -m rvc_python cli --help > /dev/null
-            echo "RVC CLI & SEMUA DEPENDENSI SIAP!"
-          fi
+def run_opencode():
+    style_name = os.environ.get("STYLE_NAME", "paper-atlas")
+    video_id = os.environ["VIDEO_ID"]
+    skill_dir = Path.home() / ".config" / "opencode" / "skills" / "faceless-shorts"
+    proj_dir = Path.home() / "faceless-shorts" / f"short_{video_id}"
 
-          mkdir -p ~/.cache/rvc-model rvc-model
-          if [ ! -s "$HOME/.cache/rvc-model/model.index" ]; then
-            ~/.rvc-venv/bin/gdown "https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi" -O "$HOME/.cache/rvc-model/model.index"
-          fi
-          cp -f "$HOME/.cache/rvc-model/model.index" rvc-model/model.index
+    prompt = (
+        f"Baca {skill_dir}/SKILL.md, {skill_dir}/styles/{style_name}/STYLE.md, serta contoh referensi asli di "
+        f"{skill_dir}/styles/{style_name}/example/src/shots.js secara lengkap. Baca juga "
+        f"{proj_dir}/scenes_timeline.json, {proj_dir}/raw_script_input.json, {proj_dir}/script.json, "
+        f"{proj_dir}/src/core/kit.js, {proj_dir}/src/core/board.js, {proj_dir}/src/core/paper_kit.js, dan {proj_dir}/tools/mix.py.\n\n"
+        "KERJAKAN 4 ATURAN WAJIB INI:\n"
+        f"1. BERSIHKAN SUBTITLE ({proj_dir}/script.json): Gunakan HANYA teks bersih bahasa Indonesia dari field 'narration' "
+        f"di {proj_dir}/scenes_timeline.json. DILARANG memasukkan nomor urut atau metadata ke dalam teks maupun captions.\n"
+        f"2. EKSEKUSI STORYBOARD DENGAN PAPER_KIT ({proj_dir}/src/shots.js):\n"
+        f"   - Impor * as pkit from './core/paper_kit.js' di {proj_dir}/src/shots.js.\n"
+        "   - DILARANG KERAS menggambar bentuk mentah manual (ctx.fillRect, ctx.arc, garis pembatas tengah, atau titik berulang) di dalam shots.js.\n"
+        "   - Untuk setiap adegan di scenes_timeline.json & raw_script_input.json, gambar latar kertas perkamen dan pita judul emas ('banner') "
+        "memakai helper bawaan kit.js/board.js, lalu panggil pkit.renderPaperScene(ctx, t, dur, sceneOpts) dengan meneruskan seluruh objek adegan "
+        "(storyboard, layout, icon, icon2, label, label2, value, dan percent) dari raw_script_input.json.\n"
+        "   - Pastikan tidak ada Math.random() atau getaran kamera manual di shots.js, dan area bawah tetap bersih untuk subtitle.\n"
+        f"3. AUDIO RVC ({proj_dir}/tools/mix.py): Pastikan mix.py memakai {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.\n"
+        f"4. VALIDASI: Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."
+    )
 
-      - name: Normalisasi Naskah, Generate Audio RVC, & Inisialisasi Proyek
-        env:
-          RAW_SCRIPT_TEXT: ${{ inputs.script }}
-          STYLE_NAME: ${{ inputs.style }}
-          VIDEO_ID: ${{ inputs.video_id }}
-        run: |
-          ~/.rvc-venv/bin/pip install -q --upgrade edge-tts
-          python3 scripts/workflow_utils.py normalize-script /tmp/clean_script.json
-          export SCRIPT_TEXT=`cat /tmp/clean_script.json`
+    models = ["opencode/glm-5.3-flash-free"]
+    try:
+        out = subprocess.check_output(["opencode", "models"], text=True, stderr=subprocess.DEVNULL)
+        for line in out.splitlines():
+            m = line.strip()
+            if m.startswith("opencode/") and m != "opencode/glm-5.3-flash-free":
+                models.append(m)
+                if len(models) >= 4:
+                    break
+    except Exception:
+        pass
 
-          ~/.rvc-venv/bin/python scripts/audio_mastering.py
+    for model in models:
+        print(f"=== Mencoba model: {model} ===")
+        for attempt in (1, 2):
+            res = subprocess.run(["xvfb-run", "-a", "opencode", "run", "--model", model, prompt])
+            if res.returncode == 0:
+                chk = subprocess.run(
+                    ["xvfb-run", "-a", "node", "tools/capture.mjs", "check"],
+                    cwd=str(proj_dir),
+                )
+                if chk.returncode == 0:
+                    print(f"SUKSES dengan model {model}!")
+                    return
+                print(f"Kode hasil {model} belum lolos capture.mjs check, mencoba ulang...")
+            else:
+                print(f"Percobaan {attempt} dengan {model} gagal, menunggu 10 detik...")
+                time.sleep(10)
 
-          SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
-          PROJ_NAME="short_${VIDEO_ID}"
-          PROJ_DIR="$HOME/faceless-shorts/$PROJ_NAME"
+    print("ERROR: Semua model OpenCode gagal menghasilkan kode valid.")
+    sys.exit(1)
 
-          bash "$SKILL_DIR/scripts/new_video.sh" "$STYLE_NAME" "$PROJ_NAME"
-          cp -f /tmp/clean_script.json "$PROJ_DIR/raw_script_input.json"
 
-          if [ -s "scenes_timeline.json" ]; then
-            cp -f "scenes_timeline.json" "$PROJ_DIR/scenes_timeline.json"
-          fi
+def notify_webhook(tg_response_path: str):
+    webhook_url = os.environ.get("N8N_UPLOAD_WEBHOOK", "").strip()
+    if not webhook_url:
+        return
 
-          if [ -s "scripts/paper_kit.js" ]; then
-            cp -f "scripts/paper_kit.js" "$PROJ_DIR/src/core/paper_kit.js"
-          fi
+    resp = json.loads(Path(tg_response_path).read_text(encoding="utf-8"))
+    vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
+    fid = vid.get("file_id")
+    if not fid:
+        print("PERINGATAN: file_id Telegram tidak ditemukan.")
+        return
 
-          if [ -s "voice.mp3" ]; then
-            cp -f "voice.mp3" "$PROJ_DIR/voiceover_rvc.mp3"
-          fi
+    clean_file = Path("/tmp/clean_script.json")
+    script_payload = (
+        clean_file.read_text(encoding="utf-8")
+        if clean_file.exists()
+        else os.environ.get("SCRIPT_TEXT", "")
+    )
 
-      - name: Susun Naskah & Shots Animasi via OpenCode
-        env:
-          STYLE_NAME: ${{ inputs.style }}
-          VIDEO_ID: ${{ inputs.video_id }}
-        run: |
-          python3 scripts/workflow_utils.py run-opencode
+    data = json.dumps(
+        {
+            "video_id": os.environ["VIDEO_ID"],
+            "file_id": fid,
+            "script": script_payload,
+        }
+    ).encode("utf-8")
 
-      - name: Capture Frame, Mixing Audio RVC, & Render Video Final
-        env:
-          VIDEO_ID: ${{ inputs.video_id }}
-        run: |
-          PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
-          cd "$PROJ_DIR"
+    for attempt in range(1, 4):
+        try:
+            req = urllib.request.Request(
+                webhook_url,
+                data=data,
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=20) as res:
+                print("Webhook sukses terkirim:", res.status)
+                return
+        except Exception as exc:
+            print(f"Percobaan {attempt} gagal ({exc}), menunggu 15 detik...")
+            if attempt == 3:
+                print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
+            else:
+                time.sleep(15)
 
-          xvfb-run -a node tools/capture.mjs cues
-          if [ -f "tools/mix.py" ]; then
-            "$HOME/.rvc-venv/bin/python" tools/mix.py .
-          fi
-          xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
-          if [ ! -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
-            FOUND_MP4=`find . -maxdepth 3 -name "*.mp4" -type f | head -n 1`
-            if [ -n "$FOUND_MP4" ] && [ -s "$FOUND_MP4" ]; then
-              cp -f "$FOUND_MP4" "$GITHUB_WORKSPACE/video_final.mp4"
-            fi
-          fi
-
-      - name: Kirim Video Final ke Telegram & Picu Upload YT
-        env:
-          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          VIDEO_ID: ${{ inputs.video_id }}
-          SCRIPT_TEXT: ${{ inputs.script }}
-          N8N_UPLOAD_WEBHOOK: ${{ secrets.N8N_UPLOAD_WEBHOOK }}
-        run: |
-          if [ ! -s "video_final.mp4" ]; then
-            echo "ERROR: File video_final.mp4 tidak ditemukan setelah render!"
-            exit 1
-          fi
-
-          ls -lh video_final.mp4
-          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
-            -F chat_id="${CHAT_ID}" \
-            -F video=@video_final.mp4 \
-            -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})" > /tmp/tg_response.json
-          cat /tmp/tg_response.json
-          python3 scripts/workflow_utils.py notify-webhook /tmp/tg_response.json
+if __name__ == "__main__":
+    cmd = sys.argv[1]
+    if cmd == "setup-opencode":
+        setup_opencode()
+    elif cmd == "write-constraints":
+        write_constraints()
+    elif cmd == "patch-fairseq":
+        patch_fairseq()
+    elif cmd == "normalize-script":
+        normalize_script(sys.argv[2])
+    elif cmd == "run-opencode":
+        run_opencode()
+    elif cmd == "notify-webhook":
+        notify_webhook(sys.argv[2])
