@@ -57,7 +57,7 @@ jobs:
             ~/.cache/huggingface
             ~/.cache/rvc-model
             ~/.rvc-venv
-          key: faceless-shorts-rvc-env-v11
+          key: faceless-shorts-rvc-env-v12
 
       - name: Install Xvfb untuk Headless Render
         run: |
@@ -80,7 +80,7 @@ jobs:
             ~/.rvc-venv/bin/pip install -q --no-build-isolation --no-deps /tmp/fairseq_dl/fairseq-0.12.2
 
             ~/.rvc-venv/bin/pip install -q "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" "numba<0.60" soundfile av
-            ~/.rvc-venv/bin/pip install -q ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub python-dotenv gdown edge-tts pillow
+            ~/.rvc-venv/bin/pip install -q ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub fastapi uvicorn python-multipart python-dotenv gdown edge-tts pillow
             ~/.rvc-venv/bin/pip install -q --no-deps rvc-python
 
             ~/.rvc-venv/bin/python -m rvc_python cli --help > /dev/null
