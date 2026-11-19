@@ -1,16 +1,22 @@
 // scripts/paper_kit.js
-// Library Layout & Ikon Kertas Potong (Paper Atlas Design System - 9:16 Balanced)
+// Paper Atlas Design System & Storyboard Motion Engine (1080x1920 Vertical Safe Zone)
 
 const PALETTE = {
   paperLight: '#FBF7EE',
   paperWarm: '#F3EAD8',
   paperBorder: '#D4C3A8',
   inkDark: '#261C14',
-  inkMuted: '#5C4B3B',
   crimson: '#B91C1C',
   gold: '#D97706',
   teal: '#0F766E',
   shadow: 'rgba(38, 26, 16, 0.22)'
+};
+
+const MOOD_THEME = {
+  calm: { accent: '#0F766E', border: '#0F766E', cardBg: '#F4FBF9' },
+  warning: { accent: '#D97706', border: '#D97706', cardBg: '#FFFBEB' },
+  danger: { accent: '#B91C1C', border: '#B91C1C', cardBg: '#FEF2F2' },
+  fact: { accent: '#1E3A8A', border: '#D4C3A8', cardBg: '#FBF7EE' }
 };
 
 function clamp01(v) {
@@ -25,6 +31,56 @@ function easeOutCubic(p) {
 function easeInOutSine(p) {
   const t = clamp01(p);
   return -(Math.cos(Math.PI * t) - 1) / 2;
+}
+
+function getMood(opts) {
+  const m = String(opts?.storyboard?.mood || 'fact').toLowerCase().trim();
+  return MOOD_THEME[m] || MOOD_THEME.fact;
+}
+
+function getMotionTransform(p, opts) {
+  const motion = String(opts?.storyboard?.motion || 'zoom_in').toLowerCase().trim();
+  const ease = easeOutCubic(Math.min(1, p * 2.0));
+  switch (motion) {
+    case 'shake': {
+      const decay = Math.max(0, 1 - p * 1.4);
+      return {
+        dx: Math.sin(p * Math.PI * 16) * 14 * decay,
+        dy: 0,
+        scale: 0.94 + 0.06 * ease,
+        rot: Math.sin(p * Math.PI * 14) * 0.025 * decay
+      };
+    }
+    case 'shrink':
+      return { dx: 0, dy: 0, scale: 1.06 - 0.16 * easeInOutSine(p), rot: 0 };
+    case 'rise':
+      return { dx: 0, dy: (1 - ease) * 75, scale: 0.96 + 0.04 * ease, rot: 0 };
+    case 'pulse':
+      return { dx: 0, dy: 0, scale: 1 + 0.045 * Math.sin(p * Math.PI * 6), rot: 0 };
+    case 'zoom_in':
+    default:
+      return { dx: 0, dy: 0, scale: 0.92 + 0.11 * easeInOutSine(p), rot: 0 };
+  }
+}
+
+function applyEntryTransition(ctx, t, opts) {
+  const transDur = 0.28;
+  if (t >= transDur) return;
+  const tp = easeOutCubic(clamp01(t / transDur));
+  const mode = String(opts?.storyboard?.transition || 'cut_zoom').toLowerCase().trim();
+
+  if (mode === 'slide_left') {
+    ctx.translate((1 - tp) * 320, 0);
+    ctx.globalAlpha = tp;
+  } else if (mode === 'fade_warm') {
+    ctx.globalAlpha = tp;
+  } else {
+    const s = 1.07 - 0.07 * tp;
+    ctx.translate(540, 795);
+    ctx.scale(s, s);
+    ctx.translate(-540, -795);
+    ctx.globalAlpha = 0.35 + 0.65 * tp;
+  }
 }
 
 function rRect(ctx, x, y, w, h, r) {
@@ -53,7 +109,7 @@ function drawCutoutCard(ctx, cx, cy, w, h, rot = 0, fill = PALETTE.paperLight, b
   ctx.fill();
 
   ctx.shadowColor = 'transparent';
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 4;
   ctx.strokeStyle = border;
   ctx.stroke();
 
@@ -71,8 +127,7 @@ function drawTagPill(ctx, cx, cy, text, bg = PALETTE.inkDark, fg = '#FBF7EE', ma
   ctx.save();
   ctx.font = '800 30px Inter, Arial, sans-serif';
   const measured = ctx.measureText(label).width;
-  const padX = 34;
-  const w = Math.min(maxW, Math.max(170, measured + padX * 2));
+  const w = Math.min(maxW, Math.max(170, measured + 68));
   const h = 60;
 
   ctx.shadowColor = 'rgba(0,0,0,0.2)';
@@ -126,7 +181,7 @@ function drawDashedRoute(ctx, x1, y1, x2, y2, progress, color = PALETTE.crimson)
   ctx.restore();
 }
 
-function drawVectorShape(ctx, name, r, accent) {
+function drawVectorShape(ctx, name, r, accent, p = 0.5) {
   const key = String(name || 'globe').toLowerCase().trim();
   ctx.fillStyle = accent;
   ctx.strokeStyle = PALETTE.inkDark;
@@ -135,9 +190,7 @@ function drawVectorShape(ctx, name, r, accent) {
   ctx.lineCap = 'round';
 
   switch (key) {
-    case 'water':
-    case 'ocean':
-    case 'wave': {
+    case 'water': {
       ctx.fillStyle = '#0284C7';
       ctx.beginPath();
       ctx.moveTo(0, -r * 0.72);
@@ -147,8 +200,7 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.stroke();
       break;
     }
-    case 'fire':
-    case 'heat': {
+    case 'fire': {
       ctx.fillStyle = '#DC2626';
       ctx.beginPath();
       ctx.moveTo(0, -r * 0.78);
@@ -162,20 +214,36 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.fill();
       break;
     }
-    case 'sun':
-    case 'thermometer': {
+    case 'sun': {
       ctx.fillStyle = '#D97706';
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4;
+        const a = (i * Math.PI) / 4 + p * 0.4;
         ctx.beginPath();
         ctx.moveTo(Math.cos(a) * r * 0.54, Math.sin(a) * r * 0.54);
         ctx.lineTo(Math.cos(a) * r * 0.76, Math.sin(a) * r * 0.76);
         ctx.stroke();
       }
+      break;
+    }
+    case 'thermometer': {
+      ctx.fillStyle = '#FBF7EE';
+      rRect(ctx, -r * 0.16, -r * 0.72, r * 0.32, r * 1.05, r * 0.16);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, r * 0.44, r * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      const fillH = r * (0.35 + 0.55 * easeOutCubic(p));
+      ctx.fillStyle = '#DC2626';
+      ctx.fillRect(-r * 0.08, r * 0.3 - fillH, r * 0.16, fillH);
+      ctx.beginPath();
+      ctx.arc(0, r * 0.44, r * 0.21, 0, Math.PI * 2);
+      ctx.fill();
       break;
     }
     case 'cloud':
@@ -201,9 +269,21 @@ function drawVectorShape(ctx, name, r, accent) {
       }
       break;
     }
-    case 'leaf':
-    case 'tree':
-    case 'forest': {
+    case 'leaf': {
+      ctx.fillStyle = '#16A34A';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.58, r * 0.42);
+      ctx.quadraticCurveTo(-r * 0.55, -r * 0.55, r * 0.62, -r * 0.58);
+      ctx.quadraticCurveTo(r * 0.55, r * 0.55, -r * 0.58, r * 0.42);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.58, r * 0.42);
+      ctx.lineTo(r * 0.32, -r * 0.28);
+      ctx.stroke();
+      break;
+    }
+    case 'tree': {
       ctx.fillStyle = '#15803D';
       ctx.beginPath();
       ctx.moveTo(0, -r * 0.75);
@@ -217,9 +297,7 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.strokeRect(-r * 0.1, r * 0.28, r * 0.2, r * 0.42);
       break;
     }
-    case 'city':
-    case 'factory':
-    case 'store': {
+    case 'city': {
       ctx.fillStyle = '#475569';
       ctx.fillRect(-r * 0.58, -r * 0.2, r * 0.36, r * 0.85);
       ctx.strokeRect(-r * 0.58, -r * 0.2, r * 0.36, r * 0.85);
@@ -236,8 +314,20 @@ function drawVectorShape(ctx, name, r, accent) {
       }
       break;
     }
-    case 'ship':
-    case 'boat': {
+    case 'factory': {
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-r * 0.62, -r * 0.1, r * 1.24, r * 0.72);
+      ctx.strokeRect(-r * 0.62, -r * 0.1, r * 1.24, r * 0.72);
+      ctx.fillStyle = '#991B1B';
+      ctx.fillRect(r * 0.2, -r * 0.65, r * 0.26, r * 0.55);
+      ctx.strokeRect(r * 0.2, -r * 0.65, r * 0.26, r * 0.55);
+      ctx.fillStyle = '#94A3B8';
+      ctx.beginPath();
+      ctx.arc(r * 0.33, -r * 0.8, r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'ship': {
       ctx.fillStyle = '#B91C1C';
       ctx.beginPath();
       ctx.moveTo(-r * 0.72, r * 0.12);
@@ -252,8 +342,7 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.strokeRect(-r * 0.35, -r * 0.32, r * 0.7, r * 0.44);
       break;
     }
-    case 'bee':
-    case 'bug': {
+    case 'bee': {
       ctx.fillStyle = '#F59E0B';
       ctx.beginPath();
       ctx.ellipse(0, r * 0.08, r * 0.55, r * 0.36, 0, 0, Math.PI * 2);
@@ -284,8 +373,7 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.stroke();
       break;
     }
-    case 'food':
-    case 'coffee': {
+    case 'food': {
       ctx.fillStyle = '#92400E';
       ctx.beginPath();
       ctx.arc(0, r * 0.18, r * 0.54, 0, Math.PI);
@@ -299,8 +387,7 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.fill();
       break;
     }
-    case 'skull':
-    case 'danger': {
+    case 'skull': {
       ctx.fillStyle = '#E5E7EB';
       ctx.beginPath();
       ctx.arc(0, -r * 0.12, r * 0.48, Math.PI * 0.85, Math.PI * 2.15);
@@ -316,8 +403,7 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.fill();
       break;
     }
-    case 'warning':
-    case 'bolt': {
+    case 'warning': {
       ctx.fillStyle = '#F59E0B';
       ctx.beginPath();
       ctx.moveTo(0, -r * 0.72);
@@ -333,8 +419,7 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.fill();
       break;
     }
-    case 'person':
-    case 'crowd': {
+    case 'person': {
       ctx.fillStyle = '#1E3A8A';
       ctx.beginPath();
       ctx.arc(0, -r * 0.34, r * 0.24, 0, Math.PI * 2);
@@ -347,7 +432,19 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.stroke();
       break;
     }
-    case 'money':
+    case 'money': {
+      ctx.fillStyle = '#15803D';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.58, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FBF7EE';
+      ctx.font = `900 ${Math.round(r * 0.65)}px Inter, Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('$', 0, r * 0.04);
+      break;
+    }
     case 'chart_up':
     case 'chart_down': {
       const isDown = key === 'chart_down';
@@ -368,18 +465,46 @@ function drawVectorShape(ctx, name, r, accent) {
       ctx.stroke();
       break;
     }
-    case 'clock':
-    case 'shield': {
+    case 'clock': {
       ctx.fillStyle = '#FBF7EE';
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      const angle = p * Math.PI * 4 - Math.PI / 2;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(0, -r * 0.38);
+      ctx.lineTo(0, -r * 0.36);
       ctx.moveTo(0, 0);
-      ctx.lineTo(r * 0.28, r * 0.14);
+      ctx.lineTo(Math.cos(angle) * r * 0.42, Math.sin(angle) * r * 0.42);
+      ctx.stroke();
+      break;
+    }
+    case 'crack': {
+      ctx.fillStyle = '#78350F';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#FEF2F2';
+      ctx.lineWidth = Math.max(5, r * 0.09);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.1, -r * 0.58);
+      ctx.lineTo(r * 0.12, -r * 0.15);
+      ctx.lineTo(-r * 0.16, r * 0.18);
+      ctx.lineTo(r * 0.08, r * 0.58);
+      ctx.stroke();
+      break;
+    }
+    case 'magnet': {
+      ctx.strokeStyle = '#DC2626';
+      ctx.lineWidth = Math.max(10, r * 0.22);
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.05, r * 0.42, Math.PI, 0, false);
+      ctx.lineTo(r * 0.42, r * 0.48);
+      ctx.moveTo(-r * 0.42, -r * 0.05);
+      ctx.lineTo(-r * 0.42, r * 0.48);
       ctx.stroke();
       break;
     }
@@ -400,7 +525,7 @@ function drawVectorShape(ctx, name, r, accent) {
   }
 }
 
-export function drawPaperIcon(ctx, name, cx, cy, size = 210, accent = PALETTE.crimson) {
+export function drawPaperIcon(ctx, name, cx, cy, size = 210, accent = PALETTE.crimson, p = 0.5) {
   ctx.save();
   ctx.translate(cx, cy);
 
@@ -417,25 +542,22 @@ export function drawPaperIcon(ctx, name, cx, cy, size = 210, accent = PALETTE.cr
   ctx.strokeStyle = PALETTE.paperBorder;
   ctx.stroke();
 
-  drawVectorShape(ctx, name, size * 0.42, accent);
+  drawVectorShape(ctx, name, size * 0.42, accent, p);
   ctx.restore();
 }
 
-// ============================================================================
-// 5 TEMPLATE LAYOUT TERKUNCI (ZONA AMAN 9:16: Y = 330 .. 1250)
-// ============================================================================
-
 export function renderHeroSpotlight(ctx, p, opts = {}) {
-  const ease = easeOutCubic(Math.min(1, p * 2.2));
-  const camScale = 1.0 + 0.04 * easeInOutSine(p);
+  const mood = getMood(opts);
+  const tr = getMotionTransform(p, opts);
   const centerY = 790;
 
   ctx.save();
-  ctx.translate(540, centerY);
-  ctx.scale(camScale, camScale);
+  ctx.translate(540 + tr.dx, centerY + tr.dy);
+  ctx.rotate(tr.rot);
+  ctx.scale(tr.scale, tr.scale);
   ctx.translate(-540, -centerY);
 
-  ctx.strokeStyle = 'rgba(185, 28, 28, 0.16)';
+  ctx.strokeStyle = mood.accent + '33';
   ctx.lineWidth = 2.5;
   ctx.setLineDash([12, 12]);
   [290, 395].forEach((rad) => {
@@ -445,39 +567,36 @@ export function renderHeroSpotlight(ctx, p, opts = {}) {
   });
   ctx.setLineDash([]);
 
-  const cardScale = 0.88 + 0.12 * ease;
-  ctx.save();
-  ctx.translate(540, centerY);
-  ctx.scale(cardScale, cardScale);
-  drawCutoutCard(ctx, 0, 0, 660, 660, -0.015);
-  drawPaperIcon(ctx, opts.icon || 'globe', 0, -55, 320);
+  drawCutoutCard(ctx, 540, centerY, 660, 660, -0.015, mood.cardBg, mood.border);
+  drawPaperIcon(ctx, opts.icon || 'globe', 540, centerY - 55, 320, mood.accent, p);
 
   if (opts.value) {
-    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillStyle = mood.accent;
     ctx.font = '900 62px Inter, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(opts.value).toUpperCase(), 0, 175, 560);
+    ctx.fillText(String(opts.value).toUpperCase(), 540, centerY + 175, 560);
   }
-  drawTagPill(ctx, 0, 265, opts.label || 'SITUASI UTAMA', PALETTE.inkDark, '#FBF7EE');
-  ctx.restore();
+  drawTagPill(ctx, 540, centerY + 265, opts.label || 'SITUASI UTAMA', PALETTE.inkDark, '#FBF7EE');
 
   ctx.restore();
 }
 
 export function renderSplitCompare(ctx, p, opts = {}) {
+  const mood = getMood(opts);
+  const tr = getMotionTransform(p, opts);
   const ease = easeOutCubic(Math.min(1, p * 2.4));
   const slideOffset = (1 - ease) * 60;
-  const centerY = 795;
+  const centerY = 795 + tr.dy;
 
   ctx.save();
-  drawCutoutCard(ctx, 285 - slideOffset, centerY, 440, 640, -0.025, PALETTE.paperLight);
-  drawPaperIcon(ctx, opts.icon || 'globe', 285 - slideOffset, centerY - 75, 240, PALETTE.teal);
+  drawCutoutCard(ctx, 285 - slideOffset, centerY, 440, 640, -0.025, PALETTE.paperLight, PALETTE.teal);
+  drawPaperIcon(ctx, opts.icon || 'globe', 285 - slideOffset, centerY - 75, 240, PALETTE.teal, p);
   drawTagPill(ctx, 285 - slideOffset, centerY + 195, opts.label || 'KONDISI AWAL', PALETTE.teal, '#FFFFFF', 380);
 
-  drawCutoutCard(ctx, 795 + slideOffset, centerY, 440, 640, 0.025, PALETTE.paperWarm, PALETTE.crimson);
-  drawPaperIcon(ctx, opts.icon2 || 'warning', 795 + slideOffset, centerY - 75, 240, PALETTE.crimson);
-  drawTagPill(ctx, 795 + slideOffset, centerY + 195, opts.label2 || 'DAMPAK AKHIR', PALETTE.crimson, '#FFFFFF', 380);
+  drawCutoutCard(ctx, 795 + slideOffset + tr.dx, centerY, 440, 640, 0.025 + tr.rot, mood.cardBg, mood.border);
+  drawPaperIcon(ctx, opts.icon2 || 'warning', 795 + slideOffset + tr.dx, centerY - 75, 240, mood.accent, p);
+  drawTagPill(ctx, 795 + slideOffset + tr.dx, centerY + 195, opts.label2 || 'DAMPAK AKHIR', mood.accent, '#FFFFFF', 380);
 
   if (ease > 0.3) {
     ctx.shadowColor = PALETTE.shadow;
@@ -501,10 +620,11 @@ export function renderSplitCompare(ctx, p, opts = {}) {
 }
 
 export function renderFlowChain(ctx, p, opts = {}) {
+  const mood = getMood(opts);
   const items = [
-    { icon: opts.icon || 'bolt', text: opts.label || 'TAHAP AWAL', start: 0.0 },
-    { icon: opts.icon2 || 'warning', text: opts.label2 || 'REAKSI LANJUT', start: 0.25 },
-    { icon: opts.icon3 || opts.icon2 || 'skull', text: opts.value || 'DAMPAK AKHIR', start: 0.5 }
+    { icon: opts.icon || 'warning', text: opts.label || 'TAHAP AWAL', start: 0.0 },
+    { icon: opts.icon2 || 'fire', text: opts.label2 || 'REAKSI LANJUT', start: 0.25 },
+    { icon: opts.icon2 || 'skull', text: opts.value || 'DAMPAK AKHIR', start: 0.5 }
   ];
   const ys = [495, 795, 1095];
 
@@ -519,11 +639,11 @@ export function renderFlowChain(ctx, p, opts = {}) {
 
     if (idx < 2) {
       const lineP = clamp01((p - (it.start + 0.15)) / 0.25);
-      drawDashedRoute(ctx, 540, cy + 92, 540, ys[idx + 1] - 92, lineP);
+      drawDashedRoute(ctx, 540, cy + 92, 540, ys[idx + 1] - 92, lineP, mood.accent);
     }
 
-    drawCutoutCard(ctx, 540 + shiftX, cy, 860, 195, (idx % 2 === 0 ? -0.01 : 0.01));
-    drawPaperIcon(ctx, it.icon, 235 + shiftX, cy, 136);
+    drawCutoutCard(ctx, 540 + shiftX, cy, 860, 195, idx % 2 === 0 ? -0.01 : 0.01, mood.cardBg, mood.border);
+    drawPaperIcon(ctx, it.icon, 235 + shiftX, cy, 136, mood.accent, p);
 
     ctx.fillStyle = PALETTE.inkDark;
     ctx.font = '900 36px Inter, Arial, sans-serif';
@@ -535,28 +655,30 @@ export function renderFlowChain(ctx, p, opts = {}) {
 }
 
 export function renderImpactMeter(ctx, p, opts = {}) {
+  const mood = getMood(opts);
+  const tr = getMotionTransform(p, opts);
   const ease = easeOutCubic(Math.min(1, p * 1.8));
   const rawPct = Number(opts.percent);
   const targetPct = Number.isFinite(rawPct) ? Math.max(5, Math.min(100, rawPct)) : 75;
   const curPct = Math.round(targetPct * ease);
-  const centerY = 795;
+  const centerY = 795 + tr.dy;
 
   ctx.save();
-  drawCutoutCard(ctx, 540, centerY, 880, 650, -0.01);
-  drawPaperIcon(ctx, opts.icon || 'chart_up', 295, centerY - 95, 250);
+  drawCutoutCard(ctx, 540 + tr.dx, centerY, 880, 650, -0.01 + tr.rot, mood.cardBg, mood.border);
+  drawPaperIcon(ctx, opts.icon || 'chart_up', 295 + tr.dx, centerY - 95, 250, mood.accent, p);
 
-  ctx.fillStyle = PALETTE.crimson;
+  ctx.fillStyle = mood.accent;
   ctx.font = '900 104px Inter, Arial, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   const displayVal = opts.value ? String(opts.value).toUpperCase() : `${curPct}%`;
-  ctx.fillText(displayVal, 465, centerY - 130, 450);
+  ctx.fillText(displayVal, 465 + tr.dx, centerY - 130, 450);
 
   ctx.fillStyle = PALETTE.inkDark;
   ctx.font = '800 34px Inter, Arial, sans-serif';
-  ctx.fillText(String(opts.label || 'TINGKAT DAMPAK').toUpperCase(), 465, centerY - 35, 450);
+  ctx.fillText(String(opts.label || 'TINGKAT DAMPAK').toUpperCase(), 465 + tr.dx, centerY - 35, 450);
 
-  const barX = 160;
+  const barX = 160 + tr.dx;
   const barY = centerY + 135;
   const barW = 760;
   const barH = 66;
@@ -569,18 +691,19 @@ export function renderImpactMeter(ctx, p, opts = {}) {
 
   const fillW = Math.max(56, (barW - 14) * (curPct / 100));
   rRect(ctx, barX + 7, barY + 7, fillW, barH - 14, 26);
-  ctx.fillStyle = PALETTE.crimson;
+  ctx.fillStyle = mood.accent;
   ctx.fill();
 
   ctx.restore();
 }
 
 export function renderPinRadar(ctx, p, opts = {}) {
+  const mood = getMood(opts);
   const routeP = clamp01(p * 1.35);
   const centerY = 795;
 
   ctx.save();
-  drawCutoutCard(ctx, 540, centerY, 900, 660, 0.01, PALETTE.paperWarm);
+  drawCutoutCard(ctx, 540, centerY, 900, 660, 0.01, mood.cardBg, mood.border);
 
   ctx.strokeStyle = 'rgba(130, 105, 75, 0.22)';
   ctx.lineWidth = 1.5;
@@ -597,7 +720,7 @@ export function renderPinRadar(ctx, p, opts = {}) {
     ctx.stroke();
   }
 
-  drawDashedRoute(ctx, 255, centerY + 150, 775, centerY - 125, routeP, PALETTE.crimson);
+  drawDashedRoute(ctx, 255, centerY + 150, 775, centerY - 125, routeP, mood.accent);
 
   ctx.fillStyle = PALETTE.inkDark;
   ctx.beginPath();
@@ -605,16 +728,16 @@ export function renderPinRadar(ctx, p, opts = {}) {
   ctx.fill();
 
   const pulse = 1 + 0.15 * Math.sin(p * Math.PI * 4);
-  ctx.strokeStyle = 'rgba(185, 28, 28, 0.35)';
+  ctx.strokeStyle = mood.accent + '55';
   ctx.lineWidth = 4.5;
   ctx.beginPath();
   ctx.arc(775, centerY - 125, 98 * pulse, 0, Math.PI * 2);
   ctx.stroke();
 
-  drawPaperIcon(ctx, opts.icon || 'globe', 775, centerY - 125, 170);
+  drawPaperIcon(ctx, opts.icon || 'globe', 775, centerY - 125, 170, mood.accent, p);
   drawTagPill(ctx, 420, centerY - 155, opts.label || 'TITIK LOKASI', PALETTE.inkDark, '#FBF7EE', 390);
   if (opts.value || opts.label2) {
-    drawTagPill(ctx, 690, centerY + 185, opts.value || opts.label2, PALETTE.crimson, '#FFFFFF', 410);
+    drawTagPill(ctx, 690, centerY + 185, opts.value || opts.label2, mood.accent, '#FFFFFF', 410);
   }
   ctx.restore();
 }
@@ -622,6 +745,9 @@ export function renderPinRadar(ctx, p, opts = {}) {
 export function renderPaperScene(ctx, t, dur, opts = {}) {
   const p = dur > 0 ? clamp01(t / dur) : 0;
   const layout = String(opts.layout || 'HERO_SPOTLIGHT').toUpperCase().trim();
+
+  ctx.save();
+  applyEntryTransition(ctx, t, opts);
 
   switch (layout) {
     case 'SPLIT_COMPARE':
@@ -641,4 +767,6 @@ export function renderPaperScene(ctx, t, dur, opts = {}) {
       renderHeroSpotlight(ctx, p, opts);
       break;
   }
+
+  ctx.restore();
 }
