@@ -68,7 +68,7 @@ def normalize_script(out_path: str):
 
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
     Path(out_path).write_text(raw, encoding="utf-8")
-    print(f"Naskah berhasil dinormalisasi ({len(raw)} karakter).")
+    print(f"Naskah & storyboard berhasil dinormalisasi ({len(raw)} karakter).")
 
 
 def run_opencode():
@@ -84,14 +84,14 @@ def run_opencode():
         f"{proj_dir}/src/core/kit.js, {proj_dir}/src/core/board.js, {proj_dir}/src/core/paper_kit.js, dan {proj_dir}/tools/mix.py.\n\n"
         "KERJAKAN 4 ATURAN WAJIB INI:\n"
         f"1. BERSIHKAN SUBTITLE ({proj_dir}/script.json): Gunakan HANYA teks bersih bahasa Indonesia dari field 'narration' "
-        f"di {proj_dir}/scenes_timeline.json. DILARANG memasukkan nomor urut atau metadata Inggris ke dalam teks maupun captions.\n"
-        f"2. GUNAKAN KOMPONEN BAKU PAPER_KIT ({proj_dir}/src/shots.js):\n"
+        f"di {proj_dir}/scenes_timeline.json. DILARANG memasukkan nomor urut atau metadata ke dalam teks maupun captions.\n"
+        f"2. EKSEKUSI STORYBOARD DENGAN PAPER_KIT ({proj_dir}/src/shots.js):\n"
         f"   - Impor * as pkit from './core/paper_kit.js' di {proj_dir}/src/shots.js.\n"
         "   - DILARANG KERAS menggambar bentuk mentah manual (ctx.fillRect, ctx.arc, garis pembatas tengah, atau titik berulang) di dalam shots.js.\n"
-        "   - Untuk setiap adegan di scenes_timeline.json & raw_script_input.json, tetap gambar latar kertas perkamen dan pita judul emas ('banner') "
-        "memakai helper bawaan kit.js/board.js, lalu panggil pkit.renderPaperScene(ctx, t, dur, sceneOpts) dengan meneruskan field "
-        "layout, icon, icon2, label, label2, value, dan percent dari raw_script_input.json.\n"
-        "   - Pastikan tidak ada Math.random() atau getaran kamera, dan area tengah-bawah tetap bersih untuk subtitle.\n"
+        "   - Untuk setiap adegan di scenes_timeline.json & raw_script_input.json, gambar latar kertas perkamen dan pita judul emas ('banner') "
+        "memakai helper bawaan kit.js/board.js, lalu panggil pkit.renderPaperScene(ctx, t, dur, sceneOpts) dengan meneruskan seluruh objek adegan "
+        "(storyboard, layout, icon, icon2, label, label2, value, dan percent) dari raw_script_input.json.\n"
+        "   - Pastikan tidak ada Math.random() atau getaran kamera manual di shots.js, dan area bawah tetap bersih untuk subtitle.\n"
         f"3. AUDIO RVC ({proj_dir}/tools/mix.py): Pastikan mix.py memakai {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.\n"
         f"4. VALIDASI: Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."
     )
