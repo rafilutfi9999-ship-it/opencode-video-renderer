@@ -40,7 +40,7 @@ jobs:
           printf '%s' "$OPENCODE_AUTH_JSON" > ~/.local/share/opencode/auth.json
           cat << 'EOF' > ~/.config/opencode/opencode.json
           {
-            "$schema": "https://opencode.ai/config.json",
+            "$schema": "[https://opencode.ai/config.json](https://opencode.ai/config.json)",
             "permission": "allow"
           }
           EOF
@@ -54,23 +54,21 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Cache Environment RVC
+      - name: Cache Environment RVC & Model Index
         uses: actions/cache@v4
         with:
           path: |
             ~/.cache/huggingface
+            ~/.cache/rvc-model
             ~/.rvc-venv
-          key: faceless-shorts-rvc-env-v10
+          key: faceless-shorts-rvc-env-v11
 
-      - name: Install System Dependencies & Chrome
+      - name: Install Xvfb untuk Headless Render
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg build-essential xvfb
-          python3 -m pip install -q pillow
-          which google-chrome || wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -O /tmp/chrome.deb
-          test -f /tmp/chrome.deb && sudo apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
           google-chrome --version
 
-      - name: Siapkan Environment RVC (CPU) & Download Index
+      - name: Siapkan Environment RVC (CPU) & Model Index Permanen
         run: |
           if [ ! -d "$HOME/.rvc-venv" ]; then
             cat << 'EOF' > /tmp/rvc_constraints.txt
@@ -83,42 +81,55 @@ jobs:
             export PIP_CONSTRAINT=/tmp/rvc_constraints.txt
 
             python3.10 -m venv ~/.rvc-venv
-            ~/.rvc-venv/bin/pip install "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
-            ~/.rvc-venv/bin/pip install torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
+            ~/.rvc-venv/bin/pip install -q "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
+            ~/.rvc-venv/bin/pip install -q torch==2.3.1 torchaudio==2.3.1 --extra-index-url [https://download.pytorch.org/whl/cpu](https://download.pytorch.org/whl/cpu)
 
-            ~/.rvc-venv/bin/pip download --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
+            ~/.rvc-venv/bin/pip download -q --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
             tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
             rm -f /tmp/fairseq_dl/fairseq-0.12.2/pyproject.toml
             printf 'from setuptools import setup, find_packages\nsetup(name="fairseq", version="0.12.2", packages=find_packages())\n' > /tmp/fairseq_dl/fairseq-0.12.2/setup.py
-            ~/.rvc-venv/bin/pip install --no-build-isolation --no-deps /tmp/fairseq_dl/fairseq-0.12.2
+            ~/.rvc-venv/bin/pip install -q --no-build-isolation --no-deps /tmp/fairseq_dl/fairseq-0.12.2
 
-            ~/.rvc-venv/bin/pip install "Cython>=3.0"
-            ~/.rvc-venv/bin/pip install --no-build-isolation "pyworld>=0.3.4" || true
-            if ! ~/.rvc-venv/bin/python -c "import pyworld" 2>/dev/null; then
-              mkdir -p ~/.rvc-venv/lib/python3.10/site-packages/pyworld
-              touch ~/.rvc-venv/lib/python3.10/site-packages/pyworld/__init__.py
-            fi
+            mkdir -p ~/.rvc-venv/lib/python3.10/site-packages/pyworld
+            touch ~/.rvc-venv/lib/python3.10/site-packages/pyworld/__init__.py
 
-            ~/.rvc-venv/bin/pip install "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" "numba<0.60" soundfile av
-            ~/.rvc-venv/bin/pip install ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub fastapi uvicorn python-multipart python-dotenv wget gdown edge-tts
-            ~/.rvc-venv/bin/pip install --no-deps rvc-python
+            ~/.rvc-venv/bin/pip install -q "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" "numba<0.60" soundfile av
+            ~/.rvc-venv/bin/pip install -q ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub python-dotenv gdown edge-tts pillow
+            ~/.rvc-venv/bin/pip install -q --no-deps rvc-python
 
             ~/.rvc-venv/bin/python -m rvc_python cli --help > /dev/null
             echo "RVC CLI & SEMUA DEPENDENSI SIAP!"
           fi
 
-          mkdir -p rvc-model
-          if [ ! -s "rvc-model/model.index" ]; then
-            ~/.rvc-venv/bin/gdown "https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi" -O rvc-model/model.index
+          mkdir -p ~/.cache/rvc-model rvc-model
+          if [ ! -s "$HOME/.cache/rvc-model/model.index" ]; then
+            ~/.rvc-venv/bin/gdown "[https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi](https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi)" -O "$HOME/.cache/rvc-model/model.index"
           fi
+          cp -f "$HOME/.cache/rvc-model/model.index" rvc-model/model.index
 
-      - name: Generate Audio RVC & Inisialisasi Proyek Faceless Shorts
+      - name: Normalisasi Naskah, Generate Audio RVC, & Inisialisasi Proyek
         env:
-          SCRIPT_TEXT: ${{ inputs.script }}
+          RAW_SCRIPT_TEXT: ${{ inputs.script }}
           STYLE_NAME: ${{ inputs.style }}
           VIDEO_ID: ${{ inputs.video_id }}
         run: |
+          ~/.rvc-venv/bin/pip install -q --upgrade edge-tts
+
+          export SCRIPT_TEXT=$(python3 -c '
+          import os, json, re
+          raw = os.environ.get("RAW_SCRIPT_TEXT", "").strip()
+          try:
+              data = json.loads(raw)
+              if isinstance(data, dict) and "content" in data:
+                  raw = data["content"]["parts"][0]["text"].strip()
+          except Exception:
+              pass
+          raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
+          print(raw)
+          ')
+
           ~/.rvc-venv/bin/python scripts/audio_mastering.py
+
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
           PROJ_NAME="short_${VIDEO_ID}"
           PROJ_DIR="$HOME/faceless-shorts/$PROJ_NAME"
@@ -132,12 +143,10 @@ jobs:
 
           if [ -s "scripts/paper_kit.js" ]; then
             cp -f "scripts/paper_kit.js" "$PROJ_DIR/src/core/paper_kit.js"
-            echo "Design system disalin: scripts/paper_kit.js -> $PROJ_DIR/src/core/paper_kit.js"
           fi
 
           if [ -s "voice.mp3" ]; then
             cp -f "voice.mp3" "$PROJ_DIR/voiceover_rvc.mp3"
-            echo "Audio RVC disalin: voice.mp3 -> $PROJ_DIR/voiceover_rvc.mp3"
           fi
 
       - name: Susun Naskah & Shots Animasi via OpenCode
@@ -148,16 +157,16 @@ jobs:
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
           PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
 
-          PROMPT="Baca $SKILL_DIR/SKILL.md, $SKILL_DIR/styles/$STYLE_NAME/STYLE.md, serta contoh referensi asli di $SKILL_DIR/styles/$STYLE_NAME/example/src/shots.js secara lengkap. Baca juga $PROJ_DIR/scenes_timeline.json, $PROJ_DIR/raw_script_input.json, $PROJ_DIR/script.json, $PROJ_DIR/src/core/kit.js, $PROJ_DIR/src/core/board.js, $PROJ_DIR/src/core/paper_kit.js, dan $PROJ_DIR/tools/mix.py.
+          PROMPT="Baca $SKILL_DIR/SKILL.md, $SKILL_DIR/styles/$STYLE_NAME/STYLE.md, serta contoh referensi asli di $SKILL_DIR/styles/$STYLE_NAME/example/src/shots.js secara lengkap. Baca juga $PROJ_DIR/scenes_timeline.json, $PROJ_DIR/raw_script_input.json, $PROJ_DIR/script.json, $PROJ_DIR/src/core/kit.js, $PROJ_DIR/src/core/board.js, $PROJ_DIR/src/core/paper_kit.js, dan$PROJ_DIR/tools/mix.py.
 
           KERJAKAN 4 ATURAN WAJIB INI:
-          1. BERSIHKAN SUBTITLE ($PROJ_DIR/script.json): Gunakan HANYA teks bersih bahasa Indonesia dari field 'narration' di $PROJ_DIR/scenes_timeline.json. DILARANG memasukkan nomor urut atau metadata Inggris ke dalam teks maupun captions.
+          1. BERSIHKAN SUBTITLE ($PROJ_DIR/script.json): Gunakan HANYA teks bersih bahasa Indonesia dari field 'narration' di$PROJ_DIR/scenes_timeline.json. DILARANG memasukkan nomor urut atau metadata Inggris ke dalam teks maupun captions.
           2. GUNAKAN KOMPONEN BAKU PAPER_KIT ($PROJ_DIR/src/shots.js):
              - Impor * as pkit from './core/paper_kit.js' di $PROJ_DIR/src/shots.js.
              - DILARANG KERAS menggambar bentuk mentah manual (ctx.fillRect, ctx.arc, garis pembatas tengah, atau titik berulang) di dalam shots.js.
              - Untuk setiap adegan di scenes_timeline.json & raw_script_input.json, tetap gambar latar kertas perkamen dan pita judul emas ('banner') memakai helper bawaan kit.js/board.js, lalu panggil pkit.renderPaperScene(ctx, t, dur, sceneOpts) dengan meneruskan field layout, icon, icon2, label, label2, value, dan percent dari raw_script_input.json.
              - Pastikan tidak ada Math.random() atau getaran kamera, dan area tengah-bawah tetap bersih untuk subtitle.
-          3. AUDIO RVC ($PROJ_DIR/tools/mix.py): Pastikan mix.py memakai $PROJ_DIR/voiceover_rvc.mp3 sebagai audio narasi utama.
+          3. AUDIO RVC ($PROJ_DIR/tools/mix.py): Pastikan mix.py memakai$PROJ_DIR/voiceover_rvc.mp3 sebagai audio narasi utama.
           4. VALIDASI: Jalankan 'cd $PROJ_DIR && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."
 
           ALT_MODELS=$(opencode models 2>/dev/null | grep -E '^opencode/' | grep -v 'glm-5.3-flash-free' | head -n 3 || true)
@@ -168,16 +177,20 @@ jobs:
             echo "=== Mencoba model: $MODEL ==="
             for ATTEMPT in 1 2; do
               if xvfb-run -a opencode run --model "$MODEL" "$PROMPT"; then
-                SUCCESS=1
-                break 2
+                if (cd "$PROJ_DIR" && xvfb-run -a node tools/capture.mjs check); then
+                  SUCCESS=1
+                  break 2
+                fi
+                echo "Kode hasil $MODEL belum lolos capture.mjs check, mencoba ulang..."
+              else
+                echo "Percobaan $ATTEMPT dengan$MODEL gagal, menunggu 10 detik..."
+                sleep 10
               fi
-              echo "Percobaan $ATTEMPT dengan $MODEL gagal (server error), menunggu 15 detik..."
-              sleep 15
             done
           done
 
           if [ "$SUCCESS" -ne 1 ]; then
-            echo "ERROR: Semua model OpenCode gagal merespons."
+            echo "ERROR: Semua model OpenCode gagal menghasilkan kode valid."
             exit 1
           fi
 
@@ -188,7 +201,6 @@ jobs:
           PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
           cd "$PROJ_DIR"
 
-          xvfb-run -a node tools/capture.mjs check
           xvfb-run -a node tools/capture.mjs cues
           if [ -f "tools/mix.py" ]; then
             "$HOME/.rvc-venv/bin/python" tools/mix.py .
@@ -216,7 +228,7 @@ jobs:
           fi
 
           ls -lh video_final.mp4
-          export RESPONSE=$(curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
+          export RESPONSE=$(curl -s -X POST "[https://api.telegram.org/bot$](https://api.telegram.org/bot$){BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
             -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})")
