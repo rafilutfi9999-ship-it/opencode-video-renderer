@@ -59,9 +59,10 @@ jobs:
             ~/.rvc-venv
           key: faceless-shorts-rvc-env-v12
 
-      - name: Install Xvfb untuk Headless Render
+      - name: Install FFMPEG & Xvfb untuk Headless Render
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb
+          ffmpeg -version
           google-chrome --version
 
       - name: Siapkan Environment RVC (CPU) & Model Index Permanen
