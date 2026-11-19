@@ -71,6 +71,45 @@ def normalize_script(out_path: str):
     print(f"Naskah & storyboard berhasil dinormalisasi ({len(raw)} karakter).")
 
 
+def lock_script_timings(proj_dir: Path):
+    """Mengunci durasi dan narasi di script.json agar 100% identik dengan audio RVC."""
+    tl_path = proj_dir / "scenes_timeline.json"
+    sc_path = proj_dir / "script.json"
+    if not tl_path.exists() or not sc_path.exists():
+        return
+
+    timeline = json.loads(tl_path.read_text(encoding="utf-8"))
+    script_data = json.loads(sc_path.read_text(encoding="utf-8"))
+
+    target_list = None
+    if isinstance(script_data, list):
+        target_list = script_data
+    elif isinstance(script_data, dict):
+        for key in ("shots", "scenes", "segments", "items"):
+            if isinstance(script_data.get(key), list):
+                target_list = script_data[key]
+                break
+
+    if not target_list or len(target_list) != len(timeline):
+        return
+
+    for shot, tl in zip(target_list, timeline):
+        if not isinstance(shot, dict):
+            continue
+        shot["start"] = tl["start"]
+        shot["end"] = tl["end"]
+        if "duration" in shot or "dur" not in shot:
+            shot["duration"] = tl["duration"]
+        if "dur" in shot:
+            shot["dur"] = tl["duration"]
+        for t_key in ("narration", "text", "voiceover", "caption"):
+            if t_key in shot and isinstance(shot[t_key], str):
+                shot[t_key] = tl["narration"]
+
+    sc_path.write_text(json.dumps(script_data, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("Timing & narasi script.json berhasil dikunci 1:1 dengan audio RVC.")
+
+
 def run_opencode():
     style_name = os.environ.get("STYLE_NAME", "paper-atlas")
     video_id = os.environ["VIDEO_ID"]
@@ -83,27 +122,37 @@ def run_opencode():
         f"{proj_dir}/scenes_timeline.json, {proj_dir}/raw_script_input.json, {proj_dir}/script.json, "
         f"{proj_dir}/src/core/kit.js, {proj_dir}/src/core/board.js, {proj_dir}/src/core/paper_kit.js, dan {proj_dir}/tools/mix.py.\n\n"
         "KERJAKAN 4 ATURAN WAJIB INI:\n"
-        f"1. BERSIHKAN SUBTITLE ({proj_dir}/script.json): Gunakan HANYA teks bersih bahasa Indonesia dari field 'narration' "
-        f"di {proj_dir}/scenes_timeline.json. DILARANG memasukkan nomor urut atau metadata ke dalam teks maupun captions.\n"
-        f"2. EKSEKUSI STORYBOARD DENGAN PAPER_KIT ({proj_dir}/src/shots.js):\n"
+        f"1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json): Pastikan jumlah shot persis sama dengan jumlah adegan "
+        f"di {proj_dir}/scenes_timeline.json. Gunakan persis nilai 'start', 'end', 'duration', dan teks bersih bahasa Indonesia "
+        "dari field 'narration' di scenes_timeline.json. DILARANG memasukkan nomor urut atau metadata ke dalam teks maupun captions.\n"
+        f"2. RAKIT PANGGUNG DIORAMA FULL-BLEED ({proj_dir}/src/shots.js):\n"
         f"   - Impor * as pkit from './core/paper_kit.js' di {proj_dir}/src/shots.js.\n"
-        "   - DILARANG KERAS menggambar bentuk mentah manual (ctx.fillRect, ctx.arc, garis pembatas tengah, atau titik berulang) di dalam shots.js.\n"
-        "   - Untuk setiap adegan di scenes_timeline.json & raw_script_input.json, gambar latar kertas perkamen dan pita judul emas ('banner') "
-        "memakai helper bawaan kit.js/board.js, lalu panggil pkit.renderPaperScene(ctx, t, dur, sceneOpts) dengan meneruskan seluruh objek adegan "
-        "(storyboard, layout, icon, icon2, label, label2, value, dan percent) dari raw_script_input.json.\n"
-        "   - Pastikan tidak ada Math.random() atau getaran kamera manual di shots.js, dan area bawah tetap bersih untuk subtitle.\n"
+        "   - DILARANG membuat semua adegan hanya berupa kotak kartu statis yang sama. Bangun panggung cerita penuh satu layar "
+        "(y=250..1330) yang berlapis dan berubah dinamis dari p=0 sampai p=1 mengikuti arahan 'storyboard' (camera, action_flow, "
+        "arrow_hint, visual_action, motion, mood) di scenes_timeline.json.\n"
+        "   - Gunakan fungsi-fungsi dari paper_kit.js (drawSkyBackdrop, drawSpaceBackdrop, drawTornPaperHill, drawForestLayer, "
+        "drawOceanWave, drawCityScape, drawFactory, drawVehicle, drawPlanetEarth, drawCosmicThreat, drawGroundCrack, drawFireCluster, "
+        "drawShockwave, drawWeather, drawClockProp, drawScaleProp, drawThermometerProp, drawTrendChart, drawBioProp, drawResourceStack, "
+        "drawCreature, drawPaperPerson, drawPaperCrowd, drawCalloutBubble, drawTacticalMap, drawEvidenceCard, drawTagPill) serta "
+        "gambar objek tambahan bergaya potongan kertas berbayang (#231912 stroke) bila diperlukan oleh storyboard.\n"
+        "   - Tetap gambar latar kertas perkamen dasar & pita judul emas ('banner') memakai helper bawaan kit.js/board.js, dan pastikan "
+        "area bawah (y > 1340) bersih untuk subtitle serta tidak ada Math.random().\n"
         f"3. AUDIO RVC ({proj_dir}/tools/mix.py): Pastikan mix.py memakai {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.\n"
         f"4. VALIDASI: Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."
     )
 
-    models = ["opencode/glm-5.3-flash-free"]
+    models = []
+    if os.environ.get("GEMINI_API_KEY", "").strip():
+        models.extend(["google/gemini-2.5-pro", "google/gemini-2.5-flash"])
+    models.append("opencode/glm-5.3-flash-free")
+
     try:
         out = subprocess.check_output(["opencode", "models"], text=True, stderr=subprocess.DEVNULL)
         for line in out.splitlines():
             m = line.strip()
-            if m.startswith("opencode/") and m != "opencode/glm-5.3-flash-free":
+            if m.startswith("opencode/") and m not in models:
                 models.append(m)
-                if len(models) >= 4:
+                if len(models) >= 5:
                     break
     except Exception:
         pass
@@ -113,6 +162,7 @@ def run_opencode():
         for attempt in (1, 2):
             res = subprocess.run(["xvfb-run", "-a", "opencode", "run", "--model", model, prompt])
             if res.returncode == 0:
+                lock_script_timings(proj_dir)
                 chk = subprocess.run(
                     ["xvfb-run", "-a", "node", "tools/capture.mjs", "check"],
                     cwd=str(proj_dir),
