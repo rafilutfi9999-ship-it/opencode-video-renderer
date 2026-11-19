@@ -40,7 +40,7 @@ jobs:
           printf '%s' "$OPENCODE_AUTH_JSON" > ~/.local/share/opencode/auth.json
           cat << 'EOF' > ~/.config/opencode/opencode.json
           {
-            "$schema": "[https://opencode.ai/config.json](https://opencode.ai/config.json)",
+            "$schema": "https://opencode.ai/config.json",
             "permission": "allow"
           }
           EOF
@@ -66,11 +66,8 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg build-essential xvfb
           python3 -m pip install -q pillow
-          if ! command -v google-chrome >/dev/null 2>&1; then
-            wget -q [https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb](https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb) -O /tmp/chrome.deb
-            sudo apt-get install -y /tmp/chrome.deb
-            rm -f /tmp/chrome.deb
-          fi
+          which google-chrome || wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -O /tmp/chrome.deb
+          test -f /tmp/chrome.deb && sudo apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb
           google-chrome --version
 
       - name: Siapkan Environment RVC (CPU) & Download Index
@@ -87,7 +84,7 @@ jobs:
 
             python3.10 -m venv ~/.rvc-venv
             ~/.rvc-venv/bin/pip install "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
-            ~/.rvc-venv/bin/pip install torch==2.3.1 torchaudio==2.3.1 --extra-index-url [https://download.pytorch.org/whl/cpu](https://download.pytorch.org/whl/cpu)
+            ~/.rvc-venv/bin/pip install torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
 
             ~/.rvc-venv/bin/pip download --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
             tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
@@ -112,7 +109,7 @@ jobs:
 
           mkdir -p rvc-model
           if [ ! -s "rvc-model/model.index" ]; then
-            ~/.rvc-venv/bin/gdown "[https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi](https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi)" -O rvc-model/model.index
+            ~/.rvc-venv/bin/gdown "https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi" -O rvc-model/model.index
           fi
 
       - name: Generate Audio RVC & Inisialisasi Proyek Faceless Shorts
@@ -219,7 +216,7 @@ jobs:
           fi
 
           ls -lh video_final.mp4
-          export RESPONSE=$(curl -s -X POST "[https://api.telegram.org/bot$](https://api.telegram.org/bot$){BOT_TOKEN}/sendVideo" \
+          export RESPONSE=$(curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
             -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})")
