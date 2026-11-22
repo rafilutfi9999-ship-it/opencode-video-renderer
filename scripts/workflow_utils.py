@@ -67,6 +67,18 @@ def normalize_script(out_path: str):
         pass
 
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
+
+    # Bersihkan field banner ("ADEGAN 1", "ADEGAN 2", dst.) agar tidak dirender ke layar
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict) and isinstance(data.get("scenes"), list):
+            for sc in data["scenes"]:
+                if isinstance(sc, dict):
+                    sc["banner"] = ""
+            raw = json.dumps(data, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
     Path(out_path).write_text(raw, encoding="utf-8")
     print(f"Naskah & storyboard berhasil dinormalisasi ({len(raw)} karakter).")
 
@@ -102,6 +114,8 @@ def lock_script_timings(proj_dir: Path):
             shot["duration"] = tl["duration"]
         if "dur" in shot:
             shot["dur"] = tl["duration"]
+        if "banner" in shot:
+            shot["banner"] = ""
         for t_key in ("narration", "text", "voiceover", "caption"):
             if t_key in shot and isinstance(shot[t_key], str):
                 shot[t_key] = tl["narration"]
@@ -118,14 +132,14 @@ def run_opencode():
 
     prompt = f"""Baca {skill_dir}/SKILL.md, {skill_dir}/styles/{style_name}/STYLE.md, serta contoh referensi asli di {skill_dir}/styles/{style_name}/example/src/shots.js secara lengkap. Baca juga {proj_dir}/scenes_timeline.json, {proj_dir}/raw_script_input.json, {proj_dir}/script.json, {proj_dir}/src/core/kit.js, {proj_dir}/src/core/board.js, {proj_dir}/src/core/paper_kit.js, dan {proj_dir}/tools/mix.py.
 
-KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI HIDUP & EKSPRESIF:
+KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI HIDUP, BERSIH, & EKSPRESIF:
 1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json): Pastikan jumlah shot persis sama dengan jumlah adegan di {proj_dir}/scenes_timeline.json. Gunakan persis nilai 'start', 'end', 'duration', dan teks bersih bahasa Indonesia dari field 'narration' di scenes_timeline.json. DILARANG memasukkan nomor urut (scene_no / ADEGAN 1) atau metadata ke dalam teks maupun captions.
-2. RAKIT PANGGUNG DIORAMA PAPER-ATLAS YANG DINAMIS ({proj_dir}/src/shots.js):
-   - Impor * as pkit from './core/paper_kit.js' untuk manusia (pkit.drawPaperPerson, pkit.drawPaperCrowd), gelembung bicara (pkit.drawCalloutBubble), kartu bukti (pkit.drawEvidenceCard), dan latar alam/kota jika memang adegan outdoor.
-   - DILARANG MEMBIARKAN LATAR HITAM POLOS ATAU MEMASANG ASET NGAWUR (jangan gambar planet Bumi/ombak laut di dalam kamar!). Jika adegan berlatar INDOOR (kamar, kantor, rumah), gambar latar ruangan kertas hangat penuh (dinding krem/pastel #F4ECD8, lantai kayu bertekstur, jendela, atau bingkai cermin) memakai gaya potongan kertas berbayang (ctx.shadowColor='rgba(0,0,0,0.28)', ctx.shadowBlur=16, garis tepi #231912).
-   - GAMBAR PROPERTI SPESIFIK CERITA: Jika 'visual_action' menyebut cermin, HP di tripod, modem Wi-Fi, sekring listrik, atau meja kerja, gambar properti tersebut secara jelas sebagai potongan kertas 2D berbayang di panggung! Untuk adegan cermin, buat komposisi split kiri-kanan (karakter asli di kiri bergerak duluan, pantulan di dalam bingkai cermin kanan bergerak terlambat/berbeda ekspresi).
-   - ANTI PATUNG DIAM (GERAKAN & KAMERA DINAMIS): Dilarang menaruh karakter diam kaku di tengah layar sepanjang video! Variasikan skala kamera antar-adegan (Close-Up besar skala 1.7x-2.1x saat Hook & Plot Twist, Medium Shot, hingga Wide Shot), gerakkan posisi karakter melintasi panggung, tambahkan gerakan mengayun/bergetar/melompat sesuai 'action_flow', dan terjemahkan 'arrow_hint' menjadi gerakan fisik objek (bukan garis panah merah mentah).
-   - PITA JUDUL & AREA AMAN: Tampilkan pita judul atas ('banner' dari scenes_timeline.json) di SETIAP adegan memakai helper bawaan kit.js/board.js, jaga area bawah (y > 1340) bersih untuk subtitle, dan bebas Math.random().
+2. RAKIT PANGGUNG DIORAMA PAPER-ATLAS YANG BERSIH & DINAMIS ({proj_dir}/src/shots.js):
+   - DILARANG MENGGAMBAR PITA JUDUL ATAS / LABEL "ADEGAN 1", "ADEGAN 2", dst.: Jangan memanggil helper pita judul/banner atas apa pun dan jangan menulis teks "ADEGAN" atau nomor adegan di layar! Biarkan bagian atas kanvas (y: 80-320) bersih tanpa pita judul agar fokus penonton penuh ke animasi dan ekspresi karakter.
+   - Impor * as pkit from './core/paper_kit.js' untuk manusia (pkit.drawPaperPerson, pkit.drawPaperCrowd), gelembung bicara (pkit.drawCalloutBubble), kartu bukti (pkit.drawEvidenceCard), dan latar alam/kota jika adegan outdoor.
+   - LATAR BELAKANG PENUH (ANTI LAYAR HITAM POLOS): Jika adegan berlatar INDOOR (kamar, kantor, rumah), gambar latar ruangan kertas hangat penuh (dinding krem/pastel #F4ECD8, lantai kayu bertekstur, jendela, atau bingkai cermin) memakai gaya potongan kertas berbayang (ctx.shadowColor='rgba(0,0,0,0.28)', ctx.shadowBlur=16, garis tepi #231912).
+   - GAMBAR PROPERTI SPESIFIK & BERSIH: Gambar properti yang disebut di 'visual_action' secara jelas. Jaga teks di dalam pkit.drawCalloutBubble tetap singkat (1-3 kata ekspresif, DILARANG menulis kata teknis seperti '(simulasi)') dan posisikan di dalam area aman (y >= 260) agar tidak terpotong batas atas layar saat kamera melakukan zoom-in.
+   - ANTI PATUNG DIAM: Variasikan skala kamera antar-adegan (Close-Up, Medium Shot, Wide Shot), gerakkan karakter melintasi panggung sesuai 'action_flow', terjemahkan 'arrow_hint' menjadi gerakan fisik objek, jaga area bawah (y > 1340) bersih untuk subtitle, dan bebas Math.random().
 3. AUDIO RVC ({proj_dir}/tools/mix.py): Pastikan mix.py memakai {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.
 4. VALIDASI: Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."""
 
