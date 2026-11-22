@@ -116,5 +116,115 @@ def run_opencode():
     skill_dir = Path.home() / ".config" / "opencode" / "skills" / "faceless-shorts"
     proj_dir = Path.home() / "faceless-shorts" / f"short_{video_id}"
 
-    prompt = (
-        f"Baca {skill_dir}/SKILL.md, {skill_dir}/styles/{style_name}/STYLE.md
+    prompt = f"""Baca {skill_dir}/SKILL.md, {skill_dir}/styles/{style_name}/STYLE.md, serta contoh referensi asli di {skill_dir}/styles/{style_name}/example/src/shots.js secara lengkap. Baca juga {proj_dir}/scenes_timeline.json, {proj_dir}/raw_script_input.json, {proj_dir}/script.json, {proj_dir}/src/core/kit.js, {proj_dir}/src/core/board.js, {proj_dir}/src/core/paper_kit.js, dan {proj_dir}/tools/mix.py.
+
+KERJAKAN 4 ATURAN WAJIB INI:
+1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json): Pastikan jumlah shot persis sama dengan jumlah adegan di {proj_dir}/scenes_timeline.json. Gunakan persis nilai 'start', 'end', 'duration', dan teks bersih bahasa Indonesia dari field 'narration' di scenes_timeline.json. DILARANG memasukkan nomor urut (scene_no / ADEGAN 1) atau metadata ke dalam teks maupun captions.
+2. RAKIT PANGGUNG DIORAMA PAPER-ATLAS ({proj_dir}/src/shots.js):
+   - Wajib impor * as pkit from './core/paper_kit.js' dan gunakan fungsi-fungsi diorama di dalamnya (pkit.applyCameraRig, pkit.drawSkyBackdrop, pkit.drawSpaceBackdrop, pkit.drawTornPaperHill, pkit.drawForestLayer, pkit.drawOceanWave, pkit.drawCityScape, pkit.drawFactory, pkit.drawVehicle, pkit.drawPlanetEarth, pkit.drawCosmicThreat, pkit.drawGroundCrack, pkit.drawFireCluster, pkit.drawShockwave, pkit.drawWeather, pkit.drawClockProp, pkit.drawScaleProp, pkit.drawThermometerProp, pkit.drawTrendChart, pkit.drawBioProp, pkit.drawResourceStack, pkit.drawCreature, pkit.drawPaperPerson, pkit.drawPaperCrowd, pkit.drawCalloutBubble, pkit.drawTacticalMap, pkit.drawEvidenceCard, pkit.drawTagPill).
+   - DILARANG menggambar manusia kotak/stickman polos atau planet lingkaran polos sendiri; selalu pakai pkit.drawPaperPerson, pkit.drawPlanetEarth, pkit.drawCityScape, dll. agar punya bayangan kertas (drop shadow), ekspresi wajah, dan garis tinta #231912.
+   - DILARANG menggambar garis panah merah lurus mentah di langit/layar! Terjemahkan 'arrow_hint' menjadi gerakan animasi objek (misalnya mobil terlempar ke kanan, air laut naik menenggelamkan gedung, bumi bergetar).
+   - WAJIB tampilkan pita judul atas ('banner' dari scenes_timeline.json) di SETIAP adegan (adegan 1 sampai terakhir) memakai helper pita judul bawaan kit.js/board.js, serta jaga area bawah (y > 1340) bersih untuk subtitle dan bebas Math.random().
+3. AUDIO RVC ({proj_dir}/tools/mix.py): Pastikan mix.py memakai {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.
+4. VALIDASI: Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."""
+
+    models = []
+    if os.environ.get("GEMINI_API_KEY", "").strip():
+        models.extend(["google/gemini-2.5-pro", "google/gemini-2.5-flash"])
+    models.append("opencode/glm-5.3-flash-free")
+
+    try:
+        out = subprocess.check_output(["opencode", "models"], text=True, stderr=subprocess.DEVNULL)
+        for line in out.splitlines():
+            m = line.strip()
+            if m.startswith("opencode/") and m not in models:
+                models.append(m)
+                if len(models) >= 5:
+                    break
+    except Exception:
+        pass
+
+    for model in models:
+        print(f"=== Mencoba model: {model} ===")
+        for attempt in (1, 2):
+            res = subprocess.run(["xvfb-run", "-a", "opencode", "run", "--model", model, prompt])
+            if res.returncode == 0:
+                lock_script_timings(proj_dir)
+                chk = subprocess.run(
+                    ["xvfb-run", "-a", "node", "tools/capture.mjs", "check"],
+                    cwd=str(proj_dir),
+                )
+                if chk.returncode == 0:
+                    print(f"SUKSES dengan model {model}!")
+                    return
+                print(f"Kode hasil {model} belum lolos capture.mjs check, mencoba ulang...")
+            else:
+                print(f"Percobaan {attempt} dengan {model} gagal, menunggu 10 detik...")
+                time.sleep(10)
+
+    print("ERROR: Semua model OpenCode gagal menghasilkan kode valid.")
+    sys.exit(1)
+
+
+def notify_webhook(tg_response_path: str):
+    webhook_url = os.environ.get("N8N_UPLOAD_WEBHOOK", "").strip()
+    if not webhook_url:
+        return
+
+    resp = json.loads(Path(tg_response_path).read_text(encoding="utf-8"))
+    vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
+    fid = vid.get("file_id")
+    if not fid:
+        print("PERINGATAN: file_id Telegram tidak ditemukan.")
+        return
+
+    clean_file = Path("/tmp/clean_script.json")
+    script_payload = (
+        clean_file.read_text(encoding="utf-8")
+        if clean_file.exists()
+        else os.environ.get("SCRIPT_TEXT", "")
+    )
+
+    data = json.dumps(
+        {
+            "video_id": os.environ["VIDEO_ID"],
+            "file_id": fid,
+            "script": script_payload,
+        }
+    ).encode("utf-8")
+
+    for attempt in range(1, 4):
+        try:
+            req = urllib.request.Request(
+                webhook_url,
+                data=data,
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=20) as res:
+                print("Webhook sukses terkirim:", res.status)
+                return
+        except Exception as exc:
+            print(f"Percobaan {attempt} gagal ({exc}), menunggu 15 detik...")
+            if attempt == 3:
+                print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
+            else:
+                time.sleep(15)
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1]
+    if cmd == "setup-opencode":
+        setup_opencode()
+    elif cmd == "write-constraints":
+        write_constraints()
+    elif cmd == "patch-fairseq":
+        patch_fairseq()
+    elif cmd == "normalize-script":
+        normalize_script(sys.argv[2])
+    elif cmd == "run-opencode":
+        run_opencode()
+    elif cmd == "notify-webhook":
+        notify_webhook(sys.argv[2])
