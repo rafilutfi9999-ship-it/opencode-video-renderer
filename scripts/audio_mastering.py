@@ -9,11 +9,21 @@ import edge_tts
 
 SCRIPT_TEXT = os.environ.get("SCRIPT_TEXT", "").strip()
 VOICE_NAME = "id-ID-ArdiNeural"
+TTS_RATE = "+8%"      # Tempo storytelling lebih dinamis (+6% s/d +10%)
+TTS_PITCH = "+0Hz"
 FINAL_VOICE = "voice.mp3"
 TIMELINE_OUTPUT = "scenes_timeline.json"
 
-SENTENCE_PAUSE_SEC = 0.22
-SCENE_PAUSE_SEC = 0.38
+# Kalibrasi Karakter Suara Flow
+RVC_F0_UP_KEY = 0     # Ubah ke -1/-2 jika ingin lebih berat, +1/+2 jika ingin lebih ringan
+RVC_F0_METHOD = "rmvpe"
+RVC_INDEX_RATE = 0.65 # Keseimbangan logat asli Flow (0.55 - 0.70)
+RVC_FILTER_RADIUS = 3
+RVC_RMS_MIX_RATE = 0.25
+RVC_PROTECT = 0.33    # Menjaga kejelasan huruf konsonan & napas
+
+SENTENCE_PAUSE_SEC = 0.16
+SCENE_PAUSE_SEC = 0.28
 
 
 def run_cmd(cmd):
@@ -123,7 +133,7 @@ def parse_script_input(raw_text: str) -> list:
 
 
 async def synthesize_sentence(text: str, raw_mp3: str) -> list:
-    communicate = edge_tts.Communicate(text, VOICE_NAME)
+    communicate = edge_tts.Communicate(text, VOICE_NAME, rate=TTS_RATE, pitch=TTS_PITCH)
     word_events = []
     with open(raw_mp3, "wb") as f:
         async for chunk in communicate.stream():
@@ -153,8 +163,24 @@ def build_proportional_words(text: str, dur: float) -> list:
     return events
 
 
+def apply_vocal_mastering(in_wav: str, out_mp3: str):
+    """EQ + kompresi ringan agar vokal Flow jernih dan menonjol di atas BGM."""
+    af_chain = (
+        "highpass=f=85,"
+        "equalizer=f=280:t=q:w=1.2:g=-2.0,"
+        "equalizer=f=3200:t=q:w=1.5:g=2.5,"
+        "acompressor=threshold=-18dB:ratio=2.5:attack=15:release=120:makeup=2,"
+        "loudnorm=I=-15:TP=-1.5:LRA=7"
+    )
+    run_cmd([
+        "ffmpeg", "-y", "-i", in_wav,
+        "-af", af_chain,
+        "-ar", "44100", "-ac", "2", "-b:a", "192k", out_mp3
+    ])
+
+
 def convert_rvc_per_scene(scene_wavs: list) -> list:
-    """Konversi RVC per adegan (model dimuat 1x) agar durasi tiap adegan 100% akurat."""
+    """Konversi RVC per adegan dengan parameter karakter Flow yang terkunci."""
     pth_files = sorted(glob.glob("rvc-model/*.pth"))
     idx_files = sorted(glob.glob("rvc-model/*.index"))
     if not pth_files:
@@ -172,6 +198,28 @@ def convert_rvc_per_scene(scene_wavs: list) -> list:
         else:
             rvc.load_model(model_pth)
 
+        # Terapkan parameter tuning karakter Flow
+        try:
+            rvc.set_params(
+                f0up_key=RVC_F0_UP_KEY,
+                f0method=RVC_F0_METHOD,
+                index_rate=RVC_INDEX_RATE if index_path else 0.0,
+                filter_radius=RVC_FILTER_RADIUS,
+                rms_mix_rate=RVC_RMS_MIX_RATE,
+                protect=RVC_PROTECT
+            )
+        except Exception:
+            for attr, val in (
+                ("f0up_key", RVC_F0_UP_KEY),
+                ("f0method", RVC_F0_METHOD),
+                ("index_rate", RVC_INDEX_RATE if index_path else 0.0),
+                ("filter_radius", RVC_FILTER_RADIUS),
+                ("rms_mix_rate", RVC_RMS_MIX_RATE),
+                ("protect", RVC_PROTECT),
+            ):
+                if hasattr(rvc, attr):
+                    setattr(rvc, attr, val)
+
         out_wavs = []
         for idx, in_wav in enumerate(scene_wavs):
             raw_rvc = f"tmp_audio/scene_rvc_raw_{idx:03d}.wav"
@@ -182,7 +230,10 @@ def convert_rvc_per_scene(scene_wavs: list) -> list:
                 "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", norm_rvc
             ])
             out_wavs.append(norm_rvc)
-        print(f"Konversi RVC per adegan berhasil ({len(out_wavs)} adegan) memakai {model_pth}")
+        print(
+            f"Konversi RVC per adegan berhasil ({len(out_wavs)} adegan) | "
+            f"pitch={RVC_F0_UP_KEY}, index_rate={RVC_INDEX_RATE}, method={RVC_F0_METHOD}"
+        )
         return out_wavs
     except Exception as exc:
         print(f"Info RVCInference ({exc}), beralih ke mode CLI + kalibrasi rasio durasi.")
@@ -201,9 +252,12 @@ def convert_rvc_cli_fallback(stitched_wav: str, out_wav: str) -> str:
         "-o", out_wav,
         "-mp", pth_files[0],
         "-de", "cpu",
-        "-me", "rmvpe",
-        "-ir", "0.75",
-        "-pi", "0"
+        "-me", RVC_F0_METHOD,
+        "-ir", str(RVC_INDEX_RATE),
+        "-pi", str(RVC_F0_UP_KEY),
+        "-fr", str(RVC_FILTER_RADIUS),
+        "-rmr", str(RVC_RMS_MIX_RATE),
+        "-pr", str(RVC_PROTECT)
     ]
     if idx_files and os.path.getsize(idx_files[0]) > 0:
         cmd.extend(["-ip", idx_files[0]])
@@ -333,10 +387,7 @@ async def main():
             "ffmpeg", "-y", "-f", "concat", "-safe", "0",
             "-i", master_txt, "-c", "copy", stitched_final
         ])
-        run_cmd([
-            "ffmpeg", "-y", "-i", stitched_final,
-            "-ar", "44100", "-ac", "2", "-b:a", "192k", FINAL_VOICE
-        ])
+        apply_vocal_mastering(stitched_final, FINAL_VOICE)
     else:
         tts_cursor = 0.0
         raw_timings = []
@@ -359,10 +410,7 @@ async def main():
         ])
 
         rvc_out = convert_rvc_cli_fallback(stitched_tts, "tmp_audio/rvc_cli_out.wav")
-        run_cmd([
-            "ffmpeg", "-y", "-i", rvc_out,
-            "-ar", "44100", "-ac", "2", "-b:a", "192k", FINAL_VOICE
-        ])
+        apply_vocal_mastering(rvc_out, FINAL_VOICE)
         final_dur = get_audio_duration(FINAL_VOICE)
         global_ratio = (final_dur / tts_cursor) if tts_cursor > 0 else 1.0
 
