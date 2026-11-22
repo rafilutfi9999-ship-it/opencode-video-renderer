@@ -155,7 +155,6 @@ jobs:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           VIDEO_ID: ${{ inputs.video_id }}
-          SCRIPT_TEXT: ${{ inputs.script }}
           N8N_UPLOAD_WEBHOOK: ${{ secrets.N8N_UPLOAD_WEBHOOK }}
         run: |
           if [ ! -s "video_final.mp4" ]; then
@@ -163,8 +162,11 @@ jobs:
             exit 1
           fi
 
+          export SCRIPT_TEXT=$(cat /tmp/clean_script.json)
           ls -lh video_final.mp4
           curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
-            -F caption="Video Shorts selesai
+            -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})" > /tmp/tg_response.json
+          cat /tmp/tg_response.json
+          python3 scripts/workflow_utils.py notify-webhook /tmp/tg_response.json
