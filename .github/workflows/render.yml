@@ -20,7 +20,7 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout Repository
@@ -128,7 +128,7 @@ jobs:
           STYLE_NAME: ${{ inputs.style }}
           VIDEO_ID: ${{ inputs.video_id }}
         run: |
-          python3 scripts/workflow_utils.py run-opencode
+          xvfb-run -a python3 scripts/workflow_utils.py run-opencode
 
       - name: Capture Frame, Mixing Audio RVC, & Render Video Final
         env:
@@ -167,6 +167,4 @@ jobs:
           curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
-            -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})" > /tmp/tg_response.json
-          cat /tmp/tg_response.json
-          python3 scripts/workflow_utils.py notify-webhook /tmp/tg_response.json
+            -F caption="Video Shorts selesai
