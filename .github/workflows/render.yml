@@ -50,14 +50,13 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Cache Environment RVC & Model Index
+      - name: Cache Environment RVC
         uses: actions/cache@v4
         with:
           path: |
             ~/.cache/huggingface
-            ~/.cache/rvc-model
             ~/.rvc-venv
-          key: faceless-shorts-rvc-env-v12
+          key: faceless-shorts-rvc-env-v13
 
       - name: Install FFMPEG & Xvfb untuk Headless Render
         run: |
@@ -65,7 +64,7 @@ jobs:
           ffmpeg -version
           google-chrome --version
 
-      - name: Siapkan Environment RVC (CPU) & Model Index Permanen
+      - name: Siapkan Environment RVC (CPU) & Model dari Repo
         run: |
           if [ ! -d "$HOME/.rvc-venv" ]; then
             python3 scripts/workflow_utils.py write-constraints
@@ -88,11 +87,10 @@ jobs:
             echo "RVC CLI & SEMUA DEPENDENSI SIAP!"
           fi
 
-          mkdir -p ~/.cache/rvc-model rvc-model
-          if [ ! -s "$HOME/.cache/rvc-model/model.index" ]; then
-            ~/.rvc-venv/bin/gdown "https://drive.google.com/uc?id=1fjfbMZczrGJ8jDJgy790nQ6fftMtQcbi" -O "$HOME/.cache/rvc-model/model.index"
-          fi
-          cp -f "$HOME/.cache/rvc-model/model.index" rvc-model/model.index
+          mkdir -p rvc-model
+          cp -f model.index rvc-model/model.index
+          cp -f model.pth rvc-model/model.pth
+          ls -lh rvc-model
 
       - name: Normalisasi Naskah, Generate Audio RVC, & Inisialisasi Proyek
         env:
