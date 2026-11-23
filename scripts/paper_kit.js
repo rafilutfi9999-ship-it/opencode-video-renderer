@@ -10,6 +10,7 @@ const PALETTE = {
   crimson: '#B91C1C',
   gold: '#D97706',
   teal: '#0F766E',
+  heroShirt: '#1D4ED8', // Warna baju karakter utama dikunci biru konsisten
   shadow: 'rgba(38, 26, 16, 0.24)'
 };
 
@@ -92,7 +93,7 @@ function getMotionTransform(p, opts) {
 }
 
 function applyEntryTransition(ctx, t, opts) {
-  const transDur = 0.30;
+  const transDur = 0.28;
   if (t >= transDur) return;
   const raw = clamp01(t / transDur);
   const tp = easeOutCubic(raw);
@@ -168,7 +169,7 @@ function drawCutoutCard(ctx, cx, cy, w, h, rot = 0, fill = PALETTE.paperLight, b
   ctx.restore();
 }
 
-function drawTagPill(ctx, cx, cy, text, bg = PALETTE.inkDark, fg = '#FBF7EE', maxW = 520, p = 1) {
+function drawTagPill(ctx, cx, cy, text, bg = PALETTE.inkDark, fg = '#FBF7EE', maxW = 540, p = 1) {
   if (!text) return;
   const label = String(text).toUpperCase().trim();
   const pop = easeOutBack(clamp01(p * 3.2), 1.25);
@@ -177,16 +178,16 @@ function drawTagPill(ctx, cx, cy, text, bg = PALETTE.inkDark, fg = '#FBF7EE', ma
   ctx.translate(cx, cy);
   ctx.scale(0.88 + 0.12 * pop, 0.88 + 0.12 * pop);
 
-  ctx.font = '800 30px Inter, Arial, sans-serif';
+  ctx.font = '800 32px Inter, Arial, sans-serif';
   const measured = ctx.measureText(label).width;
-  const w = Math.min(maxW, Math.max(170, measured + 68));
-  const h = 60;
+  const w = Math.min(maxW, Math.max(190, measured + 72));
+  const h = 64;
 
   ctx.shadowColor = 'rgba(0,0,0,0.22)';
   ctx.shadowBlur = 14;
   ctx.shadowOffsetY = 6;
 
-  rRect(ctx, -w / 2, -h / 2, w, h, 30);
+  rRect(ctx, -w / 2, -h / 2, w, h, 32);
   ctx.fillStyle = bg;
   ctx.fill();
 
@@ -194,7 +195,7 @@ function drawTagPill(ctx, cx, cy, text, bg = PALETTE.inkDark, fg = '#FBF7EE', ma
   ctx.fillStyle = fg;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 0, 1, w - 28);
+  ctx.fillText(label, 0, 1, w - 30);
   ctx.restore();
 }
 
@@ -243,6 +244,121 @@ function drawVectorShape(ctx, name, r, accent, p = 0.5) {
   ctx.lineCap = 'round';
 
   switch (key) {
+    case 'phone': {
+      // HP retak dengan tombol checkout menyala
+      ctx.fillStyle = '#1E293B';
+      rRect(ctx, -r * 0.36, -r * 0.68, r * 0.72, r * 1.36, r * 0.12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#E0F2FE';
+      ctx.fillRect(-r * 0.28, -r * 0.52, r * 0.56, r * 1.0);
+      // Garis retak layar
+      ctx.strokeStyle = '#DC2626';
+      ctx.lineWidth = Math.max(2.5, r * 0.04);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.24, -r * 0.42);
+      ctx.lineTo(r * 0.05, -r * 0.12);
+      ctx.lineTo(-r * 0.12, r * 0.15);
+      ctx.lineTo(r * 0.22, r * 0.38);
+      ctx.stroke();
+      // Tombol checkout merah
+      ctx.fillStyle = '#DC2626';
+      rRect(ctx, -r * 0.22, r * 0.22, r * 0.44, r * 0.2, r * 0.06);
+      ctx.fill();
+      break;
+    }
+    case 'fridge': {
+      // Kulkas 2 pintu raksasa
+      ctx.fillStyle = '#CBD5E1';
+      rRect(ctx, -r * 0.42, -r * 0.72, r * 0.84, r * 1.44, r * 0.1);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.42, -r * 0.15);
+      ctx.lineTo(r * 0.42, -r * 0.15);
+      ctx.moveTo(0, -r * 0.72);
+      ctx.lineTo(0, r * 0.72);
+      ctx.stroke();
+      // Gagang pintu
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-r * 0.11, -r * 0.45, r * 0.05, r * 0.2);
+      ctx.fillRect(r * 0.06, -r * 0.45, r * 0.05, r * 0.2);
+      ctx.fillRect(-r * 0.11, r * 0.02, r * 0.05, r * 0.35);
+      ctx.fillRect(r * 0.06, r * 0.02, r * 0.05, r * 0.35);
+      break;
+    }
+    case 'box': {
+      // Tumpukan paket kardus COD
+      ctx.fillStyle = '#D97706';
+      ctx.fillRect(-r * 0.56, r * 0.05, r * 0.62, r * 0.55);
+      ctx.strokeRect(-r * 0.56, r * 0.05, r * 0.62, r * 0.55);
+      ctx.fillStyle = '#B45309';
+      ctx.fillRect(r * 0.02, -r * 0.05, r * 0.54, r * 0.65);
+      ctx.strokeRect(r * 0.02, -r * 0.05, r * 0.54, r * 0.65);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(-r * 0.32, -r * 0.55, r * 0.64, r * 0.58);
+      ctx.strokeRect(-r * 0.32, -r * 0.55, r * 0.64, r * 0.58);
+      // Label resi putih
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(-r * 0.18, -r * 0.42, r * 0.26, r * 0.16);
+      break;
+    }
+    case 'gallery': {
+      // Pigura pameran seni dengan lampu sorot
+      ctx.fillStyle = '#FEF3C7';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.72);
+      ctx.lineTo(-r * 0.62, r * 0.55);
+      ctx.lineTo(r * 0.62, r * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#92400E';
+      ctx.fillRect(-r * 0.45, -r * 0.35, r * 0.9, r * 0.85);
+      ctx.strokeRect(-r * 0.45, -r * 0.35, r * 0.9, r * 0.85);
+      ctx.fillStyle = '#FBF7EE';
+      ctx.fillRect(-r * 0.33, -r * 0.23, r * 0.66, r * 0.61);
+      ctx.fillStyle = '#DC2626';
+      ctx.beginPath();
+      ctx.arc(0, r * 0.07, r * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'car': {
+      // Mobil SUV mewah (Rubicon style)
+      ctx.fillStyle = '#1E293B';
+      rRect(ctx, -r * 0.68, -r * 0.1, r * 1.36, r * 0.48, r * 0.1);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#334155';
+      rRect(ctx, -r * 0.46, -r * 0.46, r * 0.88, r * 0.38, r * 0.08);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#BAE6FD';
+      ctx.fillRect(-r * 0.36, -r * 0.38, r * 0.32, r * 0.24);
+      ctx.fillRect(r * 0.04, -r * 0.38, r * 0.3, r * 0.24);
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.arc(-r * 0.38, r * 0.42, r * 0.22, 0, Math.PI * 2);
+      ctx.arc(r * 0.38, r * 0.42, r * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+    case 'person': {
+      // Karakter utama dengan warna baju konsisten (PALETTE.heroShirt)
+      ctx.fillStyle = '#FDE68A';
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.34, r * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.heroShirt;
+      ctx.beginPath();
+      ctx.arc(0, r * 0.54, r * 0.48, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
     case 'water': {
       ctx.fillStyle = '#0284C7';
       ctx.beginPath();
@@ -286,74 +402,6 @@ function drawVectorShape(ctx, name, r, accent, p = 0.5) {
       }
       break;
     }
-    case 'thermometer': {
-      ctx.fillStyle = '#FBF7EE';
-      rRect(ctx, -r * 0.16, -r * 0.72, r * 0.32, r * 1.05, r * 0.16);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, r * 0.44, r * 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      const fillH = r * (0.35 + 0.55 * easeOutCubic(p));
-      ctx.fillStyle = '#DC2626';
-      ctx.fillRect(-r * 0.08, r * 0.3 - fillH, r * 0.16, fillH);
-      ctx.beginPath();
-      ctx.arc(0, r * 0.44, r * 0.21, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-    case 'cloud':
-    case 'storm': {
-      ctx.fillStyle = key === 'storm' ? '#475569' : '#94A3B8';
-      ctx.beginPath();
-      ctx.arc(-r * 0.28, r * 0.05, r * 0.28, 0, Math.PI * 2);
-      ctx.arc(r * 0.05, -r * 0.1, r * 0.36, 0, Math.PI * 2);
-      ctx.arc(r * 0.35, r * 0.08, r * 0.25, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (key === 'storm') {
-        ctx.fillStyle = '#F59E0B';
-        ctx.beginPath();
-        ctx.moveTo(0, r * 0.15);
-        ctx.lineTo(-r * 0.18, r * 0.48);
-        ctx.lineTo(r * 0.04, r * 0.48);
-        ctx.lineTo(-r * 0.08, r * 0.8);
-        ctx.lineTo(r * 0.24, r * 0.36);
-        ctx.lineTo(r * 0.02, r * 0.36);
-        ctx.closePath();
-        ctx.fill();
-      }
-      break;
-    }
-    case 'leaf': {
-      ctx.fillStyle = '#16A34A';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.58, r * 0.42);
-      ctx.quadraticCurveTo(-r * 0.55, -r * 0.55, r * 0.62, -r * 0.58);
-      ctx.quadraticCurveTo(r * 0.55, r * 0.55, -r * 0.58, r * 0.42);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.58, r * 0.42);
-      ctx.lineTo(r * 0.32, -r * 0.28);
-      ctx.stroke();
-      break;
-    }
-    case 'tree': {
-      ctx.fillStyle = '#15803D';
-      ctx.beginPath();
-      ctx.moveTo(0, -r * 0.75);
-      ctx.lineTo(r * 0.55, r * 0.28);
-      ctx.lineTo(-r * 0.55, r * 0.28);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#78350F';
-      ctx.fillRect(-r * 0.1, r * 0.28, r * 0.2, r * 0.42);
-      ctx.strokeRect(-r * 0.1, r * 0.28, r * 0.2, r * 0.42);
-      break;
-    }
     case 'city': {
       ctx.fillStyle = '#475569';
       ctx.fillRect(-r * 0.58, -r * 0.2, r * 0.36, r * 0.85);
@@ -378,74 +426,6 @@ function drawVectorShape(ctx, name, r, accent, p = 0.5) {
       ctx.fillStyle = '#991B1B';
       ctx.fillRect(r * 0.2, -r * 0.65, r * 0.26, r * 0.55);
       ctx.strokeRect(r * 0.2, -r * 0.65, r * 0.26, r * 0.55);
-      const puff = Math.sin(p * Math.PI * 4) * r * 0.05;
-      ctx.fillStyle = '#94A3B8';
-      ctx.beginPath();
-      ctx.arc(r * 0.33 + puff, -r * 0.8, r * 0.14, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-    case 'ship': {
-      ctx.save();
-      ctx.rotate(Math.sin(p * Math.PI * 4) * 0.06);
-      ctx.fillStyle = '#B91C1C';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.72, r * 0.12);
-      ctx.lineTo(r * 0.72, r * 0.12);
-      ctx.lineTo(r * 0.48, r * 0.58);
-      ctx.lineTo(-r * 0.48, r * 0.58);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#FBF7EE';
-      ctx.fillRect(-r * 0.35, -r * 0.32, r * 0.7, r * 0.44);
-      ctx.strokeRect(-r * 0.35, -r * 0.32, r * 0.7, r * 0.44);
-      ctx.restore();
-      break;
-    }
-    case 'bee': {
-      ctx.fillStyle = '#F59E0B';
-      ctx.beginPath();
-      ctx.ellipse(0, r * 0.08, r * 0.55, r * 0.36, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = PALETTE.inkDark;
-      ctx.fillRect(-r * 0.15, -r * 0.25, r * 0.12, r * 0.66);
-      ctx.fillRect(r * 0.12, -r * 0.23, r * 0.12, r * 0.62);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.ellipse(-r * 0.1, -r * 0.42, r * 0.24, r * 0.16, -0.3 + Math.sin(p * Math.PI * 16) * 0.18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-    case 'fish': {
-      ctx.fillStyle = '#0284C7';
-      ctx.beginPath();
-      ctx.ellipse(-r * 0.08, 0, r * 0.52, r * 0.32, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(r * 0.38, 0);
-      ctx.lineTo(r * 0.74, -r * 0.28);
-      ctx.lineTo(r * 0.74, r * 0.28);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-    case 'food': {
-      ctx.fillStyle = '#92400E';
-      ctx.beginPath();
-      ctx.arc(0, r * 0.18, r * 0.54, 0, Math.PI);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#15803D';
-      ctx.beginPath();
-      ctx.arc(-r * 0.16, r * 0.06, r * 0.22, Math.PI, 0);
-      ctx.arc(r * 0.16, r * 0.06, r * 0.22, Math.PI, 0);
-      ctx.fill();
       break;
     }
     case 'skull': {
@@ -478,19 +458,6 @@ function drawVectorShape(ctx, name, r, accent, p = 0.5) {
       ctx.beginPath();
       ctx.arc(0, r * 0.36, r * 0.08, 0, Math.PI * 2);
       ctx.fill();
-      break;
-    }
-    case 'person': {
-      ctx.fillStyle = '#1E3A8A';
-      ctx.beginPath();
-      ctx.arc(0, -r * 0.34, r * 0.24, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, r * 0.52, r * 0.48, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
       break;
     }
     case 'money': {
@@ -538,34 +505,6 @@ function drawVectorShape(ctx, name, r, accent, p = 0.5) {
       ctx.lineTo(0, -r * 0.36);
       ctx.moveTo(0, 0);
       ctx.lineTo(Math.cos(angle) * r * 0.42, Math.sin(angle) * r * 0.42);
-      ctx.stroke();
-      break;
-    }
-    case 'crack': {
-      ctx.fillStyle = '#78350F';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = '#FEF2F2';
-      ctx.lineWidth = Math.max(5, r * 0.09);
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.1, -r * 0.58);
-      ctx.lineTo(r * 0.12, -r * 0.15);
-      ctx.lineTo(-r * 0.16, r * 0.18);
-      ctx.lineTo(r * 0.08, r * 0.58);
-      ctx.stroke();
-      break;
-    }
-    case 'magnet': {
-      ctx.strokeStyle = '#DC2626';
-      ctx.lineWidth = Math.max(10, r * 0.22);
-      ctx.lineCap = 'butt';
-      ctx.beginPath();
-      ctx.arc(0, -r * 0.05, r * 0.42, Math.PI, 0, false);
-      ctx.lineTo(r * 0.42, r * 0.48);
-      ctx.moveTo(-r * 0.42, -r * 0.05);
-      ctx.lineTo(-r * 0.42, r * 0.48);
       ctx.stroke();
       break;
     }
@@ -622,7 +561,6 @@ export function renderHeroSpotlight(ctx, p, opts = {}) {
   ctx.scale(tr.scale, tr.scale);
   ctx.translate(-540, -centerY);
 
-  // Orbit berputar halus di belakang kartu utama
   ctx.save();
   ctx.translate(540, centerY);
   ctx.rotate(p * 0.35);
@@ -636,17 +574,17 @@ export function renderHeroSpotlight(ctx, p, opts = {}) {
   });
   ctx.restore();
 
-  drawCutoutCard(ctx, 540, centerY, 660, 660, -0.015, mood.cardBg, mood.border, true);
-  drawPaperIcon(ctx, opts.icon || 'globe', 540, centerY - 55, 320, mood.accent, p);
+  drawCutoutCard(ctx, 540, centerY, 680, 680, -0.015, mood.cardBg, mood.border, true);
+  drawPaperIcon(ctx, opts.icon || 'globe', 540, centerY - 55, 330, mood.accent, p);
 
   if (opts.value) {
     ctx.fillStyle = mood.accent;
     ctx.font = '900 62px Inter, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(opts.value).toUpperCase(), 540, centerY + 175, 560);
+    ctx.fillText(String(opts.value).toUpperCase(), 540, centerY + 175, 580);
   }
-  drawTagPill(ctx, 540, centerY + 265, opts.label || 'SITUASI UTAMA', PALETTE.inkDark, '#FBF7EE', 520, p);
+  drawTagPill(ctx, 540, centerY + 265, opts.label || 'SITUASI UTAMA', PALETTE.inkDark, '#FBF7EE', 540, p);
 
   ctx.restore();
 }
@@ -661,11 +599,11 @@ export function renderSplitCompare(ctx, p, opts = {}) {
   ctx.save();
   drawCutoutCard(ctx, 285 - slideOffset, centerY, 440, 640, -0.025, PALETTE.paperLight, PALETTE.teal, true);
   drawPaperIcon(ctx, opts.icon || 'globe', 285 - slideOffset, centerY - 75, 240, PALETTE.teal, p);
-  drawTagPill(ctx, 285 - slideOffset, centerY + 195, opts.label || 'KONDISI AWAL', PALETTE.teal, '#FFFFFF', 380, p);
+  drawTagPill(ctx, 285 - slideOffset, centerY + 195, opts.label || 'KONDISI AWAL', PALETTE.teal, '#FFFFFF', 390, p);
 
   drawCutoutCard(ctx, 795 + slideOffset + tr.dx, centerY, 440, 640, 0.025 + tr.rot, mood.cardBg, mood.border, true);
   drawPaperIcon(ctx, opts.icon2 || 'warning', 795 + slideOffset + tr.dx, centerY - 75, 240, mood.accent, p);
-  drawTagPill(ctx, 795 + slideOffset + tr.dx, centerY + 195, opts.label2 || 'DAMPAK AKHIR', mood.accent, '#FFFFFF', 380, p);
+  drawTagPill(ctx, 795 + slideOffset + tr.dx, centerY + 195, opts.label2 || 'DAMPAK AKHIR', mood.accent, '#FFFFFF', 390, p);
 
   if (ease > 0.25) {
     const vsScale = easeOutBack(clamp01((p - 0.1) * 3.5), 1.4);
@@ -771,7 +709,6 @@ export function renderImpactMeter(ctx, p, opts = {}) {
   ctx.fillStyle = mood.accent;
   ctx.fill();
 
-  // Kilau bergerak di atas progress bar
   ctx.save();
   rRect(ctx, barX + 7, barY + 7, fillW, barH - 14, 26);
   ctx.clip();
@@ -827,9 +764,9 @@ export function renderPinRadar(ctx, p, opts = {}) {
   ctx.stroke();
 
   drawPaperIcon(ctx, opts.icon || 'globe', 775, centerY - 125, 170, mood.accent, p);
-  drawTagPill(ctx, 420, centerY - 155, opts.label || 'TITIK LOKASI', PALETTE.inkDark, '#FBF7EE', 390, p);
+  drawTagPill(ctx, 420, centerY - 155, opts.label || 'TITIK LOKASI', PALETTE.inkDark, '#FBF7EE', 400, p);
   if (opts.value || opts.label2) {
-    drawTagPill(ctx, 690, centerY + 185, opts.value || opts.label2, mood.accent, '#FFFFFF', 410, p);
+    drawTagPill(ctx, 690, centerY + 185, opts.value || opts.label2, mood.accent, '#FFFFFF', 420, p);
   }
   ctx.restore();
 }
