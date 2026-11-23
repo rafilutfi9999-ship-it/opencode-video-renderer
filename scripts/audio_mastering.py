@@ -9,21 +9,53 @@ import edge_tts
 
 SCRIPT_TEXT = os.environ.get("SCRIPT_TEXT", "").strip()
 VOICE_NAME = "id-ID-ArdiNeural"
-TTS_RATE = "+8%"      # Tempo storytelling lebih dinamis (+6% s/d +10%)
+TTS_RATE = "+8%"
 TTS_PITCH = "+0Hz"
 FINAL_VOICE = "voice.mp3"
 TIMELINE_OUTPUT = "scenes_timeline.json"
 
 # Kalibrasi Karakter Suara Flow
-RVC_F0_UP_KEY = 0     # Ubah ke -1/-2 jika ingin lebih berat, +1/+2 jika ingin lebih ringan
+RVC_F0_UP_KEY = 0
 RVC_F0_METHOD = "rmvpe"
-RVC_INDEX_RATE = 0.65 # Keseimbangan logat asli Flow (0.55 - 0.70)
+RVC_INDEX_RATE = 0.65
 RVC_FILTER_RADIUS = 3
 RVC_RMS_MIX_RATE = 0.25
-RVC_PROTECT = 0.33    # Menjaga kejelasan huruf konsonan & napas
+RVC_PROTECT = 0.33
 
 SENTENCE_PAUSE_SEC = 0.16
 SCENE_PAUSE_SEC = 0.28
+TAIL_SILENCE_SEC = 0.85  # Bantalan akhir agar kalimat terakhir tidak terpotong
+
+# Kamus normalisasi pelafalan kata Inggris/gaul untuk edge-tts Indonesia
+PHONETIC_MAP = {
+    r"\be-commerce\b": "i komers",
+    r"\becommerce\b": "i komers",
+    r"\bscroll\b": "skrol",
+    r"\bscrolling\b": "skroling",
+    r"\bcheckout\b": "cek aut",
+    r"\bcheck out\b": "cek aut",
+    r"\bpop-up\b": "pop ap",
+    r"\bpopup\b": "pop ap",
+    r"\binstant\b": "instan",
+    r"\btreadmill\b": "tredmil",
+    r"\bhipster\b": "hip-ster",
+    r"\brubicon\b": "rubikon",
+    r"\bstorytelling\b": "storiteling",
+    r"\bplot twist\b": "plot twis",
+    r"\bhook\b": "huk",
+    r"\bsetup\b": "set ap",
+    r"\bclimax\b": "klimaks",
+    r"\boutro\b": "autro",
+    r"\boverthinking\b": "over-tingking",
+    r"\bburnout\b": "bern-aut",
+    r"\bhealing\b": "hiling",
+    r"\breset\b": "riset",
+    r"\bupdate\b": "apdet",
+    r"\bdownload\b": "daunlod",
+    r"\bupload\b": "aplod",
+    r"\bonline\b": "onlain",
+    r"\boffline\b": "oflain",
+}
 
 
 def run_cmd(cmd):
@@ -54,12 +86,20 @@ def clean_narration_text(text: str) -> str:
         return ""
     text = re.sub(r"\[[^\]]+\]", " ", text)
     text = re.sub(
-        r"^(?:adegan|scene|babak|hook|ending|penutup)\s*\d*\s*[:\-|—.]+\s*",
+        r"^(?:adegan|scene|babak|hook|setup|konflik|conflict|klimaks|climax|ending|outro|penutup)\s*\d*\s*[:\-|—.]+\s*",
         "",
         text.strip(),
         flags=re.IGNORECASE
     )
     return re.sub(r"\s+", " ", text).strip()
+
+
+def to_tts_phonetic(text: str) -> str:
+    """Ubah kata asing menjadi ejaan fonetik Indonesia khusus untuk pembacaan TTS."""
+    spoken = text
+    for pattern, repl in PHONETIC_MAP.items():
+        spoken = re.sub(pattern, repl, spoken, flags=re.IGNORECASE)
+    return spoken
 
 
 def parse_script_input(raw_text: str) -> list:
@@ -93,7 +133,7 @@ def parse_script_input(raw_text: str) -> list:
                 scenes.append({
                     "narration": narr,
                     "banner": f"ADEGAN {idx + 1}",
-                    "layout": "DIORAMA_SCENE",
+                    "layout": "HERO_SPOTLIGHT",
                     "storyboard": {},
                     "label": "",
                     "label2": "",
@@ -120,7 +160,7 @@ def parse_script_input(raw_text: str) -> list:
         scenes.append({
             "narration": narr,
             "banner": str(item.get("banner") or f"ADEGAN {idx + 1}").upper().strip()[:28],
-            "layout": str(item.get("layout") or "DIORAMA_SCENE").upper().strip(),
+            "layout": str(item.get("layout") or "HERO_SPOTLIGHT").upper().strip(),
             "storyboard": sb,
             "label": str(item.get("label") or "").upper().strip(),
             "label2": str(item.get("label2") or "").upper().strip(),
@@ -132,8 +172,9 @@ def parse_script_input(raw_text: str) -> list:
     return scenes
 
 
-async def synthesize_sentence(text: str, raw_mp3: str) -> list:
-    communicate = edge_tts.Communicate(text, VOICE_NAME, rate=TTS_RATE, pitch=TTS_PITCH)
+async def synthesize_sentence(display_text: str, raw_mp3: str) -> list:
+    spoken_text = to_tts_phonetic(display_text)
+    communicate = edge_tts.Communicate(spoken_text, VOICE_NAME, rate=TTS_RATE, pitch=TTS_PITCH)
     word_events = []
     with open(raw_mp3, "wb") as f:
         async for chunk in communicate.stream():
@@ -145,6 +186,23 @@ async def synthesize_sentence(text: str, raw_mp3: str) -> list:
                 w = chunk["text"].strip()
                 if w:
                     word_events.append((start_s, start_s + max(dur_s, 0.08), w))
+
+    # Petakan kembali teks subtitle asli ke rentang waktu ucapan fonetik
+    orig_words = [w.strip() for w in display_text.split() if w.strip()]
+    if word_events and orig_words:
+        total_start = word_events[0][0]
+        total_end = word_events[-1][1]
+        span = max(0.15, total_end - total_start)
+        weights = [max(len(re.sub(r"[^a-zA-Z0-9]", "", w)), 2) for w in orig_words]
+        total_w = sum(weights)
+        cur = total_start
+        mapped = []
+        for w, wt in zip(orig_words, weights):
+            seg = span * (wt / total_w)
+            mapped.append((cur, cur + seg, w))
+            cur += seg
+        return mapped
+
     return word_events
 
 
@@ -164,7 +222,6 @@ def build_proportional_words(text: str, dur: float) -> list:
 
 
 def apply_vocal_mastering(in_wav: str, out_mp3: str):
-    """EQ + kompresi ringan agar vokal Flow jernih dan menonjol di atas BGM."""
     af_chain = (
         "highpass=f=85,"
         "equalizer=f=280:t=q:w=1.2:g=-2.0,"
@@ -180,7 +237,6 @@ def apply_vocal_mastering(in_wav: str, out_mp3: str):
 
 
 def convert_rvc_per_scene(scene_wavs: list) -> list:
-    """Konversi RVC per adegan dengan parameter karakter Flow yang terkunci."""
     pth_files = sorted(glob.glob("rvc-model/*.pth"))
     idx_files = sorted(glob.glob("rvc-model/*.index"))
     if not pth_files:
@@ -198,7 +254,6 @@ def convert_rvc_per_scene(scene_wavs: list) -> list:
         else:
             rvc.load_model(model_pth)
 
-        # Terapkan parameter tuning karakter Flow
         try:
             rvc.set_params(
                 f0up_key=RVC_F0_UP_KEY,
@@ -282,8 +337,10 @@ async def main():
 
     sent_pause_wav = "tmp_audio/pause_sent.wav"
     scene_pause_wav = "tmp_audio/pause_scene.wav"
+    tail_pause_wav = "tmp_audio/pause_tail.wav"
     make_silence(sent_pause_wav, SENTENCE_PAUSE_SEC)
     make_silence(scene_pause_wav, SCENE_PAUSE_SEC)
+    make_silence(tail_pause_wav, TAIL_SILENCE_SEC)
 
     scene_tts_wavs = []
     scene_tts_durs = []
@@ -352,6 +409,9 @@ async def main():
             if sc_i < len(scenes) - 1:
                 master_concat.append(f"file '{os.path.abspath(scene_pause_wav)}'")
                 cursor += SCENE_PAUSE_SEC
+            else:
+                master_concat.append(f"file '{os.path.abspath(tail_pause_wav)}'")
+                cursor += TAIL_SILENCE_SEC
 
             scaled_words = [
                 {
@@ -398,6 +458,9 @@ async def main():
             if sc_i < len(scenes) - 1:
                 master_concat.append(f"file '{os.path.abspath(scene_pause_wav)}'")
                 tts_cursor += SCENE_PAUSE_SEC
+            else:
+                master_concat.append(f"file '{os.path.abspath(tail_pause_wav)}'")
+                tts_cursor += TAIL_SILENCE_SEC
             raw_timings.append((st, tts_cursor, tts_dur))
 
         master_txt = "tmp_audio/master_concat.txt"
