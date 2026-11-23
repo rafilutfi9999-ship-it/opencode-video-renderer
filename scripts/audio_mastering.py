@@ -24,9 +24,8 @@ RVC_PROTECT = 0.33
 
 SENTENCE_PAUSE_SEC = 0.16
 SCENE_PAUSE_SEC = 0.28
-TAIL_SILENCE_SEC = 0.85  # Bantalan akhir agar kalimat terakhir tidak terpotong
+TAIL_SILENCE_SEC = 0.85
 
-# Kamus normalisasi pelafalan kata Inggris/gaul untuk edge-tts Indonesia
 PHONETIC_MAP = {
     r"\be-commerce\b": "i komers",
     r"\becommerce\b": "i komers",
@@ -95,11 +94,13 @@ def clean_narration_text(text: str) -> str:
 
 
 def to_tts_phonetic(text: str) -> str:
-    """Ubah kata asing menjadi ejaan fonetik Indonesia khusus untuk pembacaan TTS."""
     spoken = text
     for pattern, repl in PHONETIC_MAP.items():
         spoken = re.sub(pattern, repl, spoken, flags=re.IGNORECASE)
-    return spoken
+    # Rapikan tanda baca beruntun seperti ?! atau !! yang kadang memicu NoAudioReceived di edge-tts
+    spoken = re.sub(r"[?!]+", "?", spoken)
+    spoken = re.sub(r"[.]{2,}", ".", spoken)
+    return re.sub(r"\s+", " ", spoken).strip()
 
 
 def parse_script_input(raw_text: str) -> list:
@@ -174,20 +175,43 @@ def parse_script_input(raw_text: str) -> list:
 
 async def synthesize_sentence(display_text: str, raw_mp3: str) -> list:
     spoken_text = to_tts_phonetic(display_text)
-    communicate = edge_tts.Communicate(spoken_text, VOICE_NAME, rate=TTS_RATE, pitch=TTS_PITCH)
-    word_events = []
-    with open(raw_mp3, "wb") as f:
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                f.write(chunk["data"])
-            elif chunk["type"] == "WordBoundary":
-                start_s = chunk["offset"] / 10_000_000.0
-                dur_s = chunk["duration"] / 10_000_000.0
-                w = chunk["text"].strip()
-                if w:
-                    word_events.append((start_s, start_s + max(dur_s, 0.08), w))
+    if not re.search(r"[a-zA-Z0-9]", spoken_text):
+        spoken_text = display_text
 
-    # Petakan kembali teks subtitle asli ke rentang waktu ucapan fonetik
+    word_events = []
+    last_err = None
+
+    for attempt in range(4):
+        try:
+            word_events = []
+            if attempt < 2:
+                communicate = edge_tts.Communicate(spoken_text, VOICE_NAME, rate=TTS_RATE, pitch=TTS_PITCH)
+            else:
+                # Fallback tanpa rate/pitch custom jika server Edge menolak SSML
+                communicate = edge_tts.Communicate(spoken_text, VOICE_NAME)
+
+            with open(raw_mp3, "wb") as f:
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        f.write(chunk["data"])
+                    elif chunk["type"] == "WordBoundary":
+                        start_s = chunk["offset"] / 10_000_000.0
+                        dur_s = chunk["duration"] / 10_000_000.0
+                        w = chunk["text"].strip()
+                        if w:
+                            word_events.append((start_s, start_s + max(dur_s, 0.08), w))
+
+            if os.path.exists(raw_mp3) and os.path.getsize(raw_mp3) > 100:
+                last_err = None
+                break
+        except Exception as exc:
+            last_err = exc
+            print(f"Retry edge-tts ({attempt + 1}/4) untuk '{spoken_text[:40]}...': {exc}")
+            await asyncio.sleep(1.2 * (attempt + 1))
+
+    if last_err is not None or not os.path.exists(raw_mp3) or os.path.getsize(raw_mp3) <= 100:
+        raise RuntimeError(f"Gagal sintesis edge-tts setelah 4x percobaan: {last_err}")
+
     orig_words = [w.strip() for w in display_text.split() if w.strip()]
     if word_events and orig_words:
         total_start = word_events[0][0]
