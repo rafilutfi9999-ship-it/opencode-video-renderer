@@ -92,11 +92,13 @@ jobs:
           cp -f model.pth rvc-model/model.pth
           ls -lh rvc-model
 
-      - name: Normalisasi Naskah, Generate Audio RVC, & Inisialisasi Proyek
+      - name: Normalisasi Naskah, Generate Audio ElevenLabs, & Inisialisasi Proyek
         env:
           RAW_SCRIPT_TEXT: ${{ inputs.script }}
           STYLE_NAME: ${{ inputs.style }}
           VIDEO_ID: ${{ inputs.video_id }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
         run: |
           ~/.rvc-venv/bin/pip install -q --upgrade edge-tts
           python3 scripts/workflow_utils.py normalize-script /tmp/clean_script.json
@@ -130,7 +132,7 @@ jobs:
         run: |
           xvfb-run -a python3 scripts/workflow_utils.py run-opencode
 
-      - name: Capture Frame, Mixing Audio RVC, & Render Video Final
+      - name: Capture Frame, Mixing Audio, & Render Video Final
         env:
           VIDEO_ID: ${{ inputs.video_id }}
         run: |
