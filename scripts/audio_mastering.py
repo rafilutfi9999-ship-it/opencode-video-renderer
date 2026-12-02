@@ -5,16 +5,25 @@ import os
 import re
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 import edge_tts
 
 SCRIPT_TEXT = os.environ.get("SCRIPT_TEXT", "").strip()
+
+# Konfigurasi ElevenLabs (Utama)
+ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "").strip()
+ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2").strip()
+
+# Konfigurasi Edge-TTS + RVC (Cadangan Otomatis jika kuota ElevenLabs habis)
 VOICE_NAME = "id-ID-ArdiNeural"
 TTS_RATE = "+8%"
 TTS_PITCH = "+0Hz"
 FINAL_VOICE = "voice.mp3"
 TIMELINE_OUTPUT = "scenes_timeline.json"
 
-# Kalibrasi Karakter Suara Flow
 RVC_F0_UP_KEY = 0
 RVC_F0_METHOD = "rmvpe"
 RVC_INDEX_RATE = 0.65
@@ -93,11 +102,18 @@ def clean_narration_text(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def clean_text_for_elevenlabs(text: str) -> str:
+    spoken = re.sub(r"\bRp\s?([\d.,]+)", r"\1 rupiah", text, flags=re.IGNORECASE)
+    spoken = spoken.replace("%", " persen")
+    spoken = re.sub(r"[?!]+", "?", spoken)
+    spoken = re.sub(r"[.]{2,}", ".", spoken)
+    return re.sub(r"\s+", " ", spoken).strip()
+
+
 def to_tts_phonetic(text: str) -> str:
     spoken = text
     for pattern, repl in PHONETIC_MAP.items():
         spoken = re.sub(pattern, repl, spoken, flags=re.IGNORECASE)
-    # Rapikan tanda baca beruntun seperti ?! atau !! yang kadang memicu NoAudioReceived di edge-tts
     spoken = re.sub(r"[?!]+", "?", spoken)
     spoken = re.sub(r"[.]{2,}", ".", spoken)
     return re.sub(r"\s+", " ", spoken).strip()
@@ -133,7 +149,7 @@ def parse_script_input(raw_text: str) -> list:
             if narr:
                 scenes.append({
                     "narration": narr,
-                    "banner": f"ADEGAN {idx + 1}",
+                    "banner": "",
                     "layout": "HERO_SPOTLIGHT",
                     "storyboard": {},
                     "label": "",
@@ -158,9 +174,10 @@ def parse_script_input(raw_text: str) -> list:
             continue
 
         sb = item.get("storyboard") if isinstance(item.get("storyboard"), dict) else {}
+        raw_banner = item.get("banner") if item.get("banner") is not None else ""
         scenes.append({
             "narration": narr,
-            "banner": str(item.get("banner") or f"ADEGAN {idx + 1}").upper().strip()[:28],
+            "banner": str(raw_banner).upper().strip()[:28],
             "layout": str(item.get("layout") or "HERO_SPOTLIGHT").upper().strip(),
             "storyboard": sb,
             "label": str(item.get("label") or "").upper().strip(),
@@ -173,7 +190,55 @@ def parse_script_input(raw_text: str) -> list:
     return scenes
 
 
-async def synthesize_sentence(display_text: str, raw_mp3: str) -> list:
+def synthesize_sentence_elevenlabs(display_text: str, raw_mp3: str) -> bool:
+    if not ELEVENLABS_API_KEY or not ELEVENLABS_VOICE_ID:
+        return False
+
+    spoken_text = clean_text_for_elevenlabs(display_text)
+    if not spoken_text:
+        return False
+
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVENLABS_VOICE_ID}"
+    headers = {
+        "xi-api-key": ELEVENLABS_API_KEY,
+        "Content-Type": "application/json",
+        "Accept": "audio/mpeg",
+    }
+    payload = json.dumps({
+        "text": spoken_text,
+        "model_id": ELEVENLABS_MODEL,
+        "voice_settings": {
+            "stability": 0.45,
+            "similarity_boost": 0.75,
+            "style": 0.35,
+            "use_speaker_boost": True,
+        },
+    }).encode("utf-8")
+
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                audio_bytes = resp.read()
+                if resp.status == 200 and len(audio_bytes) > 512:
+                    with open(raw_mp3, "wb") as f:
+                        f.write(audio_bytes)
+                    return True
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")[:180]
+            print(f"[ElevenLabs HTTP {e.code}] {err_body}")
+            # Jangan ulangi jika API key salah atau kuota karakter habis
+            if e.code in (401, 402, 403):
+                return False
+            time.sleep(1.5)
+        except Exception as e:
+            print(f"[ElevenLabs Error percobaan {attempt + 1}/2] {e}")
+            time.sleep(1.5)
+
+    return False
+
+
+async def synthesize_sentence_edgetts(display_text: str, raw_mp3: str) -> list:
     spoken_text = to_tts_phonetic(display_text)
     if not re.search(r"[a-zA-Z0-9]", spoken_text):
         spoken_text = display_text
@@ -187,7 +252,6 @@ async def synthesize_sentence(display_text: str, raw_mp3: str) -> list:
             if attempt < 2:
                 communicate = edge_tts.Communicate(spoken_text, VOICE_NAME, rate=TTS_RATE, pitch=TTS_PITCH)
             else:
-                # Fallback tanpa rate/pitch custom jika server Edge menolak SSML
                 communicate = edge_tts.Communicate(spoken_text, VOICE_NAME)
 
             with open(raw_mp3, "wb") as f:
@@ -243,300 +307,3 @@ def build_proportional_words(text: str, dur: float) -> list:
         events.append((cur, cur + seg, w))
         cur += seg
     return events
-
-
-def apply_vocal_mastering(in_wav: str, out_mp3: str):
-    af_chain = (
-        "highpass=f=85,"
-        "equalizer=f=280:t=q:w=1.2:g=-2.0,"
-        "equalizer=f=3200:t=q:w=1.5:g=2.5,"
-        "acompressor=threshold=-18dB:ratio=2.5:attack=15:release=120:makeup=2,"
-        "loudnorm=I=-15:TP=-1.5:LRA=7"
-    )
-    run_cmd([
-        "ffmpeg", "-y", "-i", in_wav,
-        "-af", af_chain,
-        "-ar", "44100", "-ac", "2", "-b:a", "192k", out_mp3
-    ])
-
-
-def convert_rvc_per_scene(scene_wavs: list) -> list:
-    pth_files = sorted(glob.glob("rvc-model/*.pth"))
-    idx_files = sorted(glob.glob("rvc-model/*.index"))
-    if not pth_files:
-        print("Model .pth tidak ditemukan di rvc-model/, memakai audio TTS langsung.")
-        return scene_wavs
-
-    model_pth = pth_files[0]
-    index_path = idx_files[0] if (idx_files and os.path.getsize(idx_files[0]) > 0) else ""
-
-    try:
-        from rvc_python.infer import RVCInference
-        rvc = RVCInference(device="cpu")
-        if index_path:
-            rvc.load_model(model_pth, index_path=index_path)
-        else:
-            rvc.load_model(model_pth)
-
-        try:
-            rvc.set_params(
-                f0up_key=RVC_F0_UP_KEY,
-                f0method=RVC_F0_METHOD,
-                index_rate=RVC_INDEX_RATE if index_path else 0.0,
-                filter_radius=RVC_FILTER_RADIUS,
-                rms_mix_rate=RVC_RMS_MIX_RATE,
-                protect=RVC_PROTECT
-            )
-        except Exception:
-            for attr, val in (
-                ("f0up_key", RVC_F0_UP_KEY),
-                ("f0method", RVC_F0_METHOD),
-                ("index_rate", RVC_INDEX_RATE if index_path else 0.0),
-                ("filter_radius", RVC_FILTER_RADIUS),
-                ("rms_mix_rate", RVC_RMS_MIX_RATE),
-                ("protect", RVC_PROTECT),
-            ):
-                if hasattr(rvc, attr):
-                    setattr(rvc, attr, val)
-
-        out_wavs = []
-        for idx, in_wav in enumerate(scene_wavs):
-            raw_rvc = f"tmp_audio/scene_rvc_raw_{idx:03d}.wav"
-            norm_rvc = f"tmp_audio/scene_rvc_{idx:03d}.wav"
-            rvc.infer_file(in_wav, raw_rvc)
-            run_cmd([
-                "ffmpeg", "-y", "-i", raw_rvc,
-                "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", norm_rvc
-            ])
-            out_wavs.append(norm_rvc)
-        print(
-            f"Konversi RVC per adegan berhasil ({len(out_wavs)} adegan) | "
-            f"pitch={RVC_F0_UP_KEY}, index_rate={RVC_INDEX_RATE}, method={RVC_F0_METHOD}"
-        )
-        return out_wavs
-    except Exception as exc:
-        print(f"Info RVCInference ({exc}), beralih ke mode CLI + kalibrasi rasio durasi.")
-        return []
-
-
-def convert_rvc_cli_fallback(stitched_wav: str, out_wav: str) -> str:
-    pth_files = sorted(glob.glob("rvc-model/*.pth"))
-    idx_files = sorted(glob.glob("rvc-model/*.index"))
-    if not pth_files:
-        return stitched_wav
-
-    cmd = [
-        sys.executable, "-m", "rvc_python", "cli",
-        "-i", stitched_wav,
-        "-o", out_wav,
-        "-mp", pth_files[0],
-        "-de", "cpu",
-        "-me", RVC_F0_METHOD,
-        "-ir", str(RVC_INDEX_RATE),
-        "-pi", str(RVC_F0_UP_KEY),
-        "-fr", str(RVC_FILTER_RADIUS),
-        "-rmr", str(RVC_RMS_MIX_RATE),
-        "-pr", str(RVC_PROTECT)
-    ]
-    if idx_files and os.path.getsize(idx_files[0]) > 0:
-        cmd.extend(["-ip", idx_files[0]])
-
-    try:
-        run_cmd(cmd)
-        if os.path.exists(out_wav) and os.path.getsize(out_wav) > 0:
-            return out_wav
-    except Exception as exc:
-        print(f"Peringatan RVC CLI gagal ({exc}), fallback ke audio TTS.")
-    return stitched_wav
-
-
-async def main():
-    if not SCRIPT_TEXT:
-        raise ValueError("SCRIPT_TEXT kosong! Pastikan n8n mengirim naskah & storyboard.")
-
-    os.makedirs("tmp_audio", exist_ok=True)
-    scenes = parse_script_input(SCRIPT_TEXT)
-    if not scenes:
-        raise ValueError("Tidak ada adegan valid yang berhasil diparsing dari SCRIPT_TEXT.")
-
-    sent_pause_wav = "tmp_audio/pause_sent.wav"
-    scene_pause_wav = "tmp_audio/pause_scene.wav"
-    tail_pause_wav = "tmp_audio/pause_tail.wav"
-    make_silence(sent_pause_wav, SENTENCE_PAUSE_SEC)
-    make_silence(scene_pause_wav, SCENE_PAUSE_SEC)
-    make_silence(tail_pause_wav, TAIL_SILENCE_SEC)
-
-    scene_tts_wavs = []
-    scene_tts_durs = []
-    scene_raw_words = []
-    part_idx = 0
-
-    for sc_i, sc in enumerate(scenes):
-        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", sc["narration"]) if s.strip()]
-        sc_concat = []
-        sc_cur = 0.0
-        sc_words = []
-
-        for s_i, sentence in enumerate(sentences):
-            raw_mp3 = f"tmp_audio/seg_{part_idx:03d}.mp3"
-            raw_wav = f"tmp_audio/seg_{part_idx:03d}.wav"
-            part_idx += 1
-
-            events = await synthesize_sentence(sentence, raw_mp3)
-            run_cmd([
-                "ffmpeg", "-y", "-i", raw_mp3,
-                "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", raw_wav
-            ])
-            dur = get_audio_duration(raw_wav)
-            if not events:
-                events = build_proportional_words(sentence, dur)
-
-            for st, en, w in events:
-                sc_words.append((sc_cur + st, sc_cur + min(en, dur), w))
-
-            sc_concat.append(f"file '{os.path.abspath(raw_wav)}'")
-            sc_cur += dur
-
-            if s_i < len(sentences) - 1:
-                sc_concat.append(f"file '{os.path.abspath(sent_pause_wav)}'")
-                sc_cur += SENTENCE_PAUSE_SEC
-
-        sc_list_txt = f"tmp_audio/sc_list_{sc_i:03d}.txt"
-        sc_wav = f"tmp_audio/scene_tts_{sc_i:03d}.wav"
-        with open(sc_list_txt, "w", encoding="utf-8") as f:
-            f.write("\n".join(sc_concat) + "\n")
-        run_cmd([
-            "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-            "-i", sc_list_txt, "-c", "copy", sc_wav
-        ])
-
-        scene_tts_wavs.append(sc_wav)
-        scene_tts_durs.append(get_audio_duration(sc_wav))
-        scene_raw_words.append(sc_words)
-
-    rvc_scene_wavs = convert_rvc_per_scene(scene_tts_wavs)
-    master_concat = []
-    scenes_timeline = []
-    cursor = 0.0
-
-    if rvc_scene_wavs:
-        for sc_i, (sc, rvc_wav, tts_dur, raw_words) in enumerate(
-            zip(scenes, rvc_scene_wavs, scene_tts_durs, scene_raw_words)
-        ):
-            sc_start = cursor
-            actual_speech_dur = get_audio_duration(rvc_wav)
-            ratio = (actual_speech_dur / tts_dur) if tts_dur > 0 else 1.0
-
-            master_concat.append(f"file '{os.path.abspath(rvc_wav)}'")
-            cursor += actual_speech_dur
-
-            if sc_i < len(scenes) - 1:
-                master_concat.append(f"file '{os.path.abspath(scene_pause_wav)}'")
-                cursor += SCENE_PAUSE_SEC
-            else:
-                master_concat.append(f"file '{os.path.abspath(tail_pause_wav)}'")
-                cursor += TAIL_SILENCE_SEC
-
-            scaled_words = [
-                {
-                    "word": w,
-                    "start": round(sc_start + st * ratio, 3),
-                    "end": round(sc_start + en * ratio, 3)
-                }
-                for st, en, w in raw_words
-            ]
-
-            scenes_timeline.append({
-                "index": sc_i,
-                "start": round(sc_start, 3),
-                "end": round(cursor, 3),
-                "duration": round(cursor - sc_start, 3),
-                "narration": sc["narration"],
-                "banner": sc["banner"],
-                "layout": sc["layout"],
-                "storyboard": sc["storyboard"],
-                "label": sc["label"],
-                "label2": sc["label2"],
-                "value": sc["value"],
-                "percent": sc["percent"],
-                "highlight": sc["highlight"],
-                "words": scaled_words
-            })
-
-        master_txt = "tmp_audio/master_concat.txt"
-        stitched_final = "tmp_audio/stitched_rvc.wav"
-        with open(master_txt, "w", encoding="utf-8") as f:
-            f.write("\n".join(master_concat) + "\n")
-        run_cmd([
-            "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-            "-i", master_txt, "-c", "copy", stitched_final
-        ])
-        apply_vocal_mastering(stitched_final, FINAL_VOICE)
-    else:
-        tts_cursor = 0.0
-        raw_timings = []
-        for sc_i, (sc_wav, tts_dur) in enumerate(zip(scene_tts_wavs, scene_tts_durs)):
-            st = tts_cursor
-            master_concat.append(f"file '{os.path.abspath(sc_wav)}'")
-            tts_cursor += tts_dur
-            if sc_i < len(scenes) - 1:
-                master_concat.append(f"file '{os.path.abspath(scene_pause_wav)}'")
-                tts_cursor += SCENE_PAUSE_SEC
-            else:
-                master_concat.append(f"file '{os.path.abspath(tail_pause_wav)}'")
-                tts_cursor += TAIL_SILENCE_SEC
-            raw_timings.append((st, tts_cursor, tts_dur))
-
-        master_txt = "tmp_audio/master_concat.txt"
-        stitched_tts = "tmp_audio/stitched_tts.wav"
-        with open(master_txt, "w", encoding="utf-8") as f:
-            f.write("\n".join(master_concat) + "\n")
-        run_cmd([
-            "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-            "-i", master_txt, "-c", "copy", stitched_tts
-        ])
-
-        rvc_out = convert_rvc_cli_fallback(stitched_tts, "tmp_audio/rvc_cli_out.wav")
-        apply_vocal_mastering(rvc_out, FINAL_VOICE)
-        final_dur = get_audio_duration(FINAL_VOICE)
-        global_ratio = (final_dur / tts_cursor) if tts_cursor > 0 else 1.0
-
-        for sc_i, (sc, (st, en, tts_dur), raw_words) in enumerate(
-            zip(scenes, raw_timings, scene_raw_words)
-        ):
-            sc_start = round(st * global_ratio, 3)
-            sc_end = round(final_dur if sc_i == len(scenes) - 1 else en * global_ratio, 3)
-            scaled_words = [
-                {
-                    "word": w,
-                    "start": round(sc_start + wst * global_ratio, 3),
-                    "end": round(sc_start + wen * global_ratio, 3)
-                }
-                for wst, wen, w in raw_words
-            ]
-            scenes_timeline.append({
-                "index": sc_i,
-                "start": sc_start,
-                "end": sc_end,
-                "duration": round(sc_end - sc_start, 3),
-                "narration": sc["narration"],
-                "banner": sc["banner"],
-                "layout": sc["layout"],
-                "storyboard": sc["storyboard"],
-                "label": sc["label"],
-                "label2": sc["label2"],
-                "value": sc["value"],
-                "percent": sc["percent"],
-                "highlight": sc["highlight"],
-                "words": scaled_words
-            })
-
-    with open(TIMELINE_OUTPUT, "w", encoding="utf-8") as f:
-        json.dump(scenes_timeline, f, ensure_ascii=False, indent=2)
-
-    total_final = get_audio_duration(FINAL_VOICE)
-    print(f"Selesai! Adegan: {len(scenes_timeline)}, Durasi Final RVC: {total_final:.3f}s")
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
