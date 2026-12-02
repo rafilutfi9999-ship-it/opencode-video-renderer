@@ -100,7 +100,7 @@ jobs:
         run: |
           ~/.rvc-venv/bin/pip install -q --upgrade edge-tts
           python3 scripts/workflow_utils.py normalize-script /tmp/clean_script.json
-          export SCRIPT_TEXT=`cat /tmp/clean_script.json`
+          export SCRIPT_TEXT=$(cat /tmp/clean_script.json)
 
           ~/.rvc-venv/bin/python scripts/audio_mastering.py
 
