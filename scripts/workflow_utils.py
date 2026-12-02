@@ -132,14 +132,14 @@ def run_opencode():
 
     prompt = f"""Baca {skill_dir}/SKILL.md, {skill_dir}/styles/{style_name}/STYLE.md, serta contoh referensi asli di {skill_dir}/styles/{style_name}/example/src/shots.js secara lengkap. Baca juga {proj_dir}/scenes_timeline.json, {proj_dir}/raw_script_input.json, {proj_dir}/script.json, {proj_dir}/src/core/kit.js, {proj_dir}/src/core/board.js, {proj_dir}/src/core/paper_kit.js, dan {proj_dir}/tools/mix.py.
 
-KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI HIDUP, BERSIH, & EKSPRESIF:
+KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI HIDUP, BERSIH, & KONSISTEN:
 1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json): Pastikan jumlah shot persis sama dengan jumlah adegan di {proj_dir}/scenes_timeline.json. Gunakan persis nilai 'start', 'end', 'duration', dan teks bersih bahasa Indonesia dari field 'narration' di scenes_timeline.json. DILARANG memasukkan nomor urut (scene_no / ADEGAN 1) atau metadata ke dalam teks maupun captions.
-2. RAKIT PANGGUNG DIORAMA PAPER-ATLAS YANG BERSIH & DINAMIS ({proj_dir}/src/shots.js):
-   - DILARANG MENGGAMBAR PITA JUDUL ATAS / LABEL "ADEGAN 1", "ADEGAN 2", dst.: Jangan memanggil helper pita judul/banner atas apa pun dan jangan menulis teks "ADEGAN" atau nomor adegan di layar! Biarkan bagian atas kanvas (y: 80-320) bersih tanpa pita judul agar fokus penonton penuh ke animasi dan ekspresi karakter.
-   - Impor * as pkit from './core/paper_kit.js' untuk manusia (pkit.drawPaperPerson, pkit.drawPaperCrowd), gelembung bicara (pkit.drawCalloutBubble), kartu bukti (pkit.drawEvidenceCard), dan latar alam/kota jika adegan outdoor.
-   - LATAR BELAKANG PENUH (ANTI LAYAR HITAM POLOS): Jika adegan berlatar INDOOR (kamar, kantor, rumah), gambar latar ruangan kertas hangat penuh (dinding krem/pastel #F4ECD8, lantai kayu bertekstur, jendela, atau bingkai cermin) memakai gaya potongan kertas berbayang (ctx.shadowColor='rgba(0,0,0,0.28)', ctx.shadowBlur=16, garis tepi #231912).
-   - GAMBAR PROPERTI SPESIFIK & BERSIH: Gambar properti yang disebut di 'visual_action' secara jelas. Jaga teks di dalam pkit.drawCalloutBubble tetap singkat (1-3 kata ekspresif, DILARANG menulis kata teknis seperti '(simulasi)') dan posisikan di dalam area aman (y >= 260) agar tidak terpotong batas atas layar saat kamera melakukan zoom-in.
-   - ANTI PATUNG DIAM: Variasikan skala kamera antar-adegan (Close-Up, Medium Shot, Wide Shot), gerakkan karakter melintasi panggung sesuai 'action_flow', terjemahkan 'arrow_hint' menjadi gerakan fisik objek, jaga area bawah (y > 1340) bersih untuk subtitle, dan bebas Math.random().
+2. RAKIT VISUAL PAPER-ATLAS MENGGUNAKAN ENGINE RESMI ({proj_dir}/src/shots.js):
+  - Impor `* as pkit from './core/paper_kit.js'`. Engine ini HANYA mengekspor `pkit.renderPaperScene(ctx, t, dur, opts)` dan `pkit.drawPaperIcon(ctx, name, cx, cy, size, accent, p)`. JANGAN memanggil fungsi lain dari `pkit` yang tidak ada di `paper_kit.js`.
+  - DILARANG MENGGAMBAR PITA JUDUL ATAS / LABEL "ADEGAN 1", "ADEGAN 2", dst.: Biarkan area atas kanvas (y: 80-260) bersih tanpa banner judul adegan.
+  - LATAR KERTAS HANGAT PENUH (ANTI LAYAR HITAM POLOS): Gambar latar kertas hangat berlapis (#F3EAD8 dengan garis grid tipis rgba(130,105,75,0.14) atau bingkai kertas berbayang) di setiap adegan.
+  - RENDER KARTU UTAMA & PROPERTI CERITA: Di setiap shot, panggil `pkit.renderPaperScene(ctx, t, dur, sceneOpts)` dengan meneruskan persis properti dari `scenes_timeline.json` & `raw_script_input.json` (`layout`, `storyboard`, `icon`, `icon2`, `label`, `label2`, `value`, `percent`). Kamu juga boleh menambahkan lencana ikon pendukung lewat `pkit.drawPaperIcon(...)` di sisi kiri/kanan atas kartu utama (y: 340-430) untuk memperkaya cerita.
+  - KONSISTENSI & ZONA AMAN: Jaga area bawah (y > 1360) tetap bersih untuk subtitle, dan bebas `Math.random()`.
 3. AUDIO RVC ({proj_dir}/tools/mix.py): Pastikan mix.py memakai {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.
 4. VALIDASI: Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."""
 
