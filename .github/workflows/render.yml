@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       style:
-        description: 'Gaya visual (paper-atlas, inside-out, stick-story, tall-tale, deep-dive, night-file)'
+        description: 'Gaya visual (tall-tale)'
         required: false
         default: 'tall-tale'
         type: string
@@ -92,7 +92,7 @@ jobs:
           cp -f model.pth rvc-model/model.pth
           ls -lh rvc-model
 
-      - name: Normalisasi Naskah, Generate Audio ElevenLabs, & Inisialisasi Proyek
+      - name: Normalisasi Naskah, Generate Audio, & Inisialisasi Proyek
         env:
           RAW_SCRIPT_TEXT: ${{ inputs.script }}
           VIDEO_ID: ${{ inputs.video_id }}
@@ -121,16 +121,13 @@ jobs:
             cp -f "voice.mp3" "$PROJ_DIR/voiceover_rvc.mp3"
           fi
 
-          python3 scripts/patch_tall_tale.py pre "$PROJ_DIR" "$SKILL_DIR"
-
       - name: Susun Naskah & Shots Animasi via OpenCode
         env:
           VIDEO_ID: ${{ inputs.video_id }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           export STYLE_NAME="tall-tale"
           xvfb-run -a python3 scripts/workflow_utils.py run-opencode
-          PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
-          python3 scripts/patch_tall_tale.py post "$PROJ_DIR"
 
       - name: Capture Frame, Mixing Audio, & Render Video Final
         env:
