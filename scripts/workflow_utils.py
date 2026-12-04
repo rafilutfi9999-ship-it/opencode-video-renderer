@@ -13,7 +13,7 @@ def setup_opencode():
     cfg_dir.mkdir(parents=True, exist_ok=True)
     (cfg_dir / "opencode.json").write_text(
         json.dumps(
-            {"$schema": "[https://opencode.ai/config.json](https://opencode.ai/config.json)", "permission": "allow"},
+            {"$schema": "https://opencode.ai/config.json", "permission": "allow"},
             indent=2,
         ),
         encoding="utf-8",
