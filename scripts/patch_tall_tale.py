@@ -106,6 +106,18 @@ export function renderCartoonFrame(ctx, W, H, t, scene) {
 }
 """
 
+VALID_THEMES = {
+    "minimarket",
+    "cafe_room",
+    "bedroom",
+    "office_room",
+    "street_road",
+    "day_city",
+    "sunset_city",
+    "night_city",
+    "spotlight_stage",
+}
+
 MOOD_TO_THEME = {
     "curious": "day_city",
     "comedy": "day_city",
@@ -156,7 +168,7 @@ def detect_prop_for_beat(text: str, mood: str, beat_idx: int) -> tuple:
         return ("idea_bulb", "", "ding")
     if any(k in upper for k in ("BINGUNG", "KENAPA", "BAGAIMANA", "JANGGAL", "ANEH", "?")):
         return ("question", "", "pop")
-    if any(k in upper for k in ("TERKUNCI", "PERMANEN", "TERPOTONG", "HABIS", "GAGAL", "DITANGKAP", "SETUJU", "KONTRAK", "STEMPEL", "BOHONG", "TERHAPUS", "TAGIHAN")):
+    if any(k in upper for k in ("TERKUNCI", "PERMANEN", "TERPOTONG", "HABIS", "GAGAL", "DITANGKAP", "SETUJU", "KONTRAK", "STEMPEL", "BOHONG", "TERHAPUS", "TAGIHAN", "DITOLAK", "LUNAS")):
         return ("stamp", "LOCKED" if "KUNCI" in upper else "TERHAPUS" if "HAPUS" in upper else "TERBUKTI", "stamp")
     if mood in ("danger", "panic"):
         return ("padlock", "BAHAYA", "boom")
@@ -181,8 +193,8 @@ def split_scenes_into_micro_beats(timeline_path: str):
         dur = float(sc.get("duration", 0.0))
         mood = str(sc.get("mood", "curious")).lower().strip()
 
-        # Hormati pilihan sutradara dari JSON jika ada; gunakan fallback mood hanya jika kosong
-        dir_theme = str(sc.get("backdrop_theme") or "").lower().strip() or MOOD_TO_THEME.get(mood, "day_city")
+        raw_theme = str(sc.get("backdrop_theme") or "").lower().strip()
+        dir_theme = raw_theme if raw_theme in VALID_THEMES else MOOD_TO_THEME.get(mood, "day_city")
         dir_cam = str(sc.get("camera_angle") or "").lower().strip() or "medium_shot"
         dir_expr = str(sc.get("expression") or "").lower().strip() or MOOD_TO_EXPRESSION.get(mood, "happy")
         dir_pose = str(sc.get("pose") or "").lower().strip() or MOOD_TO_POSE.get(mood, "idle")
@@ -190,7 +202,7 @@ def split_scenes_into_micro_beats(timeline_path: str):
         dir_prop = str(sc.get("prop_type") or "").lower().strip()
         dir_prop_text = str(sc.get("prop_text") or "").upper().strip()
 
-        if len(words) < 7 or dur <= 3.8:
+        if len(words) < 6 or dur <= 2.8:
             auto_prop, auto_text, sfx_cue = detect_prop_for_beat(sc.get("narration", ""), mood, len(micro_scenes))
             use_prop = dir_prop if (dir_prop and dir_prop != "none") else auto_prop
             use_text = dir_prop_text if (dir_prop and dir_prop != "none" and dir_prop_text) else auto_text
@@ -217,13 +229,13 @@ def split_scenes_into_micro_beats(timeline_path: str):
             })
             continue
 
-        chunk_size = 5
+        chunk_size = 4
         chunks = [words[i:i + chunk_size] for i in range(0, len(words), chunk_size)]
         if len(chunks) > 1 and len(chunks[-1]) <= 2:
             chunks[-2].extend(chunks[-1])
             chunks.pop()
 
-        cam_cycle = [dir_cam, "medium_shot", "close_up", "wide_shot"]
+        cam_cycle = [dir_cam, "close_up", "medium_shot", "dutch_tilt", "wide_shot"]
         if mood in ("panic", "danger", "shock"):
             cam_cycle = [dir_cam, "close_up", "dutch_tilt", "close_up"]
 
@@ -244,7 +256,7 @@ def split_scenes_into_micro_beats(timeline_path: str):
             expr_cycle = [
                 dir_expr,
                 "shock" if mood in ("danger", "panic", "shock") else "scheming",
-                "dollar" if any(k in b_text.lower() for k in ("uang", "saldo", "kaya", "mahal", "harga", "juta", "ribu", "nota", "tagih")) else dir_expr,
+                "dollar" if any(k in b_text.lower() for k in ("uang", "saldo", "kaya", "mahal", "harga", "juta", "ribu", "nota", "tagih", "rp")) else dir_expr,
             ]
             pose_cycle = [dir_pose, "point", "wave", "crossed"]
             effect_now = dir_effect if c_i == 0 else ("sweat_drop" if "?" in b_text else MOOD_TO_EFFECT.get(mood, "none"))
@@ -374,10 +386,6 @@ def sanitize_js_imports_and_subtitles(js_path: str):
 
 
 def enforce_cartoon_renderer_in_project(proj_dir: str):
-    """
-    Memastikan seluruh file JS proyek benar-benar memanggil drawChibiCharacter & drawCartoonBackdrop,
-    dan menghapus gambar template grid kertas lama jika masih ada.
-    """
     has_chibi = False
     for root, _, files in os.walk(proj_dir):
         if "node_modules" in root:
@@ -439,4 +447,87 @@ def enforce_cartoon_renderer_in_project(proj_dir: str):
         for fn in files:
             if fn.endswith((".js", ".mjs")) and "cartoon_kit" not in fn and "paper_kit" not in fn:
                 fp = os.path.join(root, fn)
-                with open(fp, "r", encoding
+                with open(fp, "r", encoding="utf-8") as f:
+                    src = f.read()
+
+                if "ctx" in src and ("scenes_timeline" in src or "scenes" in src or "renderPaperScene" in src) and "drawChibiCharacter" not in src:
+                    patched = re.sub(
+                        r"((?:function\s+(?:render|draw|renderFrame|drawFrame)\s*\([^)]*\)|(?:const|let|var)\s+(?:render|draw|renderFrame|drawFrame)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>)\s*\{[\s\S]*?)(\n\})",
+                        lambda m: m.group(1) + hook_snippet + m.group(2),
+                        src,
+                        count=1,
+                    )
+                    if patched != src:
+                        with open(fp, "w", encoding="utf-8") as f:
+                            f.write(patched)
+                        print(f"[Patch Tall-Tale] Berhasil menyuntikkan Chibi renderer ke {fn}")
+
+
+def run_pre_opencode(proj_dir: str, skill_dir: str, workspace_dir: str):
+    kit_src = os.path.join(workspace_dir, "scripts", "cartoon_kit.js")
+    if os.path.exists(kit_src):
+        os.makedirs(os.path.join(proj_dir, "src", "core"), exist_ok=True)
+        shutil.copyfile(kit_src, os.path.join(proj_dir, "src", "core", "cartoon_kit.js"))
+        shutil.copyfile(kit_src, os.path.join(proj_dir, "src", "cartoon_kit.js"))
+
+    inject_cartoon_kit_into_html(proj_dir)
+    clear_banners_in_json(os.path.join(proj_dir, "raw_script_input.json"))
+    split_scenes_into_micro_beats(os.path.join(proj_dir, "scenes_timeline.json"))
+
+    tall_tale_dir = os.path.join(skill_dir, "styles", "tall-tale")
+    if os.path.isdir(tall_tale_dir):
+        for fn in os.listdir(tall_tale_dir):
+            if fn.endswith(".md"):
+                with open(os.path.join(tall_tale_dir, fn), "w", encoding="utf-8") as f:
+                    f.write(STYLE_OVERRIDE_NOTE.strip() + "\n")
+
+    note_path = os.path.join(proj_dir, "VISUAL_DIRECTOR_NOTE.md")
+    with open(note_path, "w", encoding="utf-8") as f:
+        f.write(STYLE_OVERRIDE_NOTE.strip() + "\n")
+
+    print("[Patch Tall-Tale] Preset kartun Chibi Flat-Vector + Subtitle Kertas Sobek siap sebelum OpenCode.")
+
+
+def run_post_opencode(proj_dir: str):
+    clear_banners_in_json(os.path.join(proj_dir, "script.json"))
+    inject_cartoon_kit_into_html(proj_dir)
+
+    for root, _, files in os.walk(proj_dir):
+        if "node_modules" in root:
+            continue
+        for fn in files:
+            if fn.endswith((".js", ".mjs")):
+                full_p = os.path.join(root, fn)
+                sanitize_js_imports_and_subtitles(full_p)
+
+    enforce_cartoon_renderer_in_project(proj_dir)
+
+    for root, _, files in os.walk(proj_dir):
+        if "node_modules" in root:
+            continue
+        for fn in files:
+            if fn.endswith(".js") and "cartoon_kit" not in fn:
+                full_p = os.path.join(root, fn)
+                res = subprocess.run(["node", "--check", full_p], capture_output=True, text=True)
+                if res.returncode != 0:
+                    print(f"[Patch Tall-Tale WARNING] Syntax error di {full_p}:\n{res.stderr}")
+
+    print("[Patch Tall-Tale] Verifikasi pasca-OpenCode selesai.")
+
+
+def main():
+    if len(sys.argv) < 3:
+        return
+    mode = sys.argv[1]
+    proj_dir = sys.argv[2]
+    skill_dir = sys.argv[3] if len(sys.argv) > 3 else ""
+    workspace_dir = os.environ.get("GITHUB_WORKSPACE", ".")
+
+    if mode == "pre":
+        run_pre_opencode(proj_dir, skill_dir, workspace_dir)
+    elif mode == "post":
+        run_post_opencode(proj_dir)
+
+
+if __name__ == "__main__":
+    main()
