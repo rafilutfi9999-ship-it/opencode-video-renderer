@@ -17,10 +17,10 @@ ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
 ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "").strip()
 ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2").strip()
 
-# Konfigurasi Edge-TTS + RVC (Cadangan Otomatis jika kuota ElevenLabs habis)
+# Konfigurasi Edge-TTS + RVC (Ritme cepat & nada hidup untuk Shorts)
 VOICE_NAME = "id-ID-ArdiNeural"
-TTS_RATE = "+8%"
-TTS_PITCH = "+0Hz"
+TTS_RATE = "+16%"
+TTS_PITCH = "+2Hz"
 FINAL_VOICE = "voice.mp3"
 TIMELINE_OUTPUT = "scenes_timeline.json"
 
@@ -31,13 +31,15 @@ RVC_FILTER_RADIUS = 3
 RVC_RMS_MIX_RATE = 0.25
 RVC_PROTECT = 0.33
 
-SENTENCE_PAUSE_SEC = 0.16
-SCENE_PAUSE_SEC = 0.28
-TAIL_SILENCE_SEC = 0.85
+SENTENCE_PAUSE_SEC = 0.08
+SCENE_PAUSE_SEC = 0.15
+TAIL_SILENCE_SEC = 0.50
 
 PHONETIC_MAP = {
     r"\be-commerce\b": "i komers",
     r"\becommerce\b": "i komers",
+    r"\be-wallet\b": "i wolet",
+    r"\bewallet\b": "i wolet",
     r"\bscroll\b": "skrol",
     r"\bscrolling\b": "skroling",
     r"\bcheckout\b": "cek aut",
@@ -234,7 +236,7 @@ def synthesize_sentence_elevenlabs(display_text: str, raw_mp3: str) -> bool:
     if not spoken_text:
         return False
 
-    url = f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVENLABS_VOICE_ID}"
+    url = f"[https://api.elevenlabs.io/v1/text-to-speech/](https://api.elevenlabs.io/v1/text-to-speech/){ELEVENLABS_VOICE_ID}"
     headers = {
         "xi-api-key": ELEVENLABS_API_KEY,
         "Content-Type": "application/json",
