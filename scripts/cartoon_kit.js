@@ -637,4 +637,187 @@
     ctx.textAlign = 'center';
     offsets.forEach((o) => {
       const bob = Math.sin(t * 5 + o.phase) * 12;
-      ctx.font
+      ctx.font = `900 ${o.size}px "Arial Black", sans-serif`;
+      ctx.fillText('?', x + o.dx, y + o.dy + bob);
+    });
+    ctx.restore();
+  }
+
+  function drawSpotlightStat(ctx, bigValue = '3,780', subLabel = 'TOTAL', progress = 1) {
+    const p = Math.max(0, Math.min(1, progress));
+    const sc = p < 0.25 ? 0.5 + (p / 0.25) * 0.55 : 1.0;
+
+    ctx.save();
+    ctx.translate(540, 560);
+    ctx.scale(sc, sc);
+
+    ctx.font = '900 156px "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 16;
+    ctx.strokeStyle = INK;
+    ctx.strokeText(String(bigValue), 0, 0);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(String(bigValue), 0, 0);
+
+    if (subLabel) {
+      ctx.font = '900 54px "Arial Black", sans-serif';
+      ctx.lineWidth = 10;
+      ctx.strokeText(String(subLabel).toUpperCase(), 0, 84);
+      ctx.fillStyle = '#FFD54F';
+      ctx.fillText(String(subLabel).toUpperCase(), 0, 84);
+    }
+    ctx.restore();
+  }
+
+  function drawPadlock(ctx, label = 'LOCKED', x = 540, y = 600, progress = 1) {
+    const p = Math.max(0, Math.min(1, progress));
+    const dropY = p < 0.25 ? -300 + (p / 0.25) * (y + 300) : y;
+
+    ctx.save();
+    ctx.translate(x, dropY);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 8;
+
+    ctx.strokeStyle = '#B0BEC5';
+    ctx.lineWidth = 34;
+    ctx.beginPath();
+    ctx.arc(0, -85, 86, Math.PI, 0);
+    ctx.stroke();
+
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(0, -85, 103, Math.PI, 0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -85, 69, Math.PI, 0);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FBC02D';
+    roundRectPath(ctx, -145, -85, 290, 240, 34);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(0, 12, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-12, 22);
+    ctx.lineTo(12, 22);
+    ctx.lineTo(18, 76);
+    ctx.lineTo(-18, 76);
+    ctx.closePath();
+    ctx.fill();
+
+    if (label) {
+      ctx.font = '900 44px "Arial Black", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(label).toUpperCase(), 0, 130);
+    }
+
+    drawSparkle(ctx, 135, -35, 18);
+    drawSparkle(ctx, -140, 85, 16);
+    ctx.restore();
+  }
+
+  function drawTornPaperSubtitle(ctx, words = [], currentTime = 0, W = 1080, y = 1480) {
+    let wordList = words;
+    if (typeof wordList === 'string' && wordList.trim().length > 0) {
+      wordList = wordList.trim().split(/\s+/).map((w) => ({ word: w, start: -1, end: -1 }));
+    }
+    if (!Array.isArray(wordList) || wordList.length === 0) return;
+
+    ctx.save();
+    let fontSize = 46;
+    const gap = 15;
+    ctx.font = `900 ${fontSize}px Georgia, "Times New Roman", serif`;
+    ctx.textBaseline = 'middle';
+
+    const measureAll = () =>
+      wordList
+        .map((item) => {
+          const txt = String(item.word || '').trim();
+          return {
+            txt,
+            start: Number(item.start ?? -1),
+            end: Number(item.end ?? -1),
+            w: ctx.measureText(txt).width,
+          };
+        })
+        .filter((m) => m.txt.length > 0);
+
+    let measured = measureAll();
+    if (measured.length === 0) {
+      ctx.restore();
+      return;
+    }
+
+    let totalTextW = measured.reduce((acc, m) => acc + m.w, 0) + gap * (measured.length - 1);
+    if (totalTextW > W - 180) {
+      fontSize = Math.max(30, Math.floor(fontSize * ((W - 180) / totalTextW)));
+      ctx.font = `900 ${fontSize}px Georgia, "Times New Roman", serif`;
+      measured = measureAll();
+      totalTextW = measured.reduce((acc, m) => acc + m.w, 0) + gap * (measured.length - 1);
+    }
+
+    const stripW = Math.min(W - 96, Math.max(360, totalTextW + 84));
+    const stripH = 102;
+    const left = (W - stripW) / 2;
+    const top = y - stripH / 2;
+
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = '#FAF7F0';
+
+    ctx.beginPath();
+    ctx.moveTo(left + 8, top);
+    ctx.lineTo(left + stripW - 8, top + 2);
+    const teeth = 12;
+    for (let i = 1; i <= teeth; i++) {
+      const ty = top + (stripH / teeth) * i;
+      const jag = i % 2 === 0 ? 7 : -5;
+      ctx.lineTo(left + stripW + jag, ty);
+    }
+    ctx.lineTo(left + 8, top + stripH - 2);
+    for (let i = teeth - 1; i >= 0; i--) {
+      const ty = top + (stripH / teeth) * i;
+      const jag = i % 2 === 0 ? -7 : 5;
+      ctx.lineTo(left + jag, ty);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = 'rgba(27, 20, 38, 0.25)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    let cursorX = (W - totalTextW) / 2;
+    measured.forEach((m) => {
+      const isActive = m.start >= 0 && currentTime >= m.start - 0.03 && currentTime <= m.end + 0.08;
+      ctx.fillStyle = isActive ? '#A82424' : '#1B1426';
+      ctx.fillText(m.txt, cursorX, y + 2);
+      cursorX += m.w + gap;
+    });
+
+    ctx.restore();
+  }
+
+  const exportsMap = {
+    drawSparkle,
+    drawCartoonBackdrop,
+    drawChibiCharacter,
+    drawRubberStamp,
+    drawNameplate,
+    drawIdeaBulb,
+    drawQuestionMarks,
+    drawSpotlightStat,
+    drawPadlock,
+    drawTornPaperSubtitle,
+  };
+
+  if (typeof window !== 'undefined') Object.assign(window, exportsMap);
+  if (typeof globalThis !== 'undefined') Object.assign(globalThis, exportsMap);
+})();
