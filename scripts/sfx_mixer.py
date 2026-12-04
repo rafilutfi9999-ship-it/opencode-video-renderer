@@ -74,7 +74,7 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
 
 
 def find_project_audio(proj_dir: str) -> str:
-    for candidate in ("audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3"):
+    for candidate in ("voice.mp3", "audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3"):
         p = os.path.join(proj_dir, candidate)
         if os.path.exists(p) and os.path.getsize(p) > 1024:
             return p
@@ -106,6 +106,8 @@ def main():
     sfx = ensure_sfx_assets(sfx_dir)
 
     events = []
+    last_whoosh_sec = -99.0
+
     for idx, sc in enumerate(scenes):
         start_sec = float(sc.get("start", 0.0))
         mood = str(sc.get("mood", "curious")).lower()
@@ -114,12 +116,13 @@ def main():
         if idx > 0:
             t_ms = max(0, int((start_sec - 0.05) * 1000))
             if any(k in mood for k in ("danger", "panic", "shock", "climax")):
-                events.append((sfx["boom"], t_ms, 0.65))
-            else:
-                events.append((sfx["whoosh"], t_ms, 0.40))
+                events.append((sfx["boom"], t_ms, 0.62))
+            elif (start_sec - last_whoosh_sec) >= 1.8:
+                events.append((sfx["whoosh"], t_ms, 0.34))
+                last_whoosh_sec = start_sec
 
         accent_ms = int((start_sec + 0.14) * 1000)
-        if sfx_cue in sfx:
+        if sfx_cue in sfx and sfx_cue != "whoosh":
             vol_map = {"stamp": 0.78, "ding": 0.42, "pop": 0.45, "boom": 0.68, "tick": 0.35}
             events.append((sfx[sfx_cue], accent_ms, vol_map.get(sfx_cue, 0.45)))
 
