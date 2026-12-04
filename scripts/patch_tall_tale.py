@@ -36,11 +36,13 @@ You MUST render every single frame of every scene in `src/shots.js` using the gl
        else if (scene.prop_type === 'question') drawQuestionMarks(ctx, 540, 580, t);
        else if (scene.prop_type === 'stat') drawSpotlightStat(ctx, scene.prop_text || '100%', '', progress);
        else if (scene.prop_type === 'padlock') drawPadlock(ctx, scene.prop_text || 'LOCKED', 540, 540, progress);
-3. **EXPRESSIVE CHIBI CHARACTER (FOREGROUND HERO)**:
+3. **EXPRESSIVE CHIBI CHARACTER (FOREGROUND HERO WITH CAMERA ANGLE & VISUAL EFFECT)**:
        drawChibiCharacter(ctx, {
          x: 540,
          y: 1120,
          scale: 1.18,
+         cameraAngle: scene.camera_angle || 'medium_shot',
+         visualEffect: scene.visual_effect || 'none',
          expression: scene.expression || 'happy',
          pose: scene.pose || 'idle',
          isSpeaking: true,
@@ -70,6 +72,7 @@ export function renderCartoonFrame(ctx, W, H, t, scene) {
   const dur = Math.max(0.3, Number(s.duration || 2.5));
   const progress = Math.min(1, Math.max(0, (t - start) / Math.min(0.65, dur * 0.45)));
 
+  ctx.clearRect(0, 0, W, H);
   drawCartoonBackdrop(ctx, W, H, t, s.backdrop_theme || 'day_city');
 
   const propType = s.prop_type || 'none';
@@ -91,6 +94,8 @@ export function renderCartoonFrame(ctx, W, H, t, scene) {
     x: 540,
     y: 1125,
     scale: 1.18,
+    cameraAngle: s.camera_angle || 'medium_shot',
+    visualEffect: s.visual_effect || 'none',
     expression: s.expression || 'happy',
     pose: s.pose || 'idle',
     isSpeaking: true,
@@ -131,6 +136,16 @@ MOOD_TO_POSE = {
     "shock": "panic",
 }
 
+MOOD_TO_EFFECT = {
+    "curious": "none",
+    "comedy": "sparkle",
+    "calm": "none",
+    "tense": "sweat_drop",
+    "danger": "anger_vein",
+    "panic": "sweat_drop",
+    "shock": "shock_lines",
+}
+
 
 def detect_prop_for_beat(text: str, mood: str, beat_idx: int) -> tuple:
     upper = text.upper()
@@ -141,7 +156,7 @@ def detect_prop_for_beat(text: str, mood: str, beat_idx: int) -> tuple:
         return ("idea_bulb", "", "ding")
     if any(k in upper for k in ("BINGUNG", "KENAPA", "BAGAIMANA", "JANGGAL", "ANEH", "?")):
         return ("question", "", "pop")
-    if any(k in upper for k in ("TERKUNCI", "PERMANEN", "TERPOTONG", "HABIS", "GAGAL", "DITANGKAP", "SETUJU", "KONTRAK", "STEMPEL", "BOHONG", "TERHAPUS")):
+    if any(k in upper for k in ("TERKUNCI", "PERMANEN", "TERPOTONG", "HABIS", "GAGAL", "DITANGKAP", "SETUJU", "KONTRAK", "STEMPEL", "BOHONG", "TERHAPUS", "TAGIHAN")):
         return ("stamp", "LOCKED" if "KUNCI" in upper else "TERHAPUS" if "HAPUS" in upper else "TERBUKTI", "stamp")
     if mood in ("danger", "panic"):
         return ("padlock", "BAHAYA", "boom")
@@ -166,19 +181,40 @@ def split_scenes_into_micro_beats(timeline_path: str):
         dur = float(sc.get("duration", 0.0))
         mood = str(sc.get("mood", "curious")).lower().strip()
 
+        # Hormati pilihan sutradara dari JSON jika ada; gunakan fallback mood hanya jika kosong
+        dir_theme = str(sc.get("backdrop_theme") or "").lower().strip() or MOOD_TO_THEME.get(mood, "day_city")
+        dir_cam = str(sc.get("camera_angle") or "").lower().strip() or "medium_shot"
+        dir_expr = str(sc.get("expression") or "").lower().strip() or MOOD_TO_EXPRESSION.get(mood, "happy")
+        dir_pose = str(sc.get("pose") or "").lower().strip() or MOOD_TO_POSE.get(mood, "idle")
+        dir_effect = str(sc.get("visual_effect") or "").lower().strip() or MOOD_TO_EFFECT.get(mood, "none")
+        dir_prop = str(sc.get("prop_type") or "").lower().strip()
+        dir_prop_text = str(sc.get("prop_text") or "").upper().strip()
+
         if len(words) < 7 or dur <= 3.8:
-            prop_type, prop_text, sfx_cue = detect_prop_for_beat(sc.get("narration", ""), mood, len(micro_scenes))
-            sc_copy = dict(sc)
-            sc_copy["index"] = len(micro_scenes)
-            sc_copy["banner"] = ""
-            sc_copy["layout"] = "CARTOON_SCENE"
-            sc_copy["backdrop_theme"] = MOOD_TO_THEME.get(mood, "day_city")
-            sc_copy["expression"] = MOOD_TO_EXPRESSION.get(mood, "happy")
-            sc_copy["pose"] = MOOD_TO_POSE.get(mood, "idle")
-            sc_copy["prop_type"] = prop_type
-            sc_copy["prop_text"] = prop_text
-            sc_copy["sfx_cue"] = sfx_cue
-            micro_scenes.append(sc_copy)
+            auto_prop, auto_text, sfx_cue = detect_prop_for_beat(sc.get("narration", ""), mood, len(micro_scenes))
+            use_prop = dir_prop if (dir_prop and dir_prop != "none") else auto_prop
+            use_text = dir_prop_text if (dir_prop and dir_prop != "none" and dir_prop_text) else auto_text
+
+            micro_scenes.append({
+                "index": len(micro_scenes),
+                "stage": sc.get("stage", ""),
+                "start": round(float(sc.get("start", 0.0)), 3),
+                "end": round(float(sc.get("end", 0.0)), 3),
+                "duration": round(dur, 3),
+                "narration": sc.get("narration", ""),
+                "layout": "CARTOON_SCENE",
+                "mood": mood,
+                "transition": sc.get("transition", "cut_zoom"),
+                "backdrop_theme": dir_theme,
+                "camera_angle": dir_cam,
+                "expression": dir_expr,
+                "pose": dir_pose,
+                "visual_effect": dir_effect,
+                "prop_type": use_prop,
+                "prop_text": use_text,
+                "sfx_cue": sfx_cue,
+                "words": words,
+            })
             continue
 
         chunk_size = 5
@@ -187,41 +223,49 @@ def split_scenes_into_micro_beats(timeline_path: str):
             chunks[-2].extend(chunks[-1])
             chunks.pop()
 
+        cam_cycle = [dir_cam, "medium_shot", "close_up", "wide_shot"]
+        if mood in ("panic", "danger", "shock"):
+            cam_cycle = [dir_cam, "close_up", "dutch_tilt", "close_up"]
+
         for c_i, w_chunk in enumerate(chunks):
             b_start = float(sc["start"]) if c_i == 0 else float(w_chunk[0]["start"])
             b_end = float(sc["end"]) if c_i == len(chunks) - 1 else float(chunks[c_i + 1][0]["start"])
             b_dur = max(0.4, round(b_end - b_start, 3))
             b_text = " ".join(w["word"] for w in w_chunk)
 
-            prop_type, prop_text, sfx_cue = detect_prop_for_beat(b_text, mood, c_i)
+            auto_prop, auto_text, sfx_cue = detect_prop_for_beat(b_text, mood, c_i)
+            if c_i == 0 and dir_prop and dir_prop != "none":
+                use_prop = dir_prop
+                use_text = dir_prop_text or auto_text
+            else:
+                use_prop = auto_prop
+                use_text = auto_text
+
             expr_cycle = [
-                MOOD_TO_EXPRESSION.get(mood, "happy"),
+                dir_expr,
                 "shock" if mood in ("danger", "panic", "shock") else "scheming",
-                "dollar" if any(k in b_text.lower() for k in ("uang", "saldo", "kaya", "mahal", "harga", "juta")) else "happy",
+                "dollar" if any(k in b_text.lower() for k in ("uang", "saldo", "kaya", "mahal", "harga", "juta", "ribu", "nota", "tagih")) else dir_expr,
             ]
-            pose_cycle = [MOOD_TO_POSE.get(mood, "idle"), "point", "wave", "crossed"]
+            pose_cycle = [dir_pose, "point", "wave", "crossed"]
+            effect_now = dir_effect if c_i == 0 else ("sweat_drop" if "?" in b_text else MOOD_TO_EFFECT.get(mood, "none"))
 
             micro_scenes.append({
                 "index": len(micro_scenes),
+                "stage": sc.get("stage", ""),
                 "start": round(b_start, 3),
                 "end": round(b_end, 3),
                 "duration": b_dur,
                 "narration": b_text,
-                "banner": "",
                 "layout": "CARTOON_SCENE",
-                "storyboard": sc.get("storyboard", {}),
-                "label": "",
-                "label2": "",
-                "value": prop_text,
-                "percent": sc.get("percent", 75),
-                "highlight": sc.get("highlight", []),
                 "mood": mood,
                 "transition": "cut_zoom",
-                "backdrop_theme": MOOD_TO_THEME.get(mood, "day_city"),
+                "backdrop_theme": dir_theme,
+                "camera_angle": cam_cycle[c_i % len(cam_cycle)],
                 "expression": expr_cycle[c_i % len(expr_cycle)],
                 "pose": pose_cycle[c_i % len(pose_cycle)],
-                "prop_type": prop_type,
-                "prop_text": prop_text,
+                "visual_effect": effect_now,
+                "prop_type": use_prop,
+                "prop_text": use_text,
                 "sfx_cue": sfx_cue,
                 "words": w_chunk,
             })
@@ -245,7 +289,7 @@ def clear_banners_in_json(json_path: str):
                     if item.get("banner"):
                         item["banner"] = ""
                         changed = True
-                    if item.get("layout") in ("FLOW_CHAIN", "SPLIT_COMPARE", "METER_BAR", "HERO_SPOTLIGHT"):
+                    if item.get("layout") != "CARTOON_SCENE":
                         item["layout"] = "CARTOON_SCENE"
                         changed = True
         elif isinstance(data, dict):
@@ -256,7 +300,7 @@ def clear_banners_in_json(json_path: str):
                             if item.get("banner"):
                                 item["banner"] = ""
                                 changed = True
-                            if item.get("layout") in ("FLOW_CHAIN", "SPLIT_COMPARE", "METER_BAR", "HERO_SPOTLIGHT"):
+                            if item.get("layout") != "CARTOON_SCENE":
                                 item["layout"] = "CARTOON_SCENE"
                                 changed = True
 
@@ -332,7 +376,7 @@ def sanitize_js_imports_and_subtitles(js_path: str):
 def enforce_cartoon_renderer_in_project(proj_dir: str):
     """
     Memastikan seluruh file JS proyek benar-benar memanggil drawChibiCharacter & drawCartoonBackdrop,
-    bukan template grid kertas lama.
+    dan menghapus gambar template grid kertas lama jika masih ada.
     """
     has_chibi = False
     for root, _, files in os.walk(proj_dir):
@@ -352,20 +396,11 @@ def enforce_cartoon_renderer_in_project(proj_dir: str):
 
     print("[Patch Tall-Tale] OpenCode masih memakai template kertas lama — memaksa injeksi renderer Chibi ke scene loop!")
     helper_path = os.path.join(proj_dir, "src", "core", "cartoon_scene_bridge.js")
+    os.makedirs(os.path.dirname(helper_path), exist_ok=True)
     with open(helper_path, "w", encoding="utf-8") as f:
         f.write(FALLBACK_SHOTS_JS.strip() + "\n")
 
-    for root, _, files in os.walk(proj_dir):
-        if "node_modules" in root:
-            continue
-        for fn in files:
-            if fn in ("main.js", "app.js", "index.js", "renderer.js", "scene.js", "shots.js"):
-                fp = os.path.join(root, fn)
-                with open(fp, "r", encoding="utf-8") as f:
-                    src = f.read()
-
-                if "ctx" in src and ("scenes_timeline" in src or "scenes" in src) and "drawChibiCharacter" not in src:
-                    hook_snippet = """
+    hook_snippet = """
   if (typeof window !== 'undefined' && typeof window.drawCartoonBackdrop === 'function' && typeof window.drawChibiCharacter === 'function') {
     const _sc = (typeof currentScene !== 'undefined' ? currentScene : (typeof scene !== 'undefined' ? scene : (typeof activeScene !== 'undefined' ? activeScene : null)));
     const _t = (typeof t !== 'undefined' ? t : (typeof time !== 'undefined' ? time : (typeof currentTime !== 'undefined' ? currentTime : 0)));
@@ -375,6 +410,7 @@ def enforce_cartoon_renderer_in_project(proj_dir: str):
       const _st = Number(_sc.start || 0);
       const _du = Math.max(0.3, Number(_sc.duration || 2.5));
       const _pr = Math.min(1, Math.max(0, (_t - _st) / Math.min(0.65, _du * 0.45)));
+      ctx.clearRect(0, 0, _W, _H);
       window.drawCartoonBackdrop(ctx, _W, _H, _t, _sc.backdrop_theme || 'day_city');
       if (_sc.prop_type === 'stamp') window.drawRubberStamp(ctx, _sc.prop_text || 'TERBUKTI', 650, 560, -9, _pr);
       else if (_sc.prop_type === 'nameplate') window.drawNameplate(ctx, _sc.prop_text || 'FAKTA', 540, 470, _pr);
@@ -384,6 +420,8 @@ def enforce_cartoon_renderer_in_project(proj_dir: str):
       else if (_sc.prop_type === 'padlock') window.drawPadlock(ctx, _sc.prop_text || 'LOCKED', 540, 530, _pr);
       window.drawChibiCharacter(ctx, {
         x: 540, y: 1125, scale: 1.18,
+        cameraAngle: _sc.camera_angle || 'medium_shot',
+        visualEffect: _sc.visual_effect || 'none',
         expression: _sc.expression || 'happy',
         pose: _sc.pose || 'idle',
         isSpeaking: true, t: _t,
@@ -394,83 +432,11 @@ def enforce_cartoon_renderer_in_project(proj_dir: str):
     }
   }
 """
-                    patched = re.sub(
-                        r"(function\s+(?:render|draw|renderFrame|drawFrame)\s*\([^)]*\)\s*\{[\s\S]*?)(\n\})",
-                        lambda m: m.group(1) + hook_snippet + m.group(2),
-                        src,
-                        count=1,
-                    )
-                    if patched != src:
-                        with open(fp, "w", encoding="utf-8") as f:
-                            f.write(patched)
-                        print(f"[Patch Tall-Tale] Berhasil menyuntikkan Chibi renderer ke {fn}")
-
-
-def run_pre_opencode(proj_dir: str, skill_dir: str, workspace_dir: str):
-    kit_src = os.path.join(workspace_dir, "scripts", "cartoon_kit.js")
-    if os.path.exists(kit_src):
-        os.makedirs(os.path.join(proj_dir, "src", "core"), exist_ok=True)
-        shutil.copyfile(kit_src, os.path.join(proj_dir, "src", "core", "cartoon_kit.js"))
-        shutil.copyfile(kit_src, os.path.join(proj_dir, "src", "cartoon_kit.js"))
-
-    inject_cartoon_kit_into_html(proj_dir)
-    clear_banners_in_json(os.path.join(proj_dir, "raw_script_input.json"))
-    split_scenes_into_micro_beats(os.path.join(proj_dir, "scenes_timeline.json"))
-
-    tall_tale_dir = os.path.join(skill_dir, "styles", "tall-tale")
-    if os.path.isdir(tall_tale_dir):
-        for fn in os.listdir(tall_tale_dir):
-            if fn.endswith(".md"):
-                with open(os.path.join(tall_tale_dir, fn), "w", encoding="utf-8") as f:
-                    f.write(STYLE_OVERRIDE_NOTE.strip() + "\n")
-
-    note_path = os.path.join(proj_dir, "VISUAL_DIRECTOR_NOTE.md")
-    with open(note_path, "w", encoding="utf-8") as f:
-        f.write(STYLE_OVERRIDE_NOTE.strip() + "\n")
-
-    print("[Patch Tall-Tale] Preset kartun Chibi Flat-Vector + Subtitle Kertas Sobek siap sebelum OpenCode.")
-
-
-def run_post_opencode(proj_dir: str):
-    clear_banners_in_json(os.path.join(proj_dir, "script.json"))
-    inject_cartoon_kit_into_html(proj_dir)
 
     for root, _, files in os.walk(proj_dir):
         if "node_modules" in root:
             continue
         for fn in files:
-            if fn.endswith((".js", ".mjs")):
-                full_p = os.path.join(root, fn)
-                sanitize_js_imports_and_subtitles(full_p)
-
-    enforce_cartoon_renderer_in_project(proj_dir)
-
-    for root, _, files in os.walk(proj_dir):
-        if "node_modules" in root:
-            continue
-        for fn in files:
-            if fn.endswith(".js") and "cartoon_kit" not in fn:
-                full_p = os.path.join(root, fn)
-                res = subprocess.run(["node", "--check", full_p], capture_output=True, text=True)
-                if res.returncode != 0:
-                    print(f"[Patch Tall-Tale WARNING] Syntax error di {full_p}:\n{res.stderr}")
-
-    print("[Patch Tall-Tale] Verifikasi pasca-OpenCode selesai.")
-
-
-def main():
-    if len(sys.argv) < 3:
-        return
-    mode = sys.argv[1]
-    proj_dir = sys.argv[2]
-    skill_dir = sys.argv[3] if len(sys.argv) > 3 else ""
-    workspace_dir = os.environ.get("GITHUB_WORKSPACE", ".")
-
-    if mode == "pre":
-        run_pre_opencode(proj_dir, skill_dir, workspace_dir)
-    elif mode == "post":
-        run_post_opencode(proj_dir)
-
-
-if __name__ == "__main__":
-    main()
+            if fn.endswith((".js", ".mjs")) and "cartoon_kit" not in fn and "paper_kit" not in fn:
+                fp = os.path.join(root, fn)
+                with open(fp, "r", encoding
