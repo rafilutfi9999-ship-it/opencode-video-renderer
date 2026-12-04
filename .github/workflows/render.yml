@@ -40,8 +40,8 @@ jobs:
           printf '%s' "$OPENCODE_AUTH_JSON" > ~/.local/share/opencode/auth.json
           python3 scripts/workflow_utils.py setup-opencode
           unzip -q faceless-shorts-skill.zip -d /tmp/skill_extract
-          SKILL_MD_PATH=`find /tmp/skill_extract -name "SKILL.md" | head -n 1`
-          SKILL_SRC_DIR=`dirname "$SKILL_MD_PATH"`
+          SKILL_MD_PATH=$(find /tmp/skill_extract -name "SKILL.md" | head -n 1)
+          SKILL_SRC_DIR=$(dirname "$SKILL_MD_PATH")
           cp -a "$SKILL_SRC_DIR"/. ~/.config/opencode/skills/faceless-shorts/
           chmod +x ~/.config/opencode/skills/faceless-shorts/scripts/*.sh ~/.config/opencode/skills/faceless-shorts/scripts/py
 
@@ -72,7 +72,7 @@ jobs:
 
             python3.10 -m venv ~/.rvc-venv
             ~/.rvc-venv/bin/pip install -q "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
-            ~/.rvc-venv/bin/pip install -q torch==2.3.1 torchaudio==2.3.1 --extra-index-url [https://download.pytorch.org/whl/cpu](https://download.pytorch.org/whl/cpu)
+            ~/.rvc-venv/bin/pip install -q torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
 
             ~/.rvc-venv/bin/pip download -q --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
             tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
@@ -102,7 +102,7 @@ jobs:
           export STYLE_NAME="tall-tale"
           ~/.rvc-venv/bin/pip install -q --upgrade edge-tts
           python3 scripts/workflow_utils.py normalize-script /tmp/clean_script.json
-          export SCRIPT_TEXT=$(cat /tmp/clean_script.json)
+          export SCRIPT_TEXT="$(cat /tmp/clean_script.json)"
 
           ~/.rvc-venv/bin/python scripts/audio_mastering.py
 
@@ -152,7 +152,7 @@ jobs:
           xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
           if [ ! -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
-            FOUND_MP4=`find . -maxdepth 3 -name "*.mp4" -type f | head -n 1`
+            FOUND_MP4=$(find . -maxdepth 3 -name "*.mp4" -type f | head -n 1)
             if [ -n "$FOUND_MP4" ] && [ -s "$FOUND_MP4" ]; then
               cp -f "$FOUND_MP4" "$GITHUB_WORKSPACE/video_final.mp4"
             fi
@@ -196,9 +196,9 @@ jobs:
             exit 1
           }
 
-          export SCRIPT_TEXT=$(cat /tmp/clean_script.json)
+          export SCRIPT_TEXT="$(cat /tmp/clean_script.json)"
           ls -lh video_final.mp4
-          curl -s -X POST "[https://api.telegram.org/bot$](https://api.telegram.org/bot$){BOT_TOKEN}/sendVideo" \
+          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
             -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})" > /tmp/tg_response.json
