@@ -68,13 +68,13 @@ def normalize_script(out_path: str):
 
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
 
-    # Bersihkan field banner ("ADEGAN 1", "ADEGAN 2", dst.) agar tidak dirender ke layar
     try:
         data = json.loads(raw)
         if isinstance(data, dict) and isinstance(data.get("scenes"), list):
             for sc in data["scenes"]:
                 if isinstance(sc, dict):
                     sc["banner"] = ""
+                    sc["layout"] = "CARTOON_SCENE"
             raw = json.dumps(data, ensure_ascii=False, indent=2)
     except Exception:
         pass
@@ -125,23 +125,41 @@ def lock_script_timings(proj_dir: Path):
 
 
 def run_opencode():
-    style_name = os.environ.get("STYLE_NAME", "paper-atlas")
+    style_name = os.environ.get("STYLE_NAME", "tall-tale")
     video_id = os.environ["VIDEO_ID"]
     skill_dir = Path.home() / ".config" / "opencode" / "skills" / "faceless-shorts"
     proj_dir = Path.home() / "faceless-shorts" / f"short_{video_id}"
+    workspace_dir = Path(os.environ.get("GITHUB_WORKSPACE", "."))
+    patch_script = workspace_dir / "scripts" / "patch_tall_tale.py"
 
-    prompt = f"""Baca {skill_dir}/SKILL.md, {skill_dir}/styles/{style_name}/STYLE.md, serta contoh referensi asli di {skill_dir}/styles/{style_name}/example/src/shots.js secara lengkap. Baca juga {proj_dir}/scenes_timeline.json, {proj_dir}/raw_script_input.json, {proj_dir}/script.json, {proj_dir}/src/core/kit.js, {proj_dir}/src/core/board.js, {proj_dir}/src/core/paper_kit.js, dan {proj_dir}/tools/mix.py.
+    # Jalankan pre-patch untuk menyalin cartoon_kit.js & memecah micro-shot sebelum OpenCode bekerja
+    if patch_script.exists():
+        subprocess.run(
+            [sys.executable, str(patch_script), "pre", str(proj_dir), str(skill_dir)],
+            check=False,
+        )
 
-KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI HIDUP, BERSIH, & KONSISTEN:
-1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json): Pastikan jumlah shot persis sama dengan jumlah adegan di {proj_dir}/scenes_timeline.json. Gunakan persis nilai 'start', 'end', 'duration', dan teks bersih bahasa Indonesia dari field 'narration' di scenes_timeline.json. DILARANG memasukkan nomor urut (scene_no / ADEGAN 1) atau metadata ke dalam teks maupun captions.
-2. RAKIT VISUAL PAPER-ATLAS MENGGUNAKAN ENGINE RESMI ({proj_dir}/src/shots.js):
-  - Impor `* as pkit from './core/paper_kit.js'`. Engine ini HANYA mengekspor `pkit.renderPaperScene(ctx, t, dur, opts)` dan `pkit.drawPaperIcon(ctx, name, cx, cy, size, accent, p)`. JANGAN memanggil fungsi lain dari `pkit` yang tidak ada di `paper_kit.js`.
-  - DILARANG MENGGAMBAR PITA JUDUL ATAS / LABEL "ADEGAN 1", "ADEGAN 2", dst.: Biarkan area atas kanvas (y: 80-260) bersih tanpa banner judul adegan.
-  - LATAR KERTAS HANGAT PENUH (ANTI LAYAR HITAM POLOS): Gambar latar kertas hangat berlapis (#F3EAD8 dengan garis grid tipis rgba(130,105,75,0.14) atau bingkai kertas berbayang) di setiap adegan.
-  - RENDER KARTU UTAMA & PROPERTI CERITA: Di setiap shot, panggil `pkit.renderPaperScene(ctx, t, dur, sceneOpts)` dengan meneruskan persis properti dari `scenes_timeline.json` & `raw_script_input.json` (`layout`, `storyboard`, `icon`, `icon2`, `label`, `label2`, `value`, `percent`). Kamu juga boleh menambahkan lencana ikon pendukung lewat `pkit.drawPaperIcon(...)` di sisi kiri/kanan atas kartu utama (y: 340-430) untuk memperkaya cerita.
-  - KONSISTENSI & ZONA AMAN: Jaga area bawah (y > 1360) tetap bersih untuk subtitle, dan bebas `Math.random()`.
-3. AUDIO RVC ({proj_dir}/tools/mix.py): Pastikan mix.py memakai {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.
-4. VALIDASI: Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."""
+    prompt = f"""Baca {skill_dir}/SKILL.md, {proj_dir}/VISUAL_DIRECTOR_NOTE.md, {proj_dir}/scenes_timeline.json, {proj_dir}/raw_script_input.json, {proj_dir}/script.json, {proj_dir}/src/core/kit.js, {proj_dir}/src/core/cartoon_kit.js, dan {proj_dir}/tools/mix.py.
+
+KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMATIK:
+1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json):
+   - Pastikan jumlah shot persis sama dengan jumlah adegan di {proj_dir}/scenes_timeline.json.
+   - Salin persis nilai 'start', 'end', 'duration', 'backdrop_theme', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan teks 'narration' dari scenes_timeline.json.
+   - DILARANG memasukkan nomor adegan ("ADEGAN 1", dll.) atau teks pil hitam ke dalam visual maupun captions.
+2. RAKIT VISUAL 2D CHIBI FLAT-VECTOR CARTOON ({proj_dir}/src/shots.js):
+   - DILARANG KERAS mengimpor atau memakai `paper_kit.js`, kartu kertas krem (`#F3EAD8` / `#FAF7F0`), selotip washi, ikon lingkaran, atau pil teks hitam!
+   - DILARANG menulis `import ... from './core/cartoon_kit.js'` (karena `cartoon_kit.js` dimuat via tag `<script>` di `index.html`). Baca langsung fungsi global dari `window`:
+     `const {{ drawCartoonBackdrop, drawChibiCharacter, drawRubberStamp, drawNameplate, drawIdeaBulb, drawQuestionMarks, drawSpotlightStat, drawPadlock, drawSparkle, drawTornPaperSubtitle }} = window;`
+   - Di dalam setiap fungsi `draw(ctx, W, H, t, scene, state)` pada `src/shots.js`, WAJIB jalankan urutan 4 lapis ini:
+     a. Latar penuh: `drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme || 'day_city');`
+     b. Properti cerita: hitung `const progress = Math.min(1, Math.max(0, (t - scene.start) / Math.max(0.25, scene.duration * 0.45)));` lalu gambar properti sesuai `scene.prop_type` (`stamp` -> `drawRubberStamp`, `nameplate` -> `drawNameplate`, `idea_bulb` -> `drawIdeaBulb`, `question` -> `drawQuestionMarks`, `stat` -> `drawSpotlightStat`, `padlock` -> `drawPadlock`).
+     c. Karakter Chibi utama: panggil `drawChibiCharacter(ctx, {{ x: 540, y: 1120, scale: 1.18, cameraAngle: scene.camera_angle || 'medium_shot', visualEffect: scene.visual_effect || 'none', expression: scene.expression || 'happy', pose: scene.pose || 'idle', isSpeaking: true, t }});`
+     d. Subtitle kertas sobek per kata di zona aman bawah: `drawTornPaperSubtitle(ctx, scene.words, t, W, 1480);`
+   - Bebas `Math.random()` agar deterministik di setiap frame.
+3. AUDIO RVC ({proj_dir}/tools/mix.py):
+   - Pastikan mix.py memakai {proj_dir}/voiceover_rvc.mp3 (atau voice.mp3) sebagai audio narasi utama.
+4. VALIDASI:
+   - Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."""
 
     models = []
     if os.environ.get("GEMINI_API_KEY", "").strip():
@@ -165,6 +183,11 @@ KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI HIDUP, BERSIH, & KONSISTEN:
             res = subprocess.run(["xvfb-run", "-a", "opencode", "run", "--model", model, prompt])
             if res.returncode == 0:
                 lock_script_timings(proj_dir)
+                if patch_script.exists():
+                    subprocess.run(
+                        [sys.executable, str(patch_script), "post", str(proj_dir)],
+                        check=False,
+                    )
                 chk = subprocess.run(
                     ["xvfb-run", "-a", "node", "tools/capture.mjs", "check"],
                     cwd=str(proj_dir),
