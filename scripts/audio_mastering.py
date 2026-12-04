@@ -156,7 +156,9 @@ def parse_script_input(raw_text: str) -> list:
                     "label2": "",
                     "value": "",
                     "percent": 75,
-                    "highlight": []
+                    "highlight": [],
+                    "mood": "curious",
+                    "transition": "cut_zoom",
                 })
             continue
 
@@ -184,7 +186,9 @@ def parse_script_input(raw_text: str) -> list:
             "label2": str(item.get("label2") or "").upper().strip(),
             "value": str(item.get("value") or "").upper().strip(),
             "percent": int(item.get("percent", 75)) if str(item.get("percent", "")).isdigit() else 75,
-            "highlight": [str(w).lower().strip() for w in item.get("highlight", []) if str(w).strip()]
+            "highlight": [str(w).lower().strip() for w in item.get("highlight", []) if str(w).strip()],
+            "mood": str(item.get("mood") or sb.get("mood") or "curious").lower().strip(),
+            "transition": str(item.get("transition") or sb.get("transition") or "cut_zoom").lower().strip(),
         })
 
     return scenes
@@ -527,6 +531,8 @@ async def main():
                 "value": sc["value"],
                 "percent": sc["percent"],
                 "highlight": sc["highlight"],
+                "mood": sc.get("mood", "curious"),
+                "transition": sc.get("transition", "cut_zoom"),
                 "words": scaled_words
             })
 
@@ -584,6 +590,8 @@ async def main():
                     "value": sc["value"],
                     "percent": sc["percent"],
                     "highlight": sc["highlight"],
+                    "mood": sc.get("mood", "curious"),
+                    "transition": sc.get("transition", "cut_zoom"),
                     "words": scaled_words
                 })
 
@@ -652,6 +660,8 @@ async def main():
                     "value": sc["value"],
                     "percent": sc["percent"],
                     "highlight": sc["highlight"],
+                    "mood": sc.get("mood", "curious"),
+                    "transition": sc.get("transition", "cut_zoom"),
                     "words": scaled_words
                 })
 
