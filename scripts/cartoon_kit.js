@@ -1,5 +1,5 @@
 // scripts/cartoon_kit.js
-// 2D Chibi Flat-Vector Cartoon Engine (Thick Dark Outline + Expressive Faces + Torn Paper Subtitle)
+// 2D Chibi Flat-Vector Cartoon Engine (Thick Dark Outline + Expressive Faces + Camera Angles + Visual Effects + Torn Paper Subtitle)
 
 (function () {
   const INK = '#1B1426';
@@ -231,11 +231,81 @@
     ctx.restore();
   }
 
+  function drawVisualEffect(ctx, effect = 'none', cx = 540, cy = 1020, t = 0) {
+    if (!effect || effect === 'none') return;
+    ctx.save();
+
+    if (effect === 'shock_lines') {
+      ctx.strokeStyle = 'rgba(27, 20, 38, 0.35)';
+      ctx.lineWidth = 5;
+      const count = 24;
+      for (let i = 0; i < count; i++) {
+        const a = (i * Math.PI * 2) / count + Math.sin(t * 16) * 0.03;
+        const innerR = 390 + ((i * 37) % 90);
+        const outerR = 1150;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * innerR, cy + Math.sin(a) * innerR);
+        ctx.lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR);
+        ctx.stroke();
+      }
+    } else if (effect === 'sweat_drop') {
+      const dropY = cy - 175 + Math.sin(t * 7) * 6;
+      ctx.fillStyle = '#4FC3F7';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(cx + 125, dropY - 22);
+      ctx.quadraticCurveTo(cx + 146, dropY + 6, cx + 125, dropY + 18);
+      ctx.quadraticCurveTo(cx + 104, dropY + 6, cx + 125, dropY - 22);
+      ctx.fill();
+      ctx.stroke();
+    } else if (effect === 'anger_vein') {
+      const pulse = 1 + Math.sin(t * 14) * 0.14;
+      ctx.translate(cx + 75, cy - 190);
+      ctx.scale(pulse, pulse);
+      ctx.strokeStyle = '#D32F2F';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      for (let q = 0; q < 4; q++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(6, 18);
+        ctx.quadraticCurveTo(6, 6, 18, 6);
+        ctx.stroke();
+      }
+    } else if (effect === 'sparkle') {
+      const s1 = 18 + Math.sin(t * 9) * 5;
+      const s2 = 14 + Math.cos(t * 9) * 4;
+      drawSparkle(ctx, cx - 145, cy - 170, s1, '#FFF59D');
+      drawSparkle(ctx, cx + 150, cy - 135, s2, '#80DEEA');
+      drawSparkle(ctx, cx - 120, cy - 50, s2 * 0.85, '#FFF59D');
+    } else if (effect === 'smoke_puff') {
+      for (let i = 0; i < 3; i++) {
+        const phase = (t * 1.4 + i * 0.33) % 1;
+        const py = cy - 235 - phase * 75;
+        const px = cx + (i - 1) * 48 + Math.sin(t * 4 + i) * 8;
+        const r = 18 + (1 - phase) * 14;
+        ctx.globalAlpha = Math.max(0, 1 - phase);
+        ctx.fillStyle = '#ECEFF1';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
   function drawChibiCharacter(ctx, opts = {}) {
     const {
       x = 540,
       y = 1130,
       scale = 1.15,
+      cameraAngle = 'medium_shot',
+      visualEffect = 'none',
       expression = 'happy',
       pose = 'idle',
       hat = 'fedora',
@@ -249,11 +319,32 @@
       facing = 1,
     } = opts;
 
+    let camScale = scale;
+    let camY = y;
+    let camRot = 0;
+
+    if (cameraAngle === 'wide_shot') {
+      camScale = scale * 0.84;
+      camY = y + 35;
+    } else if (cameraAngle === 'close_up') {
+      camScale = scale * 1.42;
+      camY = y + 175;
+    } else if (cameraAngle === 'dutch_tilt') {
+      camScale = scale * 1.18;
+      camY = y + 55;
+      camRot = -0.11;
+    }
+
     const bob = Math.sin(t * 6) * 5;
 
+    if (visualEffect === 'shock_lines') {
+      drawVisualEffect(ctx, 'shock_lines', x, camY - 95 * camScale, t);
+    }
+
     ctx.save();
-    ctx.translate(x, y + bob);
-    ctx.scale(scale * facing, scale);
+    ctx.translate(x, camY + bob);
+    if (camRot !== 0) ctx.rotate(camRot);
+    ctx.scale(camScale * facing, camScale);
     ctx.strokeStyle = INK;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -526,6 +617,10 @@
 
     ctx.restore();
     ctx.restore();
+
+    if (visualEffect && visualEffect !== 'none' && visualEffect !== 'shock_lines') {
+      drawVisualEffect(ctx, visualEffect, x, camY - 110 * camScale, t);
+    }
   }
 
   function drawRubberStamp(ctx, text = 'SOLD', x = 650, y = 660, angleDeg = -9, progress = 1, color = '#C62828') {
@@ -808,6 +903,7 @@
   const exportsMap = {
     drawSparkle,
     drawCartoonBackdrop,
+    drawVisualEffect,
     drawChibiCharacter,
     drawRubberStamp,
     drawNameplate,
