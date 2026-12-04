@@ -143,6 +143,7 @@ jobs:
           if [ -f "tools/mix.py" ]; then
             "$HOME/.rvc-venv/bin/python" tools/mix.py .
           fi
+          python3 "$GITHUB_WORKSPACE/scripts/sfx_mixer.py" .
           xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
           if [ ! -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
