@@ -14,7 +14,7 @@ on:
       style:
         description: 'Gaya visual (paper-atlas, inside-out, stick-story, tall-tale, deep-dive, night-file)'
         required: false
-        default: 'stick-story'
+        default: 'tall-tale'
         type: string
 
 jobs:
@@ -125,12 +125,20 @@ jobs:
             cp -f "voice.mp3" "$PROJ_DIR/voiceover_rvc.mp3"
           fi
 
+          if [ "$STYLE_NAME" = "tall-tale" ]; then
+            python3 scripts/patch_tall_tale.py pre "$PROJ_DIR" "$SKILL_DIR"
+          fi
+
       - name: Susun Naskah & Shots Animasi via OpenCode
         env:
           STYLE_NAME: ${{ inputs.style }}
           VIDEO_ID: ${{ inputs.video_id }}
         run: |
           xvfb-run -a python3 scripts/workflow_utils.py run-opencode
+          PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
+          if [ "$STYLE_NAME" = "tall-tale" ]; then
+            python3 scripts/patch_tall_tale.py post "$PROJ_DIR"
+          fi
 
       - name: Capture Frame, Mixing Audio, & Render Video Final
         env:
