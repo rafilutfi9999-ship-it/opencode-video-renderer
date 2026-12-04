@@ -14,7 +14,7 @@ on:
       style:
         description: 'Gaya visual (paper-atlas, inside-out, stick-story, tall-tale, deep-dive, night-file)'
         required: false
-        default: 'paper-atlas'
+        default: 'stick-story'
         type: string
 
 jobs:
@@ -117,7 +117,7 @@ jobs:
             cp -f "scenes_timeline.json" "$PROJ_DIR/scenes_timeline.json"
           fi
 
-          if [ -s "scripts/paper_kit.js" ]; then
+          if [ "$STYLE_NAME" = "paper-atlas" ] && [ -s "scripts/paper_kit.js" ]; then
             cp -f "scripts/paper_kit.js" "$PROJ_DIR/src/core/paper_kit.js"
           fi
 
