@@ -2,20 +2,23 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 
 
 STYLE_OVERRIDE_NOTE = """
 # ATURAN VISUAL WAJIB (GAYA KARTUN CHIBI FLAT-VECTOR + SUBTITLE KERTAS SOBEK)
-1. GUNAKAN MODUL `src/core/cartoon_kit.js`: Import `{ drawCartoonBackdrop, drawChibiCharacter, drawRubberStamp, drawNameplate, drawIdeaBulb, drawQuestionMarks, drawSpotlightStat, drawPadlock, drawSparkle, drawTornPaperSubtitle } from './core/cartoon_kit.js'` (semua fungsi juga tersedia di `window`).
+1. GUNAKAN FUNGSI GLOBAL DARI `window` (SUDAH DIMUAT DI `index.html`):
+   - JANGAN gunakan `import ... from './core/cartoon_kit.js'`, cukup ambil langsung dari global:
+     `const { drawCartoonBackdrop, drawChibiCharacter, drawRubberStamp, drawNameplate, drawIdeaBulb, drawQuestionMarks, drawSpotlightStat, drawPadlock, drawSparkle, drawTornPaperSubtitle } = window;`
 2. KARAKTER & LATAR BER-OUTLINE HITAM TEBAL:
-   - Setiap micro-shot wajib memakai `drawCartoonBackdrop(ctx, W, H, t, theme)` dengan tema latar yang berganti sesuai `backdrop_theme` (`day_city`, `sunset_city`, `night_city`, `office_room`, `spotlight_stage`).
-   - Gambar karakter utama memakai `drawChibiCharacter(ctx, { x: 540, y: 1130, scale: 1.15, expression, pose, isSpeaking, t, hat, glasses, mustache })` dengan `isSpeaking` bernilai `true` saat narator mengucapkan kata pada adegan tersebut sehingga mulut karakter bergerak sinkron dengan suara.
+   - Setiap micro-shot wajib memakai `drawCartoonBackdrop(ctx, W, H, t, theme)` dengan tema latar sesuai `backdrop_theme` (`day_city`, `sunset_city`, `night_city`, `office_room`, `spotlight_stage`).
+   - Gambar karakter utama memakai `drawChibiCharacter(ctx, { x: 540, y: 1130, scale: 1.15, expression, pose, isSpeaking, t, hat, glasses, mustache })` dengan `isSpeaking` bernilai `true` saat narator mengucapkan kata pada adegan tersebut.
 3. TANPA PITA EMAS & PIN MERAH DI ATAS:
    - DILARANG membuat pita ribbon emas di bagian atas layar maupun kartu kertas miring berpin merah. Biarkan area atas bersih.
 4. PERTAHANKAN SUBTITLE SOBEKAN KERTAS WORD-BY-WORD (SAFE ZONE):
    - WAJIB tampilkan subtitle sobekan kertas putih bergerigi di bagian bawah layar pada posisi naik (`y = 1480` pada kanvas 1080x1920 atau `bottom: 390px`) memakai font serif tebal dengan highlight kata yang sedang diucapkan berwarna merah tua `#A82424`.
-   - Jika proyek memakai Canvas 2D langsung untuk subtitle, panggil `drawTornPaperSubtitle(ctx, scene.words, currentTime, W, 1480)` agar sinkron kata-per-kata dengan audio.
+   - Jika proyek memakai Canvas 2D langsung untuk subtitle, panggil `drawTornPaperSubtitle(ctx, scene.words, currentTime, W, 1480)`.
 5. PROPERTI DIEGETIK & STEMPEL:
    - Tampilkan properti visual sesuai `prop_type` dan `prop_text` pada setiap micro-shot: `stamp` -> `drawRubberStamp`, `nameplate` -> `drawNameplate`, `idea_bulb` -> `drawIdeaBulb`, `question` -> `drawQuestionMarks`, `stat` -> `drawSpotlightStat`, `padlock` -> `drawPadlock`.
 """
@@ -70,10 +73,6 @@ def detect_prop_for_beat(text: str, mood: str, beat_idx: int) -> tuple:
 
 
 def split_scenes_into_micro_beats(timeline_path: str):
-    """
-    Memecah adegan panjang menjadi micro-shot cepat (2.0s - 3.5s) sambil menjaga
-    timestamp kata agar subtitle word-by-word tetap sinkron dengan audio ElevenLabs.
-    """
     if not os.path.exists(timeline_path):
         return
 
@@ -181,11 +180,57 @@ def clear_banners_in_json(json_path: str):
         print(f"[Patch Tall-Tale] Info JSON {json_path}: {exc}")
 
 
-def patch_subtitle_coordinates_in_js(js_path: str):
+def inject_cartoon_kit_into_html(proj_dir: str):
+    index_html = os.path.join(proj_dir, "index.html")
+    if not os.path.exists(index_html):
+        return
+
+    with open(index_html, "r", encoding="utf-8") as f:
+        html = f.read()
+
+    if "src/core/cartoon_kit.js" not in html:
+        kit_tag = '<script src="src/core/cartoon_kit.js"></script>\n'
+        if "<script" in html:
+            html = html.replace("<script", kit_tag + "<script", 1)
+        elif "</head>" in html:
+            html = html.replace("</head>", kit_tag + "</head>", 1)
+
+    override_css = """
+<style id="tall-tale-custom-override">
+  .ribbon, .top-ribbon, .phase-ribbon, .pin-tag, .pin-card, .header-pin {
+    display: none !important;
+    opacity: 0 !important;
+  }
+  .subtitle, .caption, .subtitle-wrap, .caption-wrap, #subtitle, #caption {
+    bottom: 390px !important;
+    opacity: 1 !important;
+  }
+</style>
+"""
+    if "tall-tale-custom-override" not in html and "</head>" in html:
+        html = html.replace("</head>", override_css + "</head>", 1)
+
+    with open(index_html, "w", encoding="utf-8") as f:
+        f.write(html)
+
+
+def sanitize_js_imports_and_subtitles(js_path: str):
     with open(js_path, "r", encoding="utf-8") as f:
         code = f.read()
 
     orig = code
+
+    # Ubah semua import dari cartoon_kit.js (path apa pun) menjadi destrukturisasi dari window
+    code = re.sub(
+        r"import\s*\{([^}]+)\}\s*from\s*['\"][^'\"]*cartoon_kit\.js['\"]\s*;?",
+        lambda m: f"const {{{m.group(1)}}} = window;",
+        code,
+    )
+    code = re.sub(
+        r"import\s+\*\s+as\s+(\w+)\s+from\s*['\"][^'\"]*cartoon_kit\.js['\"]\s*;?",
+        lambda m: f"const {m.group(1)} = window;",
+        code,
+    )
 
     def lift_h_offset(match):
         prefix = match.group(1)
@@ -218,7 +263,7 @@ def patch_subtitle_coordinates_in_js(js_path: str):
     if code != orig:
         with open(js_path, "w", encoding="utf-8") as f:
             f.write(code)
-        print(f"[Patch Tall-Tale] Koordinat subtitle dinaikkan di {os.path.basename(js_path)}")
+        print(f"[Patch Tall-Tale] Memperbarui {os.path.basename(js_path)}")
 
 
 def run_pre_opencode(proj_dir: str, skill_dir: str, workspace_dir: str):
@@ -226,7 +271,9 @@ def run_pre_opencode(proj_dir: str, skill_dir: str, workspace_dir: str):
     if os.path.exists(kit_src):
         os.makedirs(os.path.join(proj_dir, "src", "core"), exist_ok=True)
         shutil.copyfile(kit_src, os.path.join(proj_dir, "src", "core", "cartoon_kit.js"))
+        shutil.copyfile(kit_src, os.path.join(proj_dir, "src", "cartoon_kit.js"))
 
+    inject_cartoon_kit_into_html(proj_dir)
     clear_banners_in_json(os.path.join(proj_dir, "raw_script_input.json"))
     split_scenes_into_micro_beats(os.path.join(proj_dir, "scenes_timeline.json"))
 
@@ -247,35 +294,21 @@ def run_pre_opencode(proj_dir: str, skill_dir: str, workspace_dir: str):
 
 def run_post_opencode(proj_dir: str):
     clear_banners_in_json(os.path.join(proj_dir, "script.json"))
-
-    # Sembunyikan HANYA pita & pin atas, PERTAHANKAN subtitle sobekan kertas di posisi naik
-    index_html = os.path.join(proj_dir, "index.html")
-    if os.path.exists(index_html):
-        with open(index_html, "r", encoding="utf-8") as f:
-            html = f.read()
-        override_css = """
-<style id="tall-tale-custom-override">
-  .ribbon, .top-ribbon, .phase-ribbon, .pin-tag, .pin-card, .header-pin {
-    display: none !important;
-    opacity: 0 !important;
-  }
-  .subtitle, .caption, .subtitle-wrap, .caption-wrap, #subtitle, #caption {
-    bottom: 390px !important;
-    opacity: 1 !important;
-  }
-</style>
-"""
-        if "tall-tale-custom-override" not in html and "</head>" in html:
-            html = html.replace("</head>", override_css + "</head>")
-            with open(index_html, "w", encoding="utf-8") as f:
-                f.write(html)
+    inject_cartoon_kit_into_html(proj_dir)
 
     for root, _, files in os.walk(proj_dir):
+        if "node_modules" in root:
+            continue
         for fn in files:
             if fn.endswith((".js", ".mjs")):
-                patch_subtitle_coordinates_in_js(os.path.join(root, fn))
+                full_p = os.path.join(root, fn)
+                sanitize_js_imports_and_subtitles(full_p)
+                if fn == "shots.js":
+                    res = subprocess.run(["node", "--check", full_p], capture_output=True, text=True)
+                    if res.returncode != 0:
+                        print(f"[Patch Tall-Tale WARNING] Syntax error di {full_p}:\n{res.stderr}")
 
-    print("[Patch Tall-Tale] Verifikasi pasca-OpenCode selesai (subtitle tetap aktif & dinaikkan).")
+    print("[Patch Tall-Tale] Verifikasi pasca-OpenCode selesai.")
 
 
 def main():
