@@ -148,17 +148,21 @@ def parse_script_input(raw_text: str) -> list:
             narr = clean_narration_text(item)
             if narr:
                 scenes.append({
+                    "stage": f"SCENE_{idx+1}",
                     "narration": narr,
-                    "banner": "",
-                    "layout": "HERO_SPOTLIGHT",
-                    "storyboard": {},
-                    "label": "",
-                    "label2": "",
-                    "value": "",
-                    "percent": 75,
-                    "highlight": [],
+                    "layout": "CARTOON_SCENE",
                     "mood": "curious",
+                    "backdrop_theme": "day_city",
+                    "camera_angle": "medium_shot",
+                    "expression": "happy",
+                    "pose": "idle",
+                    "visual_effect": "none",
+                    "prop_type": "none",
+                    "prop_text": "",
+                    "motion": "zoom_in",
                     "transition": "cut_zoom",
+                    "visual": "",
+                    "highlight": [],
                 })
             continue
 
@@ -176,22 +180,50 @@ def parse_script_input(raw_text: str) -> list:
             continue
 
         sb = item.get("storyboard") if isinstance(item.get("storyboard"), dict) else {}
-        raw_banner = item.get("banner") if item.get("banner") is not None else ""
         scenes.append({
+            "stage": str(item.get("stage") or f"SCENE_{idx+1}").upper().strip(),
             "narration": narr,
-            "banner": str(raw_banner).upper().strip()[:28],
-            "layout": str(item.get("layout") or "HERO_SPOTLIGHT").upper().strip(),
-            "storyboard": sb,
-            "label": str(item.get("label") or "").upper().strip(),
-            "label2": str(item.get("label2") or "").upper().strip(),
-            "value": str(item.get("value") or "").upper().strip(),
-            "percent": int(item.get("percent", 75)) if str(item.get("percent", "")).isdigit() else 75,
-            "highlight": [str(w).lower().strip() for w in item.get("highlight", []) if str(w).strip()],
+            "layout": "CARTOON_SCENE",
             "mood": str(item.get("mood") or sb.get("mood") or "curious").lower().strip(),
+            "backdrop_theme": str(item.get("backdrop_theme") or "day_city").lower().strip(),
+            "camera_angle": str(item.get("camera_angle") or "medium_shot").lower().strip(),
+            "expression": str(item.get("expression") or "happy").lower().strip(),
+            "pose": str(item.get("pose") or "idle").lower().strip(),
+            "visual_effect": str(item.get("visual_effect") or "none").lower().strip(),
+            "prop_type": str(item.get("prop_type") or "none").lower().strip(),
+            "prop_text": str(item.get("prop_text") or "").upper().strip(),
+            "motion": str(item.get("motion") or sb.get("motion") or "zoom_in").lower().strip(),
             "transition": str(item.get("transition") or sb.get("transition") or "cut_zoom").lower().strip(),
+            "visual": str(item.get("visual") or "").strip(),
+            "highlight": [str(w).lower().strip() for w in item.get("highlight", []) if str(w).strip()],
         })
 
     return scenes
+
+
+def build_timeline_entry(sc_i: int, sc_start: float, sc_end: float, sc: dict, scaled_words: list) -> dict:
+    return {
+        "index": sc_i,
+        "stage": sc.get("stage", f"SCENE_{sc_i+1}"),
+        "start": round(sc_start, 3),
+        "end": round(sc_end, 3),
+        "duration": round(sc_end - sc_start, 3),
+        "narration": sc["narration"],
+        "layout": "CARTOON_SCENE",
+        "mood": sc.get("mood", "curious"),
+        "backdrop_theme": sc.get("backdrop_theme", "day_city"),
+        "camera_angle": sc.get("camera_angle", "medium_shot"),
+        "expression": sc.get("expression", "happy"),
+        "pose": sc.get("pose", "idle"),
+        "visual_effect": sc.get("visual_effect", "none"),
+        "prop_type": sc.get("prop_type", "none"),
+        "prop_text": sc.get("prop_text", ""),
+        "motion": sc.get("motion", "zoom_in"),
+        "transition": sc.get("transition", "cut_zoom"),
+        "visual": sc.get("visual", ""),
+        "highlight": sc.get("highlight", []),
+        "words": scaled_words,
+    }
 
 
 def synthesize_sentence_elevenlabs(display_text: str, raw_mp3: str) -> bool:
@@ -516,25 +548,7 @@ async def main():
                 }
                 for st, en, w in raw_words
             ]
-
-            scenes_timeline.append({
-                "index": sc_i,
-                "start": round(sc_start, 3),
-                "end": round(cursor, 3),
-                "duration": round(cursor - sc_start, 3),
-                "narration": sc["narration"],
-                "banner": sc["banner"],
-                "layout": sc["layout"],
-                "storyboard": sc["storyboard"],
-                "label": sc["label"],
-                "label2": sc["label2"],
-                "value": sc["value"],
-                "percent": sc["percent"],
-                "highlight": sc["highlight"],
-                "mood": sc.get("mood", "curious"),
-                "transition": sc.get("transition", "cut_zoom"),
-                "words": scaled_words
-            })
+            scenes_timeline.append(build_timeline_entry(sc_i, sc_start, cursor, sc, scaled_words))
 
         master_txt = "tmp_audio/master_concat.txt"
         stitched_final = "tmp_audio/stitched_elevenlabs.wav"
@@ -575,25 +589,7 @@ async def main():
                     }
                     for st, en, w in raw_words
                 ]
-
-                scenes_timeline.append({
-                    "index": sc_i,
-                    "start": round(sc_start, 3),
-                    "end": round(cursor, 3),
-                    "duration": round(cursor - sc_start, 3),
-                    "narration": sc["narration"],
-                    "banner": sc["banner"],
-                    "layout": sc["layout"],
-                    "storyboard": sc["storyboard"],
-                    "label": sc["label"],
-                    "label2": sc["label2"],
-                    "value": sc["value"],
-                    "percent": sc["percent"],
-                    "highlight": sc["highlight"],
-                    "mood": sc.get("mood", "curious"),
-                    "transition": sc.get("transition", "cut_zoom"),
-                    "words": scaled_words
-                })
+                scenes_timeline.append(build_timeline_entry(sc_i, sc_start, cursor, sc, scaled_words))
 
             master_txt = "tmp_audio/master_concat.txt"
             stitched_final = "tmp_audio/stitched_rvc.wav"
@@ -646,24 +642,7 @@ async def main():
                     }
                     for wst, wen, w in raw_words
                 ]
-                scenes_timeline.append({
-                    "index": sc_i,
-                    "start": sc_start,
-                    "end": sc_end,
-                    "duration": round(sc_end - sc_start, 3),
-                    "narration": sc["narration"],
-                    "banner": sc["banner"],
-                    "layout": sc["layout"],
-                    "storyboard": sc["storyboard"],
-                    "label": sc["label"],
-                    "label2": sc["label2"],
-                    "value": sc["value"],
-                    "percent": sc["percent"],
-                    "highlight": sc["highlight"],
-                    "mood": sc.get("mood", "curious"),
-                    "transition": sc.get("transition", "cut_zoom"),
-                    "words": scaled_words
-                })
+                scenes_timeline.append(build_timeline_entry(sc_i, sc_start, sc_end, sc, scaled_words))
 
     with open(TIMELINE_OUTPUT, "w", encoding="utf-8") as f:
         json.dump(scenes_timeline, f, ensure_ascii=False, indent=2)
