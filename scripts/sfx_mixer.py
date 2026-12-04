@@ -74,7 +74,7 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
 
 
 def find_project_audio(proj_dir: str) -> str:
-    for candidate in ("voice.mp3", "audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3"):
+    for candidate in ("audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3", "voice.mp3"):
         p = os.path.join(proj_dir, candidate)
         if os.path.exists(p) and os.path.getsize(p) > 1024:
             return p
