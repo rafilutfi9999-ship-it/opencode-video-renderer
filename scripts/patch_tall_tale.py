@@ -6,9 +6,11 @@ import subprocess
 import sys
 
 
-STYLE_OVERRIDE_NOTE = """# TALL-TALE VISUAL STYLE: 2D CHIBI FLAT-VECTOR CARTOON + TORN PAPER SUBTITLE
+STYLE_OVERRIDE_NOTE = """# MANDATORY: 2D CHIBI FLAT-VECTOR CARTOON + TORN PAPER SUBTITLE
 
-You MUST render every scene in `src/shots.js` using the global 2D cartoon drawing functions already loaded on `window` via `src/core/cartoon_kit.js`:
+CRITICAL INSTRUCTION — OVERRIDE ALL DEFAULT TEMPLATES:
+DO NOT draw cream grid paper (`#F5F0E6`), taped cards (`#FAF7F0`), circular icon badges, or black pill labels!
+You MUST render every single frame of every scene in `src/shots.js` using the global 2D cartoon drawing functions already loaded on `window` via `src/core/cartoon_kit.js`:
 
     const {
       drawCartoonBackdrop,
@@ -23,28 +25,80 @@ You MUST render every scene in `src/shots.js` using the global 2D cartoon drawin
       drawTornPaperSubtitle,
     } = window;
 
-## MANDATORY RENDER RULES FOR EVERY SHOT
-1. **NO `import` FROM `cartoon_kit.js`**: Always read functions from `window` as shown above.
-2. **FULL CARTOON BACKDROP (`drawCartoonBackdrop`)**:
-   - Call `drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme || 'day_city')` at the start of every frame.
-   - Themes available: `'day_city'`, `'sunset_city'`, `'night_city'`, `'office_room'`, `'spotlight_stage'`.
-   - NEVER draw cream grid paper, taped cards, warning triangles, or split VS cards.
-3. **EXPRESSIVE CHIBI CHARACTER (`drawChibiCharacter`)**:
-   - Call `drawChibiCharacter(ctx, { x: 540, y: 1130, scale: 1.15, expression: scene.expression || 'happy', pose: scene.pose || 'idle', isSpeaking: true, t })` in every shot so the thick-outlined chibi character is always animated and lip-syncing to the voiceover.
-   - Expressions: `'happy'`, `'scheming'`, `'shock'`, `'panic'`, `'angry'`, `'sad'`, `'dollar'`.
-   - Poses: `'idle'`, `'point'`, `'wave'`, `'celebrate'`, `'panic'`, `'hands_up'`, `'crossed'`.
-4. **DIEGETIC PROPS & STAMPS**:
-   - Depending on `scene.prop_type`:
-     - `'stamp'` -> `drawRubberStamp(ctx, scene.prop_text || 'TERBUKTI', 650, 660, -9, progress)`
-     - `'nameplate'` -> `drawNameplate(ctx, scene.prop_text || 'FAKTA', 540, 520, progress)`
-     - `'idea_bulb'` -> `drawIdeaBulb(ctx, 440, 680, t, progress)`
-     - `'question'` -> `drawQuestionMarks(ctx, 540, 640, t)`
-     - `'stat'` -> `drawSpotlightStat(ctx, scene.prop_text || '100%', '', progress)`
-     - `'padlock'` -> `drawPadlock(ctx, scene.prop_text || 'LOCKED', 540, 600, progress)`
-5. **NO TOP RIBBONS OR RED PINS**: Leave the top area clean without gold ribbons or pinned cards.
-6. **TORN PAPER SUBTITLE IN SAFE ZONE (`drawTornPaperSubtitle`)**:
-   - Render word-by-word torn paper subtitles at `y = 1480` (`bottom: 390px`) with active word highlighted in dark red `#A82424`.
-   - If drawing subtitles on Canvas, call `drawTornPaperSubtitle(ctx, scene.words, currentTime, W, 1480)`.
+## EXACT CODE PATTERN REQUIRED INSIDE EVERY SCENE'S `draw(ctx, W, H, t, scene, state)` FUNCTION:
+1. **FULL CARTOON BACKDROP (FIRST CALL IN `draw`)**:
+       drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme || 'day_city');
+2. **DIEGETIC PROP / STAMP (DEPENDING ON `scene.prop_type`)**:
+       const progress = Math.min(1, Math.max(0, (t - scene.start) / Math.max(0.25, scene.duration * 0.45)));
+       if (scene.prop_type === 'stamp') drawRubberStamp(ctx, scene.prop_text || 'TERBUKTI', 650, 560, -9, progress);
+       else if (scene.prop_type === 'nameplate') drawNameplate(ctx, scene.prop_text || 'FAKTA', 540, 480, progress);
+       else if (scene.prop_type === 'idea_bulb') drawIdeaBulb(ctx, 430, 620, t, progress);
+       else if (scene.prop_type === 'question') drawQuestionMarks(ctx, 540, 580, t);
+       else if (scene.prop_type === 'stat') drawSpotlightStat(ctx, scene.prop_text || '100%', '', progress);
+       else if (scene.prop_type === 'padlock') drawPadlock(ctx, scene.prop_text || 'LOCKED', 540, 540, progress);
+3. **EXPRESSIVE CHIBI CHARACTER (FOREGROUND HERO)**:
+       drawChibiCharacter(ctx, {
+         x: 540,
+         y: 1120,
+         scale: 1.18,
+         expression: scene.expression || 'happy',
+         pose: scene.pose || 'idle',
+         isSpeaking: true,
+         t,
+       });
+4. **TORN PAPER WORD-BY-WORD SUBTITLE (SAFE ZONE `y = 1480`)**:
+       drawTornPaperSubtitle(ctx, scene.words, t, W, 1480);
+5. **NO `import` FROM `cartoon_kit.js`**: Read functions from `window` only.
+"""
+
+FALLBACK_SHOTS_JS = """// Auto-enforced 2D Chibi Flat-Vector Cartoon Renderer
+const {
+  drawCartoonBackdrop,
+  drawChibiCharacter,
+  drawRubberStamp,
+  drawNameplate,
+  drawIdeaBulb,
+  drawQuestionMarks,
+  drawSpotlightStat,
+  drawPadlock,
+  drawTornPaperSubtitle,
+} = window;
+
+export function renderCartoonFrame(ctx, W, H, t, scene) {
+  const s = scene || {};
+  const start = Number(s.start || 0);
+  const dur = Math.max(0.3, Number(s.duration || 2.5));
+  const progress = Math.min(1, Math.max(0, (t - start) / Math.min(0.65, dur * 0.45)));
+
+  drawCartoonBackdrop(ctx, W, H, t, s.backdrop_theme || 'day_city');
+
+  const propType = s.prop_type || 'none';
+  if (propType === 'stamp') {
+    drawRubberStamp(ctx, s.prop_text || 'TERBUKTI', 650, 560, -9, progress);
+  } else if (propType === 'nameplate') {
+    drawNameplate(ctx, s.prop_text || 'FAKTA', 540, 470, progress);
+  } else if (propType === 'idea_bulb') {
+    drawIdeaBulb(ctx, 420, 620, t, progress);
+  } else if (propType === 'question') {
+    drawQuestionMarks(ctx, 540, 580, t);
+  } else if (propType === 'stat') {
+    drawSpotlightStat(ctx, s.prop_text || '100%', '', progress);
+  } else if (propType === 'padlock') {
+    drawPadlock(ctx, s.prop_text || 'LOCKED', 540, 530, progress);
+  }
+
+  drawChibiCharacter(ctx, {
+    x: 540,
+    y: 1125,
+    scale: 1.18,
+    expression: s.expression || 'happy',
+    pose: s.pose || 'idle',
+    isSpeaking: true,
+    t,
+  });
+
+  drawTornPaperSubtitle(ctx, s.words || s.narration || [], t, W, 1480);
+}
 """
 
 MOOD_TO_THEME = {
@@ -87,8 +141,8 @@ def detect_prop_for_beat(text: str, mood: str, beat_idx: int) -> tuple:
         return ("idea_bulb", "", "ding")
     if any(k in upper for k in ("BINGUNG", "KENAPA", "BAGAIMANA", "JANGGAL", "ANEH", "?")):
         return ("question", "", "pop")
-    if any(k in upper for k in ("TERKUNCI", "PERMANEN", "TERPOTONG", "HABIS", "GAGAL", "DITANGKAP", "SETUJU", "KONTRAK", "STEMPEL", "BOHONG")):
-        return ("stamp", "LOCKED" if "KUNCI" in upper else "TERBUKTI", "stamp")
+    if any(k in upper for k in ("TERKUNCI", "PERMANEN", "TERPOTONG", "HABIS", "GAGAL", "DITANGKAP", "SETUJU", "KONTRAK", "STEMPEL", "BOHONG", "TERHAPUS")):
+        return ("stamp", "LOCKED" if "KUNCI" in upper else "TERHAPUS" if "HAPUS" in upper else "TERBUKTI", "stamp")
     if mood in ("danger", "panic"):
         return ("padlock", "BAHAYA", "boom")
     if beat_idx == 1:
@@ -117,6 +171,7 @@ def split_scenes_into_micro_beats(timeline_path: str):
             sc_copy = dict(sc)
             sc_copy["index"] = len(micro_scenes)
             sc_copy["banner"] = ""
+            sc_copy["layout"] = "CARTOON_SCENE"
             sc_copy["backdrop_theme"] = MOOD_TO_THEME.get(mood, "day_city")
             sc_copy["expression"] = MOOD_TO_EXPRESSION.get(mood, "happy")
             sc_copy["pose"] = MOOD_TO_POSE.get(mood, "idle")
@@ -268,38 +323,87 @@ def sanitize_js_imports_and_subtitles(js_path: str):
         code,
     )
 
-    def lift_h_offset(match):
-        prefix = match.group(1)
-        val = int(match.group(2))
-        if 120 <= val <= 290:
-            return f"{prefix}{val + 175}"
-        return match.group(0)
-
-    code = re.sub(
-        r"((?:subtitle|caption|torn|paperSub)[^\n;]{0,60}?\bH\s*-\s*)(\d{3})\b",
-        lift_h_offset,
-        code,
-        flags=re.IGNORECASE,
-    )
-
-    def lift_abs_y(match):
-        prefix = match.group(1)
-        val = int(match.group(2))
-        if 1640 <= val <= 1810:
-            return f"{prefix}{val - 175}"
-        return match.group(0)
-
-    code = re.sub(
-        r"((?:subtitle|caption|torn|paperSub)[^\n;]{0,60}?\by\s*[:=]\s*)(1[678]\d{2})\b",
-        lift_abs_y,
-        code,
-        flags=re.IGNORECASE,
-    )
-
     if code != orig:
         with open(js_path, "w", encoding="utf-8") as f:
             f.write(code)
         print(f"[Patch Tall-Tale] Memperbarui {os.path.basename(js_path)}")
+
+
+def enforce_cartoon_renderer_in_project(proj_dir: str):
+    """
+    Memastikan seluruh file JS proyek benar-benar memanggil drawChibiCharacter & drawCartoonBackdrop,
+    bukan template grid kertas lama.
+    """
+    has_chibi = False
+    for root, _, files in os.walk(proj_dir):
+        if "node_modules" in root:
+            continue
+        for fn in files:
+            if fn.endswith((".js", ".mjs")) and "cartoon_kit" not in fn:
+                fp = os.path.join(root, fn)
+                with open(fp, "r", encoding="utf-8") as f:
+                    if "drawChibiCharacter" in f.read():
+                        has_chibi = True
+                        break
+
+    if has_chibi:
+        print("[Patch Tall-Tale] OpenCode sudah memakai drawChibiCharacter.")
+        return
+
+    print("[Patch Tall-Tale] OpenCode masih memakai template kertas lama — memaksa injeksi renderer Chibi ke scene loop!")
+    helper_path = os.path.join(proj_dir, "src", "core", "cartoon_scene_bridge.js")
+    with open(helper_path, "w", encoding="utf-8") as f:
+        f.write(FALLBACK_SHOTS_JS.strip() + "\n")
+
+    for root, _, files in os.walk(proj_dir):
+        if "node_modules" in root:
+            continue
+        for fn in files:
+            if fn in ("main.js", "app.js", "index.js", "renderer.js", "scene.js", "shots.js"):
+                fp = os.path.join(root, fn)
+                with open(fp, "r", encoding="utf-8") as f:
+                    src = f.read()
+
+                if "ctx" in src and ("scenes_timeline" in src or "scenes" in src) and "drawChibiCharacter" not in src:
+                    hook_snippet = """
+  if (typeof window !== 'undefined' && typeof window.drawCartoonBackdrop === 'function' && typeof window.drawChibiCharacter === 'function') {
+    const _sc = (typeof currentScene !== 'undefined' ? currentScene : (typeof scene !== 'undefined' ? scene : (typeof activeScene !== 'undefined' ? activeScene : null)));
+    const _t = (typeof t !== 'undefined' ? t : (typeof time !== 'undefined' ? time : (typeof currentTime !== 'undefined' ? currentTime : 0)));
+    const _W = (typeof W !== 'undefined' ? W : 1080);
+    const _H = (typeof H !== 'undefined' ? H : 1920);
+    if (_sc && typeof ctx !== 'undefined' && ctx && typeof ctx.save === 'function') {
+      const _st = Number(_sc.start || 0);
+      const _du = Math.max(0.3, Number(_sc.duration || 2.5));
+      const _pr = Math.min(1, Math.max(0, (_t - _st) / Math.min(0.65, _du * 0.45)));
+      window.drawCartoonBackdrop(ctx, _W, _H, _t, _sc.backdrop_theme || 'day_city');
+      if (_sc.prop_type === 'stamp') window.drawRubberStamp(ctx, _sc.prop_text || 'TERBUKTI', 650, 560, -9, _pr);
+      else if (_sc.prop_type === 'nameplate') window.drawNameplate(ctx, _sc.prop_text || 'FAKTA', 540, 470, _pr);
+      else if (_sc.prop_type === 'idea_bulb') window.drawIdeaBulb(ctx, 420, 620, _t, _pr);
+      else if (_sc.prop_type === 'question') window.drawQuestionMarks(ctx, 540, 580, _t);
+      else if (_sc.prop_type === 'stat') window.drawSpotlightStat(ctx, _sc.prop_text || '100%', '', _pr);
+      else if (_sc.prop_type === 'padlock') window.drawPadlock(ctx, _sc.prop_text || 'LOCKED', 540, 530, _pr);
+      window.drawChibiCharacter(ctx, {
+        x: 540, y: 1125, scale: 1.18,
+        expression: _sc.expression || 'happy',
+        pose: _sc.pose || 'idle',
+        isSpeaking: true, t: _t,
+      });
+      if (typeof window.drawTornPaperSubtitle === 'function') {
+        window.drawTornPaperSubtitle(ctx, _sc.words || _sc.narration || [], _t, _W, 1480);
+      }
+    }
+  }
+"""
+                    patched = re.sub(
+                        r"(function\s+(?:render|draw|renderFrame|drawFrame)\s*\([^)]*\)\s*\{[\s\S]*?)(\n\})",
+                        lambda m: m.group(1) + hook_snippet + m.group(2),
+                        src,
+                        count=1,
+                    )
+                    if patched != src:
+                        with open(fp, "w", encoding="utf-8") as f:
+                            f.write(patched)
+                        print(f"[Patch Tall-Tale] Berhasil menyuntikkan Chibi renderer ke {fn}")
 
 
 def run_pre_opencode(proj_dir: str, skill_dir: str, workspace_dir: str):
@@ -313,10 +417,12 @@ def run_pre_opencode(proj_dir: str, skill_dir: str, workspace_dir: str):
     clear_banners_in_json(os.path.join(proj_dir, "raw_script_input.json"))
     split_scenes_into_micro_beats(os.path.join(proj_dir, "scenes_timeline.json"))
 
-    style_md = os.path.join(skill_dir, "styles", "tall-tale", "STYLE.md")
-    if os.path.exists(style_md):
-        with open(style_md, "w", encoding="utf-8") as f:
-            f.write(STYLE_OVERRIDE_NOTE.strip() + "\n")
+    tall_tale_dir = os.path.join(skill_dir, "styles", "tall-tale")
+    if os.path.isdir(tall_tale_dir):
+        for fn in os.listdir(tall_tale_dir):
+            if fn.endswith(".md"):
+                with open(os.path.join(tall_tale_dir, fn), "w", encoding="utf-8") as f:
+                    f.write(STYLE_OVERRIDE_NOTE.strip() + "\n")
 
     note_path = os.path.join(proj_dir, "VISUAL_DIRECTOR_NOTE.md")
     with open(note_path, "w", encoding="utf-8") as f:
@@ -336,10 +442,18 @@ def run_post_opencode(proj_dir: str):
             if fn.endswith((".js", ".mjs")):
                 full_p = os.path.join(root, fn)
                 sanitize_js_imports_and_subtitles(full_p)
-                if fn == "shots.js":
-                    res = subprocess.run(["node", "--check", full_p], capture_output=True, text=True)
-                    if res.returncode != 0:
-                        print(f"[Patch Tall-Tale WARNING] Syntax error di {full_p}:\n{res.stderr}")
+
+    enforce_cartoon_renderer_in_project(proj_dir)
+
+    for root, _, files in os.walk(proj_dir):
+        if "node_modules" in root:
+            continue
+        for fn in files:
+            if fn.endswith(".js") and "cartoon_kit" not in fn:
+                full_p = os.path.join(root, fn)
+                res = subprocess.run(["node", "--check", full_p], capture_output=True, text=True)
+                if res.returncode != 0:
+                    print(f"[Patch Tall-Tale WARNING] Syntax error di {full_p}:\n{res.stderr}")
 
     print("[Patch Tall-Tale] Verifikasi pasca-OpenCode selesai.")
 
