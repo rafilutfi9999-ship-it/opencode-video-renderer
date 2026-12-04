@@ -84,44 +84,60 @@ def normalize_script(out_path: str):
 
 
 def lock_script_timings(proj_dir: Path):
-    """Mengunci durasi dan narasi di script.json agar 100% identik dengan audio RVC."""
+    """Menimpa script.json bawaan contoh 1914 dengan scenes_timeline.json dari n8n + audio."""
     tl_path = proj_dir / "scenes_timeline.json"
     sc_path = proj_dir / "script.json"
-    if not tl_path.exists() or not sc_path.exists():
+    if not tl_path.exists():
         return
 
     timeline = json.loads(tl_path.read_text(encoding="utf-8"))
-    script_data = json.loads(sc_path.read_text(encoding="utf-8"))
-
-    target_list = None
-    if isinstance(script_data, list):
-        target_list = script_data
-    elif isinstance(script_data, dict):
-        for key in ("shots", "scenes", "segments", "items"):
-            if isinstance(script_data.get(key), list):
-                target_list = script_data[key]
-                break
-
-    if not target_list or len(target_list) != len(timeline):
+    if not timeline:
         return
 
-    for shot, tl in zip(target_list, timeline):
-        if not isinstance(shot, dict):
-            continue
-        shot["start"] = tl["start"]
-        shot["end"] = tl["end"]
-        if "duration" in shot or "dur" not in shot:
-            shot["duration"] = tl["duration"]
-        if "dur" in shot:
-            shot["dur"] = tl["duration"]
-        if "banner" in shot:
-            shot["banner"] = ""
-        for t_key in ("narration", "text", "voiceover", "caption"):
-            if t_key in shot and isinstance(shot[t_key], str):
-                shot[t_key] = tl["narration"]
+    existing = None
+    if sc_path.exists():
+        try:
+            existing = json.loads(sc_path.read_text(encoding="utf-8"))
+        except Exception:
+            existing = None
 
-    sc_path.write_text(json.dumps(script_data, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("Timing & narasi script.json berhasil dikunci 1:1 dengan audio RVC.")
+    shots_payload = []
+    for tl in timeline:
+        shots_payload.append({
+            "id": f"shot_{tl['index'] + 1}",
+            "index": tl["index"],
+            "stage": tl.get("stage", ""),
+            "start": tl["start"],
+            "end": tl["end"],
+            "duration": tl["duration"],
+            "dur": tl["duration"],
+            "narration": tl["narration"],
+            "text": tl["narration"],
+            "voiceover": tl["narration"],
+            "caption": tl["narration"],
+            "words": tl.get("words", []),
+            "layout": "CARTOON_SCENE",
+            "mood": tl.get("mood", "curious"),
+            "backdrop_theme": tl.get("backdrop_theme", "day_city"),
+            "camera_angle": tl.get("camera_angle", "medium_shot"),
+            "expression": tl.get("expression", "happy"),
+            "pose": tl.get("pose", "idle"),
+            "visual_effect": tl.get("visual_effect", "none"),
+            "prop_type": tl.get("prop_type", "none"),
+            "prop_text": tl.get("prop_text", ""),
+            "sfx_cue": tl.get("sfx_cue", "whoosh"),
+        })
+
+    if isinstance(existing, dict):
+        if "scenes" in existing and "shots" not in existing:
+            existing["scenes"] = shots_payload
+        else:
+            existing["shots"] = shots_payload
+        sc_path.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
+    else:
+        sc_path.write_text(json.dumps(shots_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    print(f"script.json berhasil ditimpa penuh dengan {len(shots_payload)} adegan dari n8n.")
 
 
 def run_opencode():
@@ -132,20 +148,23 @@ def run_opencode():
     workspace_dir = Path(os.environ.get("GITHUB_WORKSPACE", "."))
     patch_script = workspace_dir / "scripts" / "patch_tall_tale.py"
 
-    # Jalankan pre-patch untuk menyalin cartoon_kit.js & memecah micro-shot sebelum OpenCode bekerja
+    # 1. Pecah micro-shot & salin cartoon_kit.js sebelum OpenCode bekerja
     if patch_script.exists():
         subprocess.run(
             [sys.executable, str(patch_script), "pre", str(proj_dir), str(skill_dir)],
             check=False,
         )
 
+    # 2. Timpa script.json bawaan template (cerita contoh 1914) SEBELUM OpenCode membacanya
+    lock_script_timings(proj_dir)
+
     prompt = f"""Baca {skill_dir}/SKILL.md, {proj_dir}/VISUAL_DIRECTOR_NOTE.md, {proj_dir}/scenes_timeline.json, {proj_dir}/raw_script_input.json, {proj_dir}/script.json, {proj_dir}/src/core/kit.js, {proj_dir}/src/core/cartoon_kit.js, dan {proj_dir}/tools/mix.py.
 
 KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMATIK:
 1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json):
-   - Pastikan jumlah shot persis sama dengan jumlah adegan di {proj_dir}/scenes_timeline.json.
-   - Salin persis nilai 'start', 'end', 'duration', 'backdrop_theme', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan teks 'narration' dari scenes_timeline.json.
-   - DILARANG memasukkan nomor adegan ("ADEGAN 1", dll.) atau teks pil hitam ke dalam visual maupun captions.
+   - HAPUS total sisa cerita contoh bawaan (misalnya cerita 1914 Idaho / mail / stamps) jika masih ada!
+   - Gunakan 100% adegan bahasa Indonesia dari {proj_dir}/scenes_timeline.json (jumlah shot wajib sama persis).
+   - Salin persis nilai 'start', 'end', 'duration', 'backdrop_theme', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan 'narration' dari scenes_timeline.json.
 2. RAKIT VISUAL 2D CHIBI FLAT-VECTOR CARTOON ({proj_dir}/src/shots.js):
    - DILARANG KERAS mengimpor atau memakai `paper_kit.js`, kartu kertas krem (`#F3EAD8` / `#FAF7F0`), selotip washi, ikon lingkaran, atau pil teks hitam!
    - DILARANG menulis `import ... from './core/cartoon_kit.js'` (karena `cartoon_kit.js` dimuat via tag `<script>` di `index.html`). Baca langsung fungsi global dari `window`:
@@ -157,7 +176,7 @@ KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMA
      d. Subtitle kertas sobek per kata di zona aman bawah: `drawTornPaperSubtitle(ctx, scene.words, t, W, 1480);`
    - Bebas `Math.random()` agar deterministik di setiap frame.
 3. AUDIO RVC ({proj_dir}/tools/mix.py):
-   - Pastikan mix.py memakai {proj_dir}/voiceover_rvc.mp3 (atau voice.mp3) sebagai audio narasi utama.
+   - Pastikan mix.py memakai {proj_dir}/voice.mp3 atau {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.
 4. VALIDASI:
    - Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."""
 
