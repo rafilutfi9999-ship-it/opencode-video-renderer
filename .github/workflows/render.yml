@@ -118,7 +118,14 @@ jobs:
           fi
 
           if [ -s "voice.mp3" ]; then
+            cp -f "voice.mp3" "$PROJ_DIR/voice.mp3"
+            cp -f "voice.mp3" "$PROJ_DIR/narration.mp3"
             cp -f "voice.mp3" "$PROJ_DIR/voiceover_rvc.mp3"
+            ffmpeg -y -i "voice.mp3" "$PROJ_DIR/voice.wav"
+            echo "Durasi vokal siap mix: $(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$PROJ_DIR/voice.mp3")s"
+          else
+            echo "ERROR: voice.mp3 gagal dibuat oleh audio_mastering.py!"
+            exit 1
           fi
 
       - name: Susun Naskah & Shots Animasi via OpenCode
@@ -148,6 +155,26 @@ jobs:
             FOUND_MP4=`find . -maxdepth 3 -name "*.mp4" -type f | head -n 1`
             if [ -n "$FOUND_MP4" ] && [ -s "$FOUND_MP4" ]; then
               cp -f "$FOUND_MP4" "$GITHUB_WORKSPACE/video_final.mp4"
+            fi
+          fi
+
+          # Pengaman: jika video belum punya stream audio atau mix gagal, tempelkan audio hasil mix / vokal langsung
+          AUDIO_SRC=""
+          for cand in "audio_mix.mp3" "audio_mix.wav" "final_audio.mp3" "mix.mp3" "voiceover_rvc.mp3" "voice.mp3"; do
+            if [ -s "$cand" ]; then
+              AUDIO_SRC="$cand"
+              break
+            fi
+          done
+
+          if [ -n "$AUDIO_SRC" ] && [ -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
+            HAS_AUDIO=$(ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 "$GITHUB_WORKSPACE/video_final.mp4" | head -n 1)
+            if [ -z "$HAS_AUDIO" ]; then
+              echo "Menempelkan $AUDIO_SRC ke video_final.mp4..."
+              ffmpeg -y -i "$GITHUB_WORKSPACE/video_final.mp4" -i "$AUDIO_SRC" \
+                -c:v copy -c:a aac -b:a 192k -shortest \
+                "$GITHUB_WORKSPACE/video_final_muxed.mp4" && \
+                mv -f "$GITHUB_WORKSPACE/video_final_muxed.mp4" "$GITHUB_WORKSPACE/video_final.mp4"
             fi
           fi
 
