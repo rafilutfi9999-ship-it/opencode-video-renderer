@@ -20,21 +20,45 @@ DEFAULT_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
 
 
 def resolve_timeline_path(raw_path: str) -> Path:
-    candidates = [
-        Path(raw_path),
-        Path("scenes_timeline.json"),
-        Path("output/scenes_timeline.json"),
-        Path("data/scenes_timeline.json"),
-        Path("temp/scenes_timeline.json"),
-        Path("work/scenes_timeline.json"),
+    p_raw = Path(raw_path)
+    if p_raw.exists():
+        return p_raw
+
+    common_names = [
+        "scenes_timeline.json",
+        "storyboard.json",
+        "scenes.json",
+        "timeline.json",
+        "normalized_storyboard.json",
+        "script_normalized.json",
     ]
-    for p in candidates:
-        if p.exists():
-            return p
-    found = list(Path(".").rglob("scenes_timeline.json"))
-    if found:
-        return found[0]
-    return Path(raw_path)
+    for name in common_names:
+        for base in [Path("."), Path("output"), Path("data"), Path("temp"), Path("work")]:
+            cand = base / name
+            if cand.exists():
+                return cand
+
+    ignored = {"package.json", "package-lock.json", "tsconfig.json", "opencode.json"}
+    json_files = [
+        f
+        for f in Path(".").rglob("*.json")
+        if f.name.lower() not in ignored and "node_modules" not in f.parts
+    ]
+    json_files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+
+    for jf in json_files:
+        try:
+            data = json.loads(jf.read_text(encoding="utf-8"))
+            if isinstance(data, list) and len(data) > 0 and isinstance(data[0], dict):
+                return jf
+            if isinstance(data, dict) and isinstance(data.get("scenes"), list):
+                return jf
+        except Exception:
+            continue
+
+    raise FileNotFoundError(
+        f"File timeline JSON tidak ditemukan. File JSON yang ada di workspace: {[str(x) for x in json_files]}"
+    )
 
 
 def get_audio_duration(audio_path: Path) -> float:
