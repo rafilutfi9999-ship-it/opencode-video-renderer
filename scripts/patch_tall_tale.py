@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 # scripts/patch_tall_tale.py
-# Validasi aset storyboard & suntikkan cartoon_kit.js v3.5 ke proyek render
+# Dipanggil oleh workflow_utils.py:
+#   - pre <proj_dir> <skill_dir>
+#   - post <proj_dir>
 
-import argparse
 import json
 import re
 import shutil
+import sys
 from pathlib import Path
 
 VALID_THEMES = {
@@ -72,7 +74,6 @@ VALID_HELD_ITEMS = {
 }
 
 VALID_CAMERA_ANGLES = {"wide_shot", "medium_shot", "close_up", "dutch_tilt"}
-
 VALID_EXPRESSIONS = {
     "happy",
     "scheming",
@@ -84,7 +85,6 @@ VALID_EXPRESSIONS = {
     "eyes_closed",
     "sweat_smile",
 }
-
 VALID_POSES = {
     "idle",
     "point",
@@ -96,7 +96,6 @@ VALID_POSES = {
     "pray",
     "offer",
 }
-
 VALID_VISUAL_EFFECTS = {
     "none",
     "sweat_drop",
@@ -105,7 +104,6 @@ VALID_VISUAL_EFFECTS = {
     "shock_lines",
     "smoke_puff",
 }
-
 VALID_PROP_TYPES = {
     "none",
     "stamp",
@@ -115,7 +113,6 @@ VALID_PROP_TYPES = {
     "stat",
     "padlock",
 }
-
 VALID_STAGES = {"HOOK", "SETUP", "KONFLIK", "KLIMAKS", "ENDING"}
 
 COSTUME_ALIASES = {
@@ -139,48 +136,6 @@ COSTUME_ALIASES = {
 }
 
 
-def resolve_timeline_path(raw_path: str) -> Path:
-    p_raw = Path(raw_path)
-    if p_raw.exists():
-        return p_raw
-
-    common_names = [
-        "scenes_timeline.json",
-        "storyboard.json",
-        "scenes.json",
-        "timeline.json",
-        "normalized_storyboard.json",
-        "script_normalized.json",
-    ]
-    for name in common_names:
-        for base in [Path("."), Path("output"), Path("data"), Path("temp"), Path("work")]:
-            cand = base / name
-            if cand.exists():
-                return cand
-
-    ignored = {"package.json", "package-lock.json", "tsconfig.json", "opencode.json"}
-    json_files = [
-        f
-        for f in Path(".").rglob("*.json")
-        if f.name.lower() not in ignored and "node_modules" not in f.parts
-    ]
-    json_files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
-
-    for jf in json_files:
-        try:
-            data = json.loads(jf.read_text(encoding="utf-8"))
-            if isinstance(data, list) and len(data) > 0 and isinstance(data[0], dict):
-                return jf
-            if isinstance(data, dict) and isinstance(data.get("scenes"), list):
-                return jf
-        except Exception:
-            continue
-
-    raise FileNotFoundError(
-        f"File timeline JSON tidak ditemukan. File JSON yang ada di workspace: {[str(x) for x in json_files]}"
-    )
-
-
 def clean_key(val, default: str) -> str:
     if val is None:
         return default
@@ -190,6 +145,7 @@ def clean_key(val, default: str) -> str:
 
 def sanitize_scene(scene: dict, index: int) -> dict:
     item = dict(scene)
+    item["index"] = int(item.get("index", index))
 
     stage = str(item.get("stage") or "SETUP").strip().upper()
     item["stage"] = stage if stage in VALID_STAGES else "SETUP"
@@ -234,66 +190,50 @@ def sanitize_scene(scene: dict, index: int) -> dict:
     item["prop_type"] = prop_type if prop_type in VALID_PROP_TYPES else "none"
 
     raw_prop_text = str(item.get("prop_text") or "").strip().upper()
-    if item["prop_type"] in {"none", "question"}:
-        item["prop_text"] = ""
-    else:
-        item["prop_text"] = raw_prop_text[:14]
+    item["prop_text"] = "" if item["prop_type"] in {"none", "question"} else raw_prop_text[:14]
 
-    item.setdefault("scene_index", index)
     return item
 
 
-def sanitize_timeline(timeline_path: Path) -> None:
-    if not timeline_path.exists():
-        print(f"[patch_tall_tale] File timeline tidak ditemukan: {timeline_path}")
+def sanitize_json_file(json_path: Path) -> None:
+    if not json_path.exists():
         return
-
-    data = json.loads(timeline_path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(json_path.read_text(encoding="utf-8"))
+    except Exception:
+        return
 
     if isinstance(data, list):
-        sanitized = [sanitize_scene(sc, i) for i, sc in enumerate(data)]
-        timeline_path.write_text(
-            json.dumps(sanitized, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        print(f"[patch_tall_tale] Berhasil validasi {len(sanitized)} adegan di {timeline_path}.")
-        return
-
-    if isinstance(data, dict):
-        scenes = data.get("scenes")
-        if isinstance(scenes, list):
-            data["scenes"] = [sanitize_scene(sc, i) for i, sc in enumerate(scenes)]
-            timeline_path.write_text(
-                json.dumps(data, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
-            print(f"[patch_tall_tale] Berhasil validasi {len(data['scenes'])} adegan di {timeline_path}.")
-        else:
-            print("[patch_tall_tale] Key 'scenes' tidak ditemukan di timeline JSON.")
+        sanitized = [sanitize_scene(sc, i) for i, sc in enumerate(data) if isinstance(sc, dict)]
+        json_path.write_text(json.dumps(sanitized, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif isinstance(data, dict):
+        changed = False
+        for key in ("scenes", "shots"):
+            if isinstance(data.get(key), list):
+                data[key] = [
+                    sanitize_scene(sc, i) for i, sc in enumerate(data[key]) if isinstance(sc, dict)
+                ]
+                changed = True
+        if changed:
+            json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def inject_cartoon_kit(project_dir: Path, kit_source: Path) -> None:
+def inject_cartoon_kit(proj_dir: Path, kit_source: Path) -> None:
     if not kit_source.exists():
         raise FileNotFoundError(f"cartoon_kit.js tidak ditemukan di: {kit_source}")
 
-    project_dir.mkdir(parents=True, exist_ok=True)
-    target_dirs = [project_dir]
-    if (project_dir / "src").is_dir():
-        target_dirs.append(project_dir / "src")
-    if (project_dir / "public").is_dir():
-        target_dirs.append(project_dir / "public")
+    core_dir = proj_dir / "src" / "core"
+    core_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(kit_source, core_dir / "cartoon_kit.js")
+    shutil.copy2(kit_source, proj_dir / "cartoon_kit.js")
+    if (proj_dir / "public").is_dir():
+        shutil.copy2(kit_source, proj_dir / "public" / "cartoon_kit.js")
 
-    for d in target_dirs:
-        dest = d / "cartoon_kit.js"
-        if dest.resolve() != kit_source.resolve():
-            shutil.copy2(kit_source, dest)
-            print(f"[patch_tall_tale] Disalin ke: {dest}")
+    html_files = list(proj_dir.glob("*.html"))
+    if (proj_dir / "public").is_dir():
+        html_files.extend((proj_dir / "public").glob("*.html"))
 
-    html_files = list(project_dir.glob("*.html"))
-    if (project_dir / "public").is_dir():
-        html_files.extend((project_dir / "public").glob("*.html"))
-
-    script_tag = '<script src="cartoon_kit.js"></script>'
+    script_tag = '<script src="./src/core/cartoon_kit.js"></script>'
     for html_file in html_files:
         content = html_file.read_text(encoding="utf-8")
         if "cartoon_kit.js" in content:
@@ -318,52 +258,67 @@ def inject_cartoon_kit(project_dir: Path, kit_source: Path) -> None:
         print(f"[patch_tall_tale] Tag cartoon_kit.js disuntikkan ke: {html_file}")
 
 
+def write_director_note(proj_dir: Path) -> None:
+    note_path = proj_dir / "VISUAL_DIRECTOR_NOTE.md"
+    note_path.write_text(
+        "# VISUAL DIRECTOR NOTE (2D Chibi Flat-Vector Cartoon Engine v3.5)\n\n"
+        "- Gunakan hanya fungsi global dari `window`: `drawCartoonBackdrop`, `drawChibiCharacter`, "
+        "`drawRubberStamp`, `drawNameplate`, `drawIdeaBulb`, `drawQuestionMarks`, "
+        "`drawSpotlightStat`, `drawPadlock`, `drawSparkle`, `drawTornPaperSubtitle`.\n"
+        "- Dilarang memakai `import ... from './core/cartoon_kit.js'` karena sudah dimuat lewat `<script>` di `index.html`.\n"
+        "- `backdrop_theme` tersedia (19): `minimarket`, `minimarket_exterior`, `cafe_room`, `restaurant_room`, "
+        "`hospital_clinic`, `bank_atm`, `bedroom`, `office_room`, `teras_kos`, `bengkel_motor`, "
+        "`warung_kelontong`, `barbershop`, `classroom`, `gym_room`, `street_road`, `day_city`, "
+        "`sunset_city`, `night_city`, `spotlight_stage`.\n"
+        "- `npc_costume` tersedia (14): `parkir`, `kasir`, `satpam`, `bos`, `teman`, `pelayan`, "
+        "`kurir`, `dokter`, `teller`, `ibu_kos`, `montir`, `barber`, `dosen`, `warga`.\n"
+        "- `held_item` tersedia (16): `none`, `shopping_bag`, `money`, `phone`, `ticket`, `files`, "
+        "`coffee_cup`, `food_box`, `clipboard`, `card`, `key`, `gift_box`, `helmet`, `laptop`, "
+        "`es_teh`, `buku`, `payung`.\n",
+        encoding="utf-8",
+    )
+
+
+def sanitize_shots_js(proj_dir: Path) -> None:
+    shots_js = proj_dir / "src" / "shots.js"
+    if not shots_js.exists():
+        return
+    code = shots_js.read_text(encoding="utf-8")
+    if "cartoon_kit.js" in code and re.search(r"^\s*import\s+.*cartoon_kit\.js.*$", code, flags=re.MULTILINE):
+        replacement = (
+            "const { drawCartoonBackdrop, drawChibiCharacter, drawRubberStamp, drawNameplate, "
+            "drawIdeaBulb, drawQuestionMarks, drawSpotlightStat, drawPadlock, drawSparkle, "
+            "drawTornPaperSubtitle } = window;"
+        )
+        code = re.sub(
+            r"^\s*import\s+.*cartoon_kit\.js.*;?\s*$",
+            replacement,
+            code,
+            flags=re.MULTILINE,
+        )
+        shots_js.write_text(code, encoding="utf-8")
+        print("[patch_tall_tale] Konversi ES import cartoon_kit.js -> window global di src/shots.js")
+
+
 def main() -> None:
     script_dir = Path(__file__).resolve().parent
-    default_kit = script_dir / "cartoon_kit.js"
+    kit_source = script_dir / "cartoon_kit.js"
 
-    parser = argparse.ArgumentParser(description="Patch & validasi pipeline Tall-Tale 2D")
-    parser.add_argument(
-        "pos_timeline",
-        nargs="?",
-        default=None,
-        help="Path posisional ke scenes_timeline.json (opsional)",
-    )
-    parser.add_argument(
-        "--timeline",
-        "--input",
-        "-i",
-        dest="timeline",
-        default="scenes_timeline.json",
-        help="Path ke file scenes_timeline.json",
-    )
-    parser.add_argument(
-        "--project-dir",
-        "--dir",
-        "-d",
-        dest="project_dir",
-        default=None,
-        help="Folder proyek tempat HTML/JS dirender",
-    )
-    parser.add_argument(
-        "--kit",
-        default=str(default_kit),
-        help="Path sumber file cartoon_kit.js",
-    )
-    args, _ = parser.parse_known_args()
+    mode = sys.argv[1] if len(sys.argv) > 1 else "pre"
+    proj_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(".")
 
-    chosen_timeline = args.pos_timeline if args.pos_timeline else args.timeline
-    timeline_path = resolve_timeline_path(chosen_timeline)
-
-    if args.project_dir:
-        proj_dir = Path(args.project_dir)
-    elif timeline_path.exists() and timeline_path.parent != Path("."):
-        proj_dir = timeline_path.parent
-    else:
-        proj_dir = Path(".")
-
-    sanitize_timeline(timeline_path)
-    inject_cartoon_kit(proj_dir, Path(args.kit))
+    if mode == "pre":
+        sanitize_json_file(proj_dir / "scenes_timeline.json")
+        sanitize_json_file(proj_dir / "script.json")
+        inject_cartoon_kit(proj_dir, kit_source)
+        write_director_note(proj_dir)
+        print(f"[patch_tall_tale] Pre-patch selesai untuk {proj_dir}")
+    elif mode == "post":
+        inject_cartoon_kit(proj_dir, kit_source)
+        sanitize_shots_js(proj_dir)
+        sanitize_json_file(proj_dir / "scenes_timeline.json")
+        sanitize_json_file(proj_dir / "script.json")
+        print(f"[patch_tall_tale] Post-patch selesai untuk {proj_dir}")
 
 
 if __name__ == "__main__":
