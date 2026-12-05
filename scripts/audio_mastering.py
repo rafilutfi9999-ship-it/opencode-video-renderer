@@ -17,9 +17,9 @@ ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
 ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "").strip()
 ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2").strip()
 
-# Konfigurasi Edge-TTS + RVC (Ritme cepat & nada hidup untuk Shorts)
+# Konfigurasi Edge-TTS + RVC (Ritme jelas & tidak terburu-buru di akhir kalimat)
 VOICE_NAME = "id-ID-ArdiNeural"
-TTS_RATE = "+16%"
+TTS_RATE = "+12%"
 TTS_PITCH = "+2Hz"
 FINAL_VOICE = "voice.mp3"
 TIMELINE_OUTPUT = "scenes_timeline.json"
@@ -31,11 +31,27 @@ RVC_FILTER_RADIUS = 3
 RVC_RMS_MIX_RATE = 0.25
 RVC_PROTECT = 0.33
 
-SENTENCE_PAUSE_SEC = 0.08
-SCENE_PAUSE_SEC = 0.15
-TAIL_SILENCE_SEC = 0.50
+SENTENCE_PAUSE_SEC = 0.09
+SCENE_PAUSE_SEC = 0.14
+TAIL_SILENCE_SEC = 0.45
 
+# Perbaikan ejaan & typo otomatis untuk teks tampilan (subtitle)
+TYPO_FIX_MAP = {
+    r"\binget\b": "ingat",
+    r"\btian\b": "tiang",
+    r"\bihlas\b": "ikhlas",
+    r"\bkarna\b": "karena",
+    r"\bgimana\b": "bagaimana",
+    r"\bkenapa\b": "kenapa",
+}
+
+# Kamus pelafalan fonetik khusus mesin TTS agar kata Indonesia & serapan terbaca jelas
 PHONETIC_MAP = {
+    r"\buang\b": "u-ang",
+    r"\bikhlas\b": "ih-las",
+    r"\bkhawatir\b": "kawatir",
+    r"\bakhirnya\b": "akirnya",
+    r"\bmakanya\b": "maka-nya",
     r"\be-commerce\b": "i komers",
     r"\becommerce\b": "i komers",
     r"\be-wallet\b": "i wolet",
@@ -101,6 +117,8 @@ def clean_narration_text(text: str) -> str:
         text.strip(),
         flags=re.IGNORECASE
     )
+    for pattern, repl in TYPO_FIX_MAP.items():
+        text = re.sub(pattern, repl, text, flags=re.IGNORECASE)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -155,6 +173,8 @@ def parse_script_input(raw_text: str) -> list:
                     "layout": "CARTOON_SCENE",
                     "mood": "curious",
                     "backdrop_theme": "day_city",
+                    "actor_role": "main",
+                    "npc_costume": "warga",
                     "camera_angle": "medium_shot",
                     "expression": "happy",
                     "pose": "idle",
@@ -188,6 +208,8 @@ def parse_script_input(raw_text: str) -> list:
             "layout": "CARTOON_SCENE",
             "mood": str(item.get("mood") or sb.get("mood") or "curious").lower().strip(),
             "backdrop_theme": str(item.get("backdrop_theme") or "day_city").lower().strip(),
+            "actor_role": str(item.get("actor_role") or "main").lower().strip(),
+            "npc_costume": str(item.get("npc_costume") or "warga").lower().strip(),
             "camera_angle": str(item.get("camera_angle") or "medium_shot").lower().strip(),
             "expression": str(item.get("expression") or "happy").lower().strip(),
             "pose": str(item.get("pose") or "idle").lower().strip(),
@@ -199,6 +221,10 @@ def parse_script_input(raw_text: str) -> list:
             "visual": str(item.get("visual") or "").strip(),
             "highlight": [str(w).lower().strip() for w in item.get("highlight", []) if str(w).strip()],
         })
+
+    # Hapus tanda titik di kalimat paling terakhir agar sambungan looping ke HOOK tetap mulus
+    if scenes:
+        scenes[-1]["narration"] = re.sub(r"[.]+$", "", scenes[-1]["narration"]).strip()
 
     return scenes
 
@@ -214,6 +240,8 @@ def build_timeline_entry(sc_i: int, sc_start: float, sc_end: float, sc: dict, sc
         "layout": "CARTOON_SCENE",
         "mood": sc.get("mood", "curious"),
         "backdrop_theme": sc.get("backdrop_theme", "day_city"),
+        "actor_role": sc.get("actor_role", "main"),
+        "npc_costume": sc.get("npc_costume", "warga"),
         "camera_angle": sc.get("camera_angle", "medium_shot"),
         "expression": sc.get("expression", "happy"),
         "pose": sc.get("pose", "idle"),
