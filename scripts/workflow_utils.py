@@ -13,7 +13,7 @@ def setup_opencode():
     cfg_dir.mkdir(parents=True, exist_ok=True)
     (cfg_dir / "opencode.json").write_text(
         json.dumps(
-            {"$schema": "https://opencode.ai/config.json", "permission": "allow"},
+            {"$schema": "[https://opencode.ai/config.json](https://opencode.ai/config.json)", "permission": "allow"},
             indent=2,
         ),
         encoding="utf-8",
@@ -107,6 +107,7 @@ def lock_script_timings(proj_dir: Path):
             "id": f"shot_{tl['index'] + 1}",
             "index": tl["index"],
             "stage": tl.get("stage", ""),
+            "is_stage_change": tl.get("is_stage_change", False),
             "start": tl["start"],
             "end": tl["end"],
             "duration": tl["duration"],
@@ -119,13 +120,15 @@ def lock_script_timings(proj_dir: Path):
             "layout": "CARTOON_SCENE",
             "mood": tl.get("mood", "curious"),
             "backdrop_theme": tl.get("backdrop_theme", "day_city"),
+            "actor_role": tl.get("actor_role", "main"),
+            "npc_costume": tl.get("npc_costume", "warga"),
             "camera_angle": tl.get("camera_angle", "medium_shot"),
             "expression": tl.get("expression", "happy"),
             "pose": tl.get("pose", "idle"),
             "visual_effect": tl.get("visual_effect", "none"),
             "prop_type": tl.get("prop_type", "none"),
             "prop_text": tl.get("prop_text", ""),
-            "sfx_cue": tl.get("sfx_cue", "whoosh"),
+            "sfx_cue": tl.get("sfx_cue", "none"),
         })
 
     if isinstance(existing, dict):
@@ -140,7 +143,7 @@ def lock_script_timings(proj_dir: Path):
     raw_in = proj_dir / "raw_script_input.json"
     raw_in.write_text(json.dumps({"scenes": shots_payload}, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"script.json & raw_script_input.json berhasil ditimpa penuh dengan {len(shots_payload)} micro-shot.")
+    print(f"script.json & raw_script_input.json berhasil ditimpa penuh dengan {len(shots_payload)} shot sinkron.")
 
 
 def run_opencode():
@@ -163,8 +166,8 @@ def run_opencode():
 KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMATIK:
 1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json):
    - HAPUS total sisa cerita contoh bawaan jika masih ada!
-   - Gunakan 100% micro-shot bahasa Indonesia dari {proj_dir}/scenes_timeline.json (jumlah shot wajib sama persis dengan jumlah elemen di scenes_timeline.json).
-   - Salin persis nilai 'start', 'end', 'duration', 'backdrop_theme', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan 'narration' dari scenes_timeline.json.
+   - Gunakan 100% shot bahasa Indonesia dari {proj_dir}/scenes_timeline.json (jumlah shot wajib sama persis dengan jumlah elemen di scenes_timeline.json).
+   - Salin persis nilai 'index', 'start', 'end', 'duration', 'backdrop_theme', 'actor_role', 'npc_costume', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan 'narration' dari scenes_timeline.json.
 2. RAKIT VISUAL 2D CHIBI FLAT-VECTOR CARTOON ({proj_dir}/src/shots.js):
    - DILARANG KERAS mengimpor atau memakai `paper_kit.js`, kartu kertas krem (`#F3EAD8` / `#FAF7F0`), selotip washi, ikon lingkaran, atau pil teks hitam!
    - DILARANG menulis `import ... from './core/cartoon_kit.js'` (karena `cartoon_kit.js` dimuat via tag `<script>` di `index.html`). Baca langsung fungsi global dari `window`:
@@ -172,7 +175,7 @@ KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMA
    - Di dalam setiap fungsi `draw(ctx, W, H, t, scene, state)` pada `src/shots.js`, WAJIB jalankan urutan 4 lapis ini:
      a. Latar penuh: `drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme || 'day_city');`
      b. Properti cerita: hitung `const progress = Math.min(1, Math.max(0, (t - scene.start) / Math.max(0.25, scene.duration * 0.45)));` lalu gambar properti sesuai `scene.prop_type` (`stamp` -> `drawRubberStamp`, `nameplate` -> `drawNameplate`, `idea_bulb` -> `drawIdeaBulb`, `question` -> `drawQuestionMarks`, `stat` -> `drawSpotlightStat`, `padlock` -> `drawPadlock`).
-     c. Karakter Chibi utama: panggil `drawChibiCharacter(ctx, {{ x: 540, y: 1120, scale: 1.18, cameraAngle: scene.camera_angle || 'medium_shot', visualEffect: scene.visual_effect || 'none', expression: scene.expression || 'happy', pose: scene.pose || 'idle', isSpeaking: true, t }});`
+     c. Panggung 2-Actor Chibi: panggil `drawChibiCharacter(ctx, {{ x: 540, y: 1125, scale: 1.18, sceneIndex: scene.index || 0, sceneStart: scene.start || 0, cameraAngle: scene.camera_angle || 'medium_shot', visualEffect: scene.visual_effect || 'none', expression: scene.expression || 'happy', pose: scene.pose || 'idle', actorRole: scene.actor_role || 'main', npcCostume: scene.npc_costume || 'warga', words: scene.words || [], isSpeaking: true, t }});`
      d. Subtitle kertas sobek per 4 kata di zona aman bawah: `drawTornPaperSubtitle(ctx, scene.words, t, W, 1480);`
    - Bebas `Math.random()` agar deterministik di setiap frame.
 3. AUDIO RVC ({proj_dir}/tools/mix.py):
