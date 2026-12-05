@@ -4,7 +4,6 @@ import re
 import subprocess
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
 
@@ -13,7 +12,7 @@ def setup_opencode():
     cfg_dir.mkdir(parents=True, exist_ok=True)
     (cfg_dir / "opencode.json").write_text(
         json.dumps(
-            {"$schema": "[https://opencode.ai/config.json](https://opencode.ai/config.json)", "permission": "allow"},
+            {"$schema": "https://opencode.ai/config.json", "permission": "allow"},
             indent=2,
         ),
         encoding="utf-8",
@@ -68,7 +67,6 @@ def normalize_script(out_path: str):
 
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
 
-    # Quality Gate: Tolak jika JSON dari Sutradara Storyboard terpotong di tengah jalan!
     if raw.startswith("{") or raw.startswith("[") or '"scenes"' in raw:
         try:
             data = json.loads(raw)
@@ -179,23 +177,23 @@ def run_opencode():
 
 KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMATIK:
 1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json):
-   - HAPUS total sisa cerita contoh bawaan jika masih ada!
-   - Gunakan 100% shot bahasa Indonesia dari {proj_dir}/scenes_timeline.json (jumlah shot wajib sama persis dengan jumlah elemen di scenes_timeline.json).
-   - Salin persis nilai 'index', 'start', 'end', 'duration', 'backdrop_theme', 'actor_role', 'active_speaker', 'npc_costume', 'npc_expression', 'npc_pose', 'held_item', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan 'narration' dari scenes_timeline.json.
+  - HAPUS total sisa cerita contoh bawaan jika masih ada!
+  - Gunakan 100% shot bahasa Indonesia dari {proj_dir}/scenes_timeline.json (jumlah shot wajib sama persis dengan jumlah elemen di scenes_timeline.json).
+  - Salin persis nilai 'index', 'start', 'end', 'duration', 'backdrop_theme', 'actor_role', 'active_speaker', 'npc_costume', 'npc_expression', 'npc_pose', 'held_item', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan 'narration' dari scenes_timeline.json.
 2. RAKIT VISUAL 2D CHIBI FLAT-VECTOR CARTOON ({proj_dir}/src/shots.js):
-   - DILARANG KERAS mengimpor atau memakai `paper_kit.js`, kartu kertas krem (`#F3EAD8` / `#FAF7F0`), selotip washi, ikon lingkaran, atau pil teks hitam!
-   - DILARANG menulis `import ... from './core/cartoon_kit.js'` (karena `cartoon_kit.js` dimuat via tag `<script>` di `index.html`). Baca langsung fungsi global dari `window`:
+  - DILARANG KERAS mengimpor atau memakai `paper_kit.js`, kartu kertas krem (`#F3EAD8` / `#FAF7F0`), selotip washi, ikon lingkaran, atau pil teks hitam!
+  - DILARANG menulis `import ... from './core/cartoon_kit.js'` (karena `cartoon_kit.js` dimuat via tag `<script>` di `index.html`). Baca langsung fungsi global dari `window`:
      `const {{ drawCartoonBackdrop, drawChibiCharacter, drawRubberStamp, drawNameplate, drawIdeaBulb, drawQuestionMarks, drawSpotlightStat, drawPadlock, drawSparkle, drawTornPaperSubtitle }} = window;`
-   - Di dalam setiap fungsi `draw(ctx, W, H, t, scene, state)` pada `src/shots.js`, WAJIB jalankan urutan 4 lapis ini:
+  - Di dalam setiap fungsi `draw(ctx, W, H, t, scene, state)` pada `src/shots.js`, WAJIB jalankan urutan 4 lapis ini:
      a. Latar penuh: `drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme || 'day_city');`
      b. Properti cerita: hitung `const progress = Math.min(1, Math.max(0, (t - scene.start) / Math.max(0.25, scene.duration * 0.45)));` lalu gambar properti sesuai `scene.prop_type` (`stamp` -> `drawRubberStamp`, `nameplate` -> `drawNameplate`, `idea_bulb` -> `drawIdeaBulb`, `question` -> `drawQuestionMarks`, `stat` -> `drawSpotlightStat`, `padlock` -> `drawPadlock`).
      c. Panggung 2-Actor Chibi: panggil `drawChibiCharacter(ctx, {{ x: 540, y: 1090, scale: 1.18, sceneIndex: scene.index || 0, sceneStart: scene.start || 0, cameraAngle: scene.camera_angle || 'medium_shot', visualEffect: scene.visual_effect || 'none', expression: scene.expression || 'happy', pose: scene.pose || 'idle', actorRole: scene.actor_role || 'main', activeSpeaker: scene.active_speaker || 'main', npcCostume: scene.npc_costume || 'warga', npcExpression: scene.npc_expression || 'happy', npcPose: scene.npc_pose || 'idle', heldItem: scene.held_item || 'none', words: scene.words || [], isSpeaking: true, t }});`
      d. Subtitle kertas sobek per 4 kata di zona aman bawah: `drawTornPaperSubtitle(ctx, scene.words, t, W, 1480);`
-   - Bebas `Math.random()` agar deterministik di setiap frame.
+  - Bebas `Math.random()` agar deterministik di setiap frame.
 3. AUDIO RVC ({proj_dir}/tools/mix.py):
-   - Pastikan mix.py memakai {proj_dir}/voice.mp3 atau {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.
+  - Pastikan mix.py memakai {proj_dir}/voice.mp3 atau {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.
 4. VALIDASI:
-   - Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."""
+  - Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."""
 
     models = []
     if os.environ.get("GEMINI_API_KEY", "").strip():
@@ -247,11 +245,9 @@ def notify_webhook(tg_response_path: str):
 
     resp = json.loads(Path(tg_response_path).read_text(encoding="utf-8"))
     vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
-    fid = vid.get("file_id")
-    if not fid:
-        print("PERINGATAN: file_id Telegram tidak ditemukan.")
-        return
+    fid = vid.get("file_id", "")
 
+    video_id = os.environ.get("VIDEO_ID", "")
     clean_file = Path("/tmp/clean_script.json")
     script_payload = (
         clean_file.read_text(encoding="utf-8")
@@ -259,33 +255,74 @@ def notify_webhook(tg_response_path: str):
         else os.environ.get("SCRIPT_TEXT", "")
     )
 
-    data = json.dumps(
-        {
-            "video_id": os.environ["VIDEO_ID"],
-            "file_id": fid,
-            "script": script_payload,
-        }
-    ).encode("utf-8")
+    title = ""
+    description = ""
+    try:
+        parsed_script = json.loads(script_payload)
+        if isinstance(parsed_script, dict):
+            title = str(parsed_script.get("title") or "").strip()
+            description = str(parsed_script.get("description") or "").strip()
+            scenes = parsed_script.get("scenes") or []
+            if not title and scenes and isinstance(scenes[0], dict):
+                title = str(scenes[0].get("narration") or "").strip()
+            if not description and scenes:
+                narration_lines = [
+                    str(s.get("narration") or "").strip()
+                    for s in scenes[:3]
+                    if isinstance(s, dict) and s.get("narration")
+                ]
+                description = " ".join(narration_lines).strip()
+    except Exception:
+        pass
+
+    if not title:
+        title = f"Cerita Singkat POV #{video_id}"
+    if "#shorts" not in title.lower():
+        title = f"{title[:88].strip()} #Shorts"
+    if not description:
+        description = f"{title}\n\n#Shorts #CeritaPendek #POVIndonesia"
+
+    video_file = Path("video_final.mp4")
+    if not video_file.exists() or video_file.stat().st_size == 0:
+        print("ERROR: video_final.mp4 tidak ditemukan saat mengirim ke webhook n8n.")
+        return
 
     for attempt in range(1, 4):
-        try:
-            req = urllib.request.Request(
-                webhook_url,
-                data=data,
-                headers={
-                    "Content-Type": "application/json",
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=20) as res:
-                print("Webhook sukses terkirim:", res.status)
-                return
-        except Exception as exc:
-            print(f"Percobaan {attempt} gagal ({exc}), menunggu 15 detik...")
-            if attempt == 3:
-                print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
-            else:
-                time.sleep(15)
+        cmd = [
+            "curl",
+            "-sS",
+            "-w",
+            "\n%{http_code}",
+            "-X",
+            "POST",
+            webhook_url,
+            "-H",
+            "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "-F",
+            f"data=@{video_file.resolve()};type=video/mp4",
+            "-F",
+            f"video_id={video_id}",
+            "-F",
+            f"file_id={fid}",
+            "-F",
+            f"title={title}",
+            "-F",
+            f"description={description}",
+            "-F",
+            f"script={script_payload}",
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        lines = (res.stdout or "").strip().splitlines()
+        http_code = lines[-1] if lines else "000"
+        if res.returncode == 0 and http_code.startswith("2"):
+            print(f"Webhook + video binary sukses terkirim ({http_code}) | Title: {title}")
+            return
+
+        print(f"Percobaan {attempt} gagal (HTTP {http_code} | {res.stderr.strip()}), menunggu 15 detik...")
+        if attempt == 3:
+            print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
+        else:
+            time.sleep(15)
 
 
 if __name__ == "__main__":
