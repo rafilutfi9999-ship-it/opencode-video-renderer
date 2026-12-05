@@ -196,6 +196,14 @@ jobs:
             exit 1
           }
 
+          FILE_SIZE=$(stat -c%s "video_final.mp4")
+          echo "Ukuran video_final.mp4 awal: ${FILE_SIZE} bytes"
+          if [ "$FILE_SIZE" -gt 18874368 ]; then
+            echo "Ukuran melebihi 18 MB (batas getFile Telegram 20 MB), mengompresi..."
+            ffmpeg -y -i video_final.mp4 -c:v libx264 -crf 25 -preset veryfast -pix_fmt yuv420p -c:a aac -b:a 128k video_compressed.mp4
+            mv -f video_compressed.mp4 video_final.mp4
+          fi
+
           export SCRIPT_TEXT="$(cat /tmp/clean_script.json)"
           ls -lh video_final.mp4
           curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
