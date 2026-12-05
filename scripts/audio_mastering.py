@@ -42,7 +42,6 @@ TYPO_FIX_MAP = {
     r"\bgimana\b": "bagaimana",
 }
 
-# Pemisahan spasi agar mesin TTS melafalkan vokal rangkap & konsonan bahasa Indonesia secara jernih
 PHONETIC_MAP = {
     r"\buang\b": "u ang",
     r"\bdua ribuan\b": "dua ribu an",
@@ -149,7 +148,7 @@ def parse_script_input(raw_text: str) -> list:
         except Exception as exc:
             raise ValueError(
                 f"JSON Storyboard dari n8n terpotong/rusak ({exc}). "
-                "Setel Thinking Budget = 0 dan Maximum Number of Tokens = 8192 di node Sutradara Storyboard!"
+                "Setel Maximum Number of Tokens = 8192 di node Sutradara Storyboard!"
             ) from exc
 
         raw_scenes = []
@@ -285,7 +284,8 @@ def synthesize_sentence_elevenlabs(display_text: str, raw_mp3: str) -> bool:
     if not spoken_text:
         return False
 
-    url = f"[https://api.elevenlabs.io/v1/text-to-speech/](https://api.elevenlabs.io/v1/text-to-speech/){ELEVENLABS_VOICE_ID}"
+    api_host = "api.elevenlabs.io"
+    url = f"https://{api_host}/v1/text-to-speech/{ELEVENLABS_VOICE_ID}"
     headers = {
         "xi-api-key": ELEVENLABS_API_KEY,
         "Content-Type": "application/json",
@@ -295,7 +295,7 @@ def synthesize_sentence_elevenlabs(display_text: str, raw_mp3: str) -> bool:
         "text": spoken_text,
         "model_id": ELEVENLABS_MODEL,
         "voice_settings": {
-            "stability": 0.45,
+            "stability": 0.50,
             "similarity_boost": 0.75,
             "style": 0.35,
             "use_speaker_boost": True,
