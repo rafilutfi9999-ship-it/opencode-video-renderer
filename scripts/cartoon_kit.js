@@ -1,6 +1,6 @@
 // scripts/cartoon_kit.js
-// 2D Chibi Flat-Vector Cartoon Engine
-// Features: 2-Actor Stage (Main + NPC Costumes), Timestamp Lip-Sync, Smooth Camera Lerp, High-Contrast Props, 4-Word Torn Paper Subtitle
+// 2D Chibi Flat-Vector Cartoon Engine v2
+// Features: Minimarket Exterior Backdrop, 2-Actor Eye Contact & Dynamic NPC Acting, Handheld Props, Timestamp Lip-Sync, Smooth Camera Lerp, Balanced Torn Paper Subtitle
 
 (function () {
   const INK = '#1B1426';
@@ -99,13 +99,13 @@
 
   function getTargetCameraTransform(cameraAngle, baseScale, baseY) {
     if (cameraAngle === 'wide_shot') {
-      return { scale: baseScale * 0.86, y: baseY + 30, rot: 0 };
+      return { scale: baseScale * 0.84, y: baseY + 18, rot: 0 };
     }
     if (cameraAngle === 'close_up') {
-      return { scale: baseScale * 1.36, y: baseY + 155, rot: 0 };
+      return { scale: baseScale * 1.44, y: baseY + 165, rot: 0 };
     }
     if (cameraAngle === 'dutch_tilt') {
-      return { scale: baseScale * 1.15, y: baseY + 45, rot: -0.09 };
+      return { scale: baseScale * 1.18, y: baseY + 38, rot: -0.08 };
     }
     return { scale: baseScale, y: baseY, rot: 0 };
   }
@@ -130,7 +130,7 @@
     }
 
     const elapsed = Math.max(0, t - Number(sceneStart || 0));
-    const p = Math.min(1, elapsed / 0.35);
+    const p = Math.min(1, elapsed / 0.36);
     const ease = 1 - Math.pow(1 - p, 3);
 
     const smoothed = {
@@ -212,6 +212,89 @@
       return;
     }
 
+    if (theme === 'minimarket_exterior') {
+      // Langit cerah
+      const sky = ctx.createLinearGradient(0, 0, 0, H * 0.65);
+      sky.addColorStop(0, '#5AA9F7');
+      sky.addColorStop(1, '#CBE6FF');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+
+      const drift = (t * 16) % (W + 300);
+      drawCloud(ctx, ((200 + drift) % (W + 240)) - 120, 210, 1.05);
+      drawCloud(ctx, ((740 + drift * 0.7) % (W + 240)) - 120, 165, 0.85);
+
+      // Gedung Minimarket di latar belakang
+      ctx.fillStyle = '#F5F7FA';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 5;
+      roundRectPath(ctx, 70, 480, 940, 840, 18);
+      ctx.fill();
+      ctx.stroke();
+
+      // Lis atap khas minimarket (Merah - Biru - Kuning)
+      ctx.fillStyle = '#E53935';
+      ctx.fillRect(70, 480, 940, 56);
+      ctx.strokeRect(70, 480, 940, 56);
+      ctx.fillStyle = '#0288D1';
+      ctx.fillRect(70, 536, 940, 46);
+      ctx.strokeRect(70, 536, 940, 46);
+      ctx.fillStyle = '#FDD835';
+      ctx.fillRect(70, 582, 940, 24);
+      ctx.strokeRect(70, 582, 940, 24);
+
+      // Papan nama toko
+      ctx.fillStyle = '#FFFFFF';
+      roundRectPath(ctx, 290, 492, 500, 74, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#01579B';
+      ctx.font = '900 40px "Arial Black", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('MINIMARKET 24J', 540, 530);
+
+      // Pintu kaca geser & jendela etalase
+      ctx.fillStyle = '#B3E5FC';
+      roundRectPath(ctx, 360, 720, 360, 595, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(540, 720);
+      ctx.lineTo(540, 1315);
+      ctx.stroke();
+
+      // Jendela kiri & kanan dengan rak terlihat dari luar
+      [120, 770].forEach((wx) => {
+        ctx.fillStyle = '#E1F5FE';
+        roundRectPath(ctx, wx, 740, 190, 360, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FF8A65';
+        ctx.fillRect(wx + 24, 830, 142, 24);
+        ctx.fillStyle = '#81C784';
+        ctx.fillRect(wx + 24, 930, 142, 24);
+      });
+
+      // Pelataran parkir paving block
+      ctx.fillStyle = '#B0BEC5';
+      ctx.fillRect(-5, 1315, W + 10, H - 1315 + 10);
+      ctx.strokeRect(-5, 1315, W + 10, 24);
+
+      // Garis slot parkir putih
+      ctx.strokeStyle = '#ECEFF1';
+      ctx.lineWidth = 10;
+      for (let px = 140; px <= 940; px += 260) {
+        ctx.beginPath();
+        ctx.moveTo(px, 1345);
+        ctx.lineTo(px - 60, 1520);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+      return;
+    }
+
     if (theme === 'minimarket') {
       ctx.fillStyle = '#F4F6F8';
       ctx.fillRect(0, 0, W, H);
@@ -247,20 +330,11 @@
 
       ctx.fillStyle = '#ECEFF1';
       ctx.fillRect(0, 1150, W, H - 1150);
-      ctx.strokeStyle = '#B0BEC5';
-      ctx.lineWidth = 3;
-      for (let gx = 0; gx < W; gx += 135) {
-        ctx.beginPath();
-        ctx.moveTo(gx, 1150);
-        ctx.lineTo(gx, H);
-        ctx.stroke();
-      }
-
       ctx.fillStyle = '#263238';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 5;
-      ctx.fillRect(-5, 1340, W + 10, H - 1340 + 10);
-      ctx.strokeRect(-5, 1340, W + 10, 32);
+      ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10);
+      ctx.strokeRect(-5, 1320, W + 10, 28);
       ctx.restore();
       return;
     }
@@ -274,14 +348,6 @@
       roundRectPath(ctx, 110, 210, 430, 320, 14);
       ctx.fill();
       ctx.stroke();
-      ctx.strokeStyle = '#FFF9C4';
-      ctx.lineWidth = 4;
-      for (let ly = 270; ly <= 470; ly += 50) {
-        ctx.beginPath();
-        ctx.moveTo(155, ly);
-        ctx.lineTo(485, ly);
-        ctx.stroke();
-      }
       ctx.fillStyle = '#B3E5FC';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 5;
@@ -289,8 +355,8 @@
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#8D6E63';
-      ctx.fillRect(-5, 1340, W + 10, H - 1340 + 10);
-      ctx.strokeRect(-5, 1340, W + 10, 28);
+      ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10);
+      ctx.strokeRect(-5, 1320, W + 10, 26);
       ctx.restore();
       return;
     }
@@ -309,8 +375,8 @@
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#A1887F';
-      ctx.fillRect(-5, 1340, W + 10, H - 1340 + 10);
-      ctx.strokeRect(-5, 1340, W + 10, 26);
+      ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10);
+      ctx.strokeRect(-5, 1320, W + 10, 26);
       ctx.restore();
       return;
     }
@@ -318,44 +384,19 @@
     if (theme === 'office_room') {
       ctx.fillStyle = '#DEC095';
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(185, 145, 95, 0.25)';
-      for (let x = 0; x < W; x += 64) {
-        ctx.fillRect(x, 0, 26, H);
-      }
-
       ctx.fillStyle = '#81D4FA';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 5;
       roundRectPath(ctx, 85, 170, 260, 440, 120);
       ctx.fill();
       ctx.stroke();
-
-      ctx.fillStyle = '#C62828';
-      ctx.beginPath();
-      ctx.moveTo(75, 170);
-      ctx.quadraticCurveTo(155, 360, 95, 620);
-      ctx.lineTo(65, 620);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(355, 170);
-      ctx.quadraticCurveTo(275, 360, 335, 620);
-      ctx.lineTo(365, 620);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
       ctx.fillStyle = '#E8D5B7';
       roundRectPath(ctx, 520, 240, 440, 190, 10);
       ctx.fill();
       ctx.stroke();
-      ctx.strokeRect(538, 258, 404, 154);
-
       ctx.fillStyle = '#9E6B43';
-      ctx.fillRect(0, H * 0.72, W, H * 0.28);
-      ctx.strokeRect(-5, H * 0.72, W + 10, 26);
+      ctx.fillRect(0, H * 0.69, W, H * 0.31);
+      ctx.strokeRect(-5, H * 0.69, W + 10, 26);
       ctx.restore();
       return;
     }
@@ -397,11 +438,11 @@
     const winColor = theme === 'night_city' ? '#FFD54F' : '#455A64';
 
     const bSpecs = [
-      { x: -10, y: 760, w: 230, h: 620 },
-      { x: 205, y: 700, w: 260, h: 680 },
-      { x: 450, y: 740, w: 250, h: 640 },
-      { x: 685, y: 680, w: 240, h: 700 },
-      { x: 910, y: 750, w: 200, h: 630 },
+      { x: -10, y: 740, w: 230, h: 600 },
+      { x: 205, y: 680, w: 260, h: 660 },
+      { x: 450, y: 720, w: 250, h: 620 },
+      { x: 685, y: 660, w: 240, h: 680 },
+      { x: 910, y: 730, w: 200, h: 610 },
     ];
 
     bSpecs.forEach((b, i) => {
@@ -422,7 +463,7 @@
       ctx.stroke();
 
       ctx.fillStyle = winColor;
-      for (let wy = b.y + 34; wy < 1320; wy += 56) {
+      for (let wy = b.y + 34; wy < 1290; wy += 56) {
         for (let wx = b.x + 26; wx < b.x + b.w - 36; wx += 48) {
           roundRectPath(ctx, wx, wy, 24, 34, 6);
           ctx.fill();
@@ -433,50 +474,81 @@
     });
 
     if (theme === 'street_road') {
-      // Trotoar & Aspal Jalan / Parkiran
       ctx.fillStyle = '#B0BEC5';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 4;
-      ctx.fillRect(-5, 1315, W + 10, 55);
-      ctx.strokeRect(-5, 1315, W + 10, 55);
+      ctx.fillRect(-5, 1300, W + 10, 65);
+      ctx.strokeRect(-5, 1300, W + 10, 65);
 
       ctx.fillStyle = '#37474F';
-      ctx.fillRect(-5, 1370, W + 10, H - 1370 + 10);
-      ctx.strokeRect(-5, 1370, W + 10, 22);
+      ctx.fillRect(-5, 1365, W + 10, H - 1365 + 10);
+      ctx.strokeRect(-5, 1365, W + 10, 22);
       ctx.fillStyle = '#FFD54F';
       for (let rx = 40; rx < W; rx += 180) {
-        ctx.fillRect(rx, 1545, 100, 18);
+        ctx.fillRect(rx, 1555, 100, 18);
       }
       ctx.restore();
       return;
     }
 
-    drawTree(ctx, 115, 1365, 1.2);
-    drawTree(ctx, 975, 1365, 1.25);
+    drawTree(ctx, 115, 1335, 1.2);
+    drawTree(ctx, 975, 1335, 1.25);
 
     ctx.fillStyle = '#C2B29B';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 4.5;
-    ctx.fillRect(-5, 1365, W + 10, H - 1365 + 10);
-    ctx.strokeRect(-5, 1365, W + 10, 24);
+    ctx.fillRect(-5, 1335, W + 10, H - 1335 + 10);
+    ctx.strokeRect(-5, 1335, W + 10, 24);
 
-    ctx.fillStyle = '#B09E85';
-    ctx.lineWidth = 2.2;
-    for (let row = 0; row < 9; row++) {
-      const py = 1415 + row * 48;
-      const offset = (row % 2) * 38;
-      for (let px = -20 + offset; px < W + 40; px += 76) {
-        ctx.beginPath();
-        ctx.ellipse(px, py, 30, 14, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
+    ctx.restore();
+  }
+
+  function drawHeldItem(ctx, itemType) {
+    if (!itemType || itemType === 'none') return;
+    ctx.save();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4.5;
+
+    if (itemType === 'shopping_bag') {
+      // Kantong belanja plastik merah dengan pegangan
+      ctx.beginPath();
+      ctx.arc(0, 12, 16, Math.PI, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#E53935';
+      roundRectPath(ctx, -28, 12, 56, 68, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFCDD2';
+      ctx.fillRect(-16, 28, 32, 14);
+    } else if (itemType === 'money') {
+      // Lembaran uang + koin logam di tangan terulur
+      ctx.fillStyle = '#66BB6A';
+      roundRectPath(ctx, -10, -22, 54, 30, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFD54F';
+      ctx.beginPath();
+      ctx.arc(28, 10, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (itemType === 'phone') {
+      ctx.fillStyle = '#263238';
+      roundRectPath(ctx, -14, -36, 30, 52, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#80DEEA';
+      ctx.fillRect(-9, -29, 20, 36);
+    } else if (itemType === 'ticket') {
+      ctx.fillStyle = '#FFF9C4';
+      roundRectPath(ctx, -12, -26, 42, 34, 5);
+      ctx.fill();
+      ctx.stroke();
     }
 
     ctx.restore();
   }
 
-  function drawVisualEffect(ctx, effect = 'none', cx = 540, cy = 1020, t = 0) {
+  function drawVisualEffect(ctx, effect = 'none', cx = 540, cy = 990, t = 0) {
     if (!effect || effect === 'none') return;
     ctx.save();
 
@@ -505,7 +577,6 @@
       ctx.fill();
       ctx.stroke();
     } else if (effect === 'anger_vein') {
-      // Ditempatkan di pelipis dahi bawah pinggiran topi + outline putih agar kontras
       const pulse = 1 + Math.sin(t * 14) * 0.14;
       ctx.translate(cx + 62, cy - 146);
       ctx.scale(pulse, pulse);
@@ -552,12 +623,14 @@
   function drawSingleActor(ctx, opts = {}) {
     const {
       x = 540,
-      y = 1125,
+      y = 1090,
       scale = 1.18,
       rot = 0,
       visualEffect = 'none',
       expression = 'happy',
       pose = 'idle',
+      heldItem = 'none',
+      lookDir = 0,
       hat = 'fedora',
       hatColor = '#454352',
       glasses = false,
@@ -573,6 +646,12 @@
     } = opts;
 
     const bob = Math.sin(t * 6) * 4.5;
+    const talkNod = speakingNow ? Math.sin(t * 18) * 3.5 : 0;
+    const bodyLean = expression === 'panic' || expression === 'shock'
+      ? Math.sin(t * 16) * 0.03
+      : pose === 'pray'
+        ? 0.04 * facing
+        : 0;
 
     if (visualEffect === 'shock_lines') {
       drawVisualEffect(ctx, 'shock_lines', x, y - 95 * scale, t);
@@ -580,13 +659,13 @@
 
     ctx.save();
     ctx.translate(x, y + bob);
-    if (rot !== 0) ctx.rotate(rot);
+    if (rot + bodyLean !== 0) ctx.rotate(rot + bodyLean);
     ctx.scale(scale * facing, scale);
     ctx.strokeStyle = INK;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Sepatu
+    // Sepatu (berpijak mantap di atas tanah, tidak menabrak garis trotoar)
     ctx.fillStyle = '#211D2B';
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -606,7 +685,6 @@
     ctx.stroke();
 
     if (vestStripe) {
-      // Strip reflektif rompi tukang parkir
       ctx.fillStyle = tieColor;
       ctx.fillRect(-64, 52, 128, 16);
       ctx.fillRect(-64, 88, 128, 16);
@@ -638,7 +716,6 @@
       ctx.fill();
       ctx.stroke();
     } else {
-      // Tali peluit
       ctx.strokeStyle = INK;
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -653,8 +730,8 @@
       ctx.stroke();
     }
 
-    // Lengan
-    const drawArm = (side, angleRad, bendAngle = 0) => {
+    // Lengan + dukungan properti genggam
+    const drawArm = (side, angleRad, bendAngle = 0, itemInHand = 'none') => {
       ctx.save();
       ctx.translate(side * 66, 22);
       ctx.rotate(angleRad);
@@ -666,6 +743,12 @@
 
       ctx.translate(0, 66);
       ctx.rotate(bendAngle);
+      if (itemInHand && itemInHand !== 'none') {
+        ctx.save();
+        ctx.scale(facing, 1);
+        drawHeldItem(ctx, itemInHand);
+        ctx.restore();
+      }
       ctx.fillStyle = skinColor;
       ctx.beginPath();
       ctx.arc(0, 8, 17, 0, Math.PI * 2);
@@ -674,30 +757,35 @@
       ctx.restore();
     };
 
-    if (pose === 'pray') {
-      // Kedua tangan terangkat menyatu di depan dada (berdoa / memohon)
+    const effectivePose = heldItem !== 'none' && pose === 'idle' ? 'offer' : pose;
+
+    if (effectivePose === 'pray') {
       drawArm(-1, -0.75, -1.15);
       drawArm(1, 0.75, 1.15);
-    } else if (pose === 'wave' || pose === 'celebrate') {
+    } else if (effectivePose === 'offer') {
+      // Lengan kanan terulur maju membawa/menyodorkan benda
+      drawArm(-1, 0.28, 0.12);
+      drawArm(1, -1.18, -0.25, heldItem);
+    } else if (effectivePose === 'wave' || effectivePose === 'celebrate') {
       drawArm(-1, 0.35, 0.2);
-      drawArm(1, -2.45 + Math.sin(t * 10) * 0.22, -0.3);
-    } else if (pose === 'point') {
+      drawArm(1, -2.45 + Math.sin(t * 10) * 0.22, -0.3, heldItem);
+    } else if (effectivePose === 'point') {
       drawArm(-1, 0.3, 0.1);
-      drawArm(1, -1.45, 0);
-    } else if (pose === 'panic' || pose === 'hands_up') {
+      drawArm(1, -1.45, 0, heldItem);
+    } else if (effectivePose === 'panic' || effectivePose === 'hands_up') {
       drawArm(-1, 2.55 + Math.sin(t * 14) * 0.18, 0.35);
       drawArm(1, -2.55 - Math.sin(t * 14) * 0.18, -0.35);
-    } else if (pose === 'crossed') {
+    } else if (effectivePose === 'crossed') {
       drawArm(-1, -0.85, -0.9);
       drawArm(1, 0.85, 0.9);
     } else {
       drawArm(-1, 0.32 + Math.sin(t * 3) * 0.05, 0.15);
-      drawArm(1, -0.32 - Math.sin(t * 3) * 0.05, -0.15);
+      drawArm(1, -0.32 - Math.sin(t * 3) * 0.05, -0.15, heldItem);
     }
 
-    // Kepala
+    // Kepala (mengangguk halus saat berbicara)
     ctx.save();
-    ctx.translate(0, -108);
+    ctx.translate(0, -108 + talkNod);
 
     ctx.fillStyle = skinColor;
     ctx.lineWidth = 5;
@@ -719,7 +807,8 @@
     ctx.ellipse(56, 24, 18, 11, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Mata
+    // Mata dengan Eye Gaze (saling menatap saat berdialog!)
+    const localGaze = lookDir * facing * 7;
     const drawEye = (ex) => {
       ctx.save();
       ctx.translate(ex, -8);
@@ -753,7 +842,7 @@
         const pupilR = expression === 'shock' ? 8 : 11;
         ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.arc(0, expression === 'scheming' ? 3 : 0, pupilR, 0, Math.PI * 2);
+        ctx.arc(localGaze, expression === 'scheming' ? 3 : 0, pupilR, 0, Math.PI * 2);
         ctx.fill();
 
         if (expression === 'scheming' || expression === 'sweat_smile') {
@@ -816,7 +905,7 @@
     ctx.fill();
     ctx.stroke();
 
-    // Kumis (hanya untuk karakter yang berkumis)
+    // Kumis
     if (mustache) {
       ctx.fillStyle = '#2B211E';
       ctx.lineWidth = 4;
@@ -830,7 +919,7 @@
       ctx.stroke();
     }
 
-    // Mulut dengan Timestamp Lip-Sync (diam saat jeda napas!)
+    // Mulut dengan Timestamp Lip-Sync
     const speakOpen = speakingNow ? Math.abs(Math.sin(t * 20)) : 0;
     ctx.lineWidth = 4.5;
     if (expression === 'shock' || expression === 'panic') {
@@ -852,7 +941,6 @@
         ctx.stroke();
       }
     } else if (expression === 'eyes_closed') {
-      // Mulut komat-kamit halus saat berdoa
       ctx.fillStyle = '#8E2430';
       ctx.beginPath();
       ctx.ellipse(0, 50, 12 + speakOpen * 5, 6 + speakOpen * 6, 0, 0, Math.PI * 2);
@@ -924,7 +1012,6 @@
       ctx.fill();
       ctx.stroke();
     } else {
-      // Rambut rapi tanpa topi (untuk karakter bos/teman/warga)
       ctx.fillStyle = '#26212E';
       ctx.lineWidth = 5;
       ctx.beginPath();
@@ -946,7 +1033,7 @@
   function drawChibiCharacter(ctx, opts = {}) {
     const {
       x = 540,
-      y = 1125,
+      y = 1090,
       scale = 1.18,
       sceneIndex = 0,
       sceneStart = 0,
@@ -955,7 +1042,11 @@
       expression = 'happy',
       pose = 'idle',
       actorRole = 'main',
+      activeSpeaker = 'main',
       npcCostume = 'warga',
+      npcExpression = 'happy',
+      npcPose = 'idle',
+      heldItem = 'none',
       words = [],
       isSpeaking = false,
       t = 0,
@@ -972,8 +1063,10 @@
         scale: cam.scale,
         rot: cam.rot,
         visualEffect,
-        expression,
-        pose,
+        expression: npcExpression || expression,
+        pose: npcPose || pose,
+        heldItem,
+        lookDir: 0,
         hat: npcStyle.hat,
         hatColor: npcStyle.hatColor,
         glasses: npcStyle.glasses,
@@ -990,15 +1083,20 @@
     }
 
     if (actorRole === 'both') {
-      // Tokoh Utama di kiri, Lawan Bicara (NPC) di kanan saling berhadapan
+      const mainSpeaks = speakingNow && (activeSpeaker === 'main' || activeSpeaker === 'both');
+      const npcSpeaks = speakingNow && (activeSpeaker === 'npc' || activeSpeaker === 'both');
+      const fxOnNpc = activeSpeaker === 'npc';
+
       drawSingleActor(ctx, {
         x: 335,
-        y: cam.y + 15,
+        y: cam.y + 10,
         scale: cam.scale * 0.92,
         rot: 0,
-        visualEffect: pose === 'pray' ? 'none' : visualEffect,
+        visualEffect: fxOnNpc ? 'none' : visualEffect,
         expression,
         pose,
+        heldItem: activeSpeaker === 'npc' ? 'none' : heldItem,
+        lookDir: 1,
         hat: 'fedora',
         glasses: false,
         mustache: true,
@@ -1006,21 +1104,21 @@
         shirtColor: '#FFFFFF',
         tieColor: '#C62828',
         vestStripe: false,
-        speakingNow,
+        speakingNow: mainSpeaks,
         t,
         facing: 1,
       });
 
-      const npcExpr = pose === 'pray' || expression === 'eyes_closed' ? 'shock' : 'confused' === expression ? 'shock' : 'scheming';
-      const npcPose = pose === 'pray' || expression === 'eyes_closed' ? 'crossed' : 'idle';
       drawSingleActor(ctx, {
         x: 745,
-        y: cam.y + 15,
+        y: cam.y + 10,
         scale: cam.scale * 0.92,
         rot: 0,
-        visualEffect: pose === 'pray' ? visualEffect : 'none',
-        expression: npcExpr,
-        pose: npcPose,
+        visualEffect: fxOnNpc ? visualEffect : 'none',
+        expression: npcExpression || 'shock',
+        pose: npcPose || 'idle',
+        heldItem: activeSpeaker === 'npc' ? heldItem : 'none',
+        lookDir: -1,
         hat: npcStyle.hat,
         hatColor: npcStyle.hatColor,
         glasses: npcStyle.glasses,
@@ -1029,14 +1127,13 @@
         shirtColor: npcStyle.shirtColor,
         tieColor: npcStyle.tieColor,
         vestStripe: npcStyle.vestStripe,
-        speakingNow: false,
+        speakingNow: npcSpeaks,
         t,
         facing: -1,
       });
       return;
     }
 
-    // Default: Tokoh Utama ('main')
     drawSingleActor(ctx, {
       x,
       y: cam.y,
@@ -1045,6 +1142,8 @@
       visualEffect,
       expression,
       pose,
+      heldItem,
+      lookDir: 0,
       hat: 'fedora',
       glasses: false,
       mustache: true,
@@ -1172,7 +1271,6 @@
     offsets.forEach((o) => {
       const bob = Math.sin(t * 5 + o.phase) * 12;
       ctx.font = `900 ${o.size}px "Arial Black", sans-serif`;
-      // Outline putih tebal agar tanda tanya selalu terbaca di latar gelap maupun ramai
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 14;
       ctx.strokeText('?', x + o.dx, y + o.dy + bob);
