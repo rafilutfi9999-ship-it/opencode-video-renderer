@@ -68,23 +68,33 @@ def normalize_script(out_path: str):
 
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
 
-    try:
-        data = json.loads(raw)
+    # Quality Gate: Tolak jika JSON dari Sutradara Storyboard terpotong di tengah jalan!
+    if raw.startswith("{") or raw.startswith("[") or '"scenes"' in raw:
+        try:
+            data = json.loads(raw)
+        except Exception as exc:
+            raise ValueError(
+                f"ERROR: JSON Storyboard terpotong di tengah jalan ({exc})! "
+                "Ubah Thinking Budget = 0 dan Maximum Number of Tokens = 8192 di node Sutradara Storyboard."
+            ) from exc
+
         if isinstance(data, dict) and isinstance(data.get("scenes"), list):
+            if len(data["scenes"]) < 6:
+                raise ValueError(
+                    f"ERROR: Storyboard hanya memiliki {len(data['scenes'])} adegan (minimal 6). "
+                    "Pastikan naskah tidak terpotong."
+                )
             for sc in data["scenes"]:
                 if isinstance(sc, dict):
                     sc["banner"] = ""
                     sc["layout"] = "CARTOON_SCENE"
             raw = json.dumps(data, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
 
     Path(out_path).write_text(raw, encoding="utf-8")
-    print(f"Naskah & storyboard berhasil dinormalisasi ({len(raw)} karakter).")
+    print(f"Naskah & storyboard valid dan berhasil dinormalisasi ({len(raw)} karakter).")
 
 
 def lock_script_timings(proj_dir: Path):
-    """Menimpa script.json dan raw_script_input.json dengan micro-shots dari scenes_timeline.json."""
     tl_path = proj_dir / "scenes_timeline.json"
     sc_path = proj_dir / "script.json"
     if not tl_path.exists():
@@ -121,7 +131,11 @@ def lock_script_timings(proj_dir: Path):
             "mood": tl.get("mood", "curious"),
             "backdrop_theme": tl.get("backdrop_theme", "day_city"),
             "actor_role": tl.get("actor_role", "main"),
+            "active_speaker": tl.get("active_speaker", "main"),
             "npc_costume": tl.get("npc_costume", "warga"),
+            "npc_expression": tl.get("npc_expression", "happy"),
+            "npc_pose": tl.get("npc_pose", "idle"),
+            "held_item": tl.get("held_item", "none"),
             "camera_angle": tl.get("camera_angle", "medium_shot"),
             "expression": tl.get("expression", "happy"),
             "pose": tl.get("pose", "idle"),
@@ -167,7 +181,7 @@ KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMA
 1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json):
    - HAPUS total sisa cerita contoh bawaan jika masih ada!
    - Gunakan 100% shot bahasa Indonesia dari {proj_dir}/scenes_timeline.json (jumlah shot wajib sama persis dengan jumlah elemen di scenes_timeline.json).
-   - Salin persis nilai 'index', 'start', 'end', 'duration', 'backdrop_theme', 'actor_role', 'npc_costume', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan 'narration' dari scenes_timeline.json.
+   - Salin persis nilai 'index', 'start', 'end', 'duration', 'backdrop_theme', 'actor_role', 'active_speaker', 'npc_costume', 'npc_expression', 'npc_pose', 'held_item', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan 'narration' dari scenes_timeline.json.
 2. RAKIT VISUAL 2D CHIBI FLAT-VECTOR CARTOON ({proj_dir}/src/shots.js):
    - DILARANG KERAS mengimpor atau memakai `paper_kit.js`, kartu kertas krem (`#F3EAD8` / `#FAF7F0`), selotip washi, ikon lingkaran, atau pil teks hitam!
    - DILARANG menulis `import ... from './core/cartoon_kit.js'` (karena `cartoon_kit.js` dimuat via tag `<script>` di `index.html`). Baca langsung fungsi global dari `window`:
@@ -175,7 +189,7 @@ KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMA
    - Di dalam setiap fungsi `draw(ctx, W, H, t, scene, state)` pada `src/shots.js`, WAJIB jalankan urutan 4 lapis ini:
      a. Latar penuh: `drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme || 'day_city');`
      b. Properti cerita: hitung `const progress = Math.min(1, Math.max(0, (t - scene.start) / Math.max(0.25, scene.duration * 0.45)));` lalu gambar properti sesuai `scene.prop_type` (`stamp` -> `drawRubberStamp`, `nameplate` -> `drawNameplate`, `idea_bulb` -> `drawIdeaBulb`, `question` -> `drawQuestionMarks`, `stat` -> `drawSpotlightStat`, `padlock` -> `drawPadlock`).
-     c. Panggung 2-Actor Chibi: panggil `drawChibiCharacter(ctx, {{ x: 540, y: 1125, scale: 1.18, sceneIndex: scene.index || 0, sceneStart: scene.start || 0, cameraAngle: scene.camera_angle || 'medium_shot', visualEffect: scene.visual_effect || 'none', expression: scene.expression || 'happy', pose: scene.pose || 'idle', actorRole: scene.actor_role || 'main', npcCostume: scene.npc_costume || 'warga', words: scene.words || [], isSpeaking: true, t }});`
+     c. Panggung 2-Actor Chibi: panggil `drawChibiCharacter(ctx, {{ x: 540, y: 1090, scale: 1.18, sceneIndex: scene.index || 0, sceneStart: scene.start || 0, cameraAngle: scene.camera_angle || 'medium_shot', visualEffect: scene.visual_effect || 'none', expression: scene.expression || 'happy', pose: scene.pose || 'idle', actorRole: scene.actor_role || 'main', activeSpeaker: scene.active_speaker || 'main', npcCostume: scene.npc_costume || 'warga', npcExpression: scene.npc_expression || 'happy', npcPose: scene.npc_pose || 'idle', heldItem: scene.held_item || 'none', words: scene.words || [], isSpeaking: true, t }});`
      d. Subtitle kertas sobek per 4 kata di zona aman bawah: `drawTornPaperSubtitle(ctx, scene.words, t, W, 1480);`
    - Bebas `Math.random()` agar deterministik di setiap frame.
 3. AUDIO RVC ({proj_dir}/tools/mix.py):
