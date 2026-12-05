@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # scripts/audio_mastering.py
-# Membaca /tmp/clean_script.json -> sintesis ElevenLabs + timestamps -> output voice.mp3 & scenes_timeline.json
+# Membaca /tmp/clean_script.json -> validasi ketat JSON storyboard -> sintesis ElevenLabs + timestamps -> output voice.mp3 & scenes_timeline.json
 
 import argparse
 import base64
@@ -189,15 +189,19 @@ def load_raw_scenes(input_path: str | None = None) -> list[dict]:
     try:
         parsed = json.loads(raw_text)
         if isinstance(parsed, list):
-            return [x for x in parsed if isinstance(x, dict)]
+            scenes = [x for x in parsed if isinstance(x, dict)]
+            if scenes:
+                return scenes
         if isinstance(parsed, dict) and isinstance(parsed.get("scenes"), list):
-            return [x for x in parsed["scenes"] if isinstance(x, dict)]
-    except Exception:
-        pass
+            scenes = [x for x in parsed["scenes"] if isinstance(x, dict)]
+            if scenes:
+                return scenes
+    except Exception as exc:
+        raise ValueError(
+            f"Input dari n8n bukan JSON storyboard valid (mungkin balasan teks AI): {raw_text[:160]}"
+        ) from exc
 
-    # Fallback jika input berupa teks naskah biasa per kalimat
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", raw_text) if s.strip()]
-    return [{"narration": s} for s in sentences]
+    raise ValueError("Struktur JSON tidak memiliki array 'scenes' yang valid.")
 
 
 def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
