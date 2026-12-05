@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-STYLE_OVERRIDE_NOTE = """# MANDATORY: 2D CHIBI FLAT-VECTOR CARTOON (2-ACTOR STAGE + LIP-SYNC + TORN PAPER SUBTITLE)
+STYLE_OVERRIDE_NOTE = """# MANDATORY: 2D CHIBI FLAT-VECTOR CARTOON (2-ACTOR EYE CONTACT + HELD ITEMS + LIP-SYNC + TORN PAPER SUBTITLE)
 
 CRITICAL INSTRUCTION — OVERRIDE ALL DEFAULT TEMPLATES:
 DO NOT draw cream grid paper (`#F5F0E6`), taped cards (`#FAF7F0`), circular icon badges, or black pill labels!
@@ -36,10 +36,10 @@ You MUST render every single frame of every scene in `src/shots.js` using the gl
        else if (scene.prop_type === 'question') drawQuestionMarks(ctx, 540, 580, t);
        else if (scene.prop_type === 'stat' && scene.prop_text) drawSpotlightStat(ctx, scene.prop_text, '', progress);
        else if (scene.prop_type === 'padlock') drawPadlock(ctx, scene.prop_text || 'LOCKED', 540, 540, progress);
-3. **2-ACTOR CHIBI STAGE WITH SMOOTH CAMERA & TIMESTAMP LIP-SYNC**:
+3. **2-ACTOR CHIBI STAGE WITH SMOOTH CAMERA, HELD ITEMS & TIMESTAMP LIP-SYNC**:
        drawChibiCharacter(ctx, {
          x: 540,
-         y: 1125,
+         y: 1090,
          scale: 1.18,
          sceneIndex: scene.index || 0,
          sceneStart: scene.start || 0,
@@ -48,7 +48,11 @@ You MUST render every single frame of every scene in `src/shots.js` using the gl
          expression: scene.expression || 'happy',
          pose: scene.pose || 'idle',
          actorRole: scene.actor_role || 'main',
+         activeSpeaker: scene.active_speaker || 'main',
          npcCostume: scene.npc_costume || 'warga',
+         npcExpression: scene.npc_expression || 'happy',
+         npcPose: scene.npc_pose || 'idle',
+         heldItem: scene.held_item || 'none',
          words: scene.words || [],
          isSpeaking: true,
          t,
@@ -58,7 +62,7 @@ You MUST render every single frame of every scene in `src/shots.js` using the gl
 5. **NO `import` FROM `cartoon_kit.js`**: Read functions from `window` only.
 """
 
-FALLBACK_SHOTS_JS = """// Auto-enforced 2D Chibi Flat-Vector Cartoon Renderer
+FALLBACK_SHOTS_JS = """// Auto-enforced 2D Chibi Flat-Vector Cartoon Renderer v2
 const {
   drawCartoonBackdrop,
   drawChibiCharacter,
@@ -97,7 +101,7 @@ export function renderCartoonFrame(ctx, W, H, t, scene) {
 
   drawChibiCharacter(ctx, {
     x: 540,
-    y: 1125,
+    y: 1090,
     scale: 1.18,
     sceneIndex: s.index || 0,
     sceneStart: start,
@@ -106,7 +110,11 @@ export function renderCartoonFrame(ctx, W, H, t, scene) {
     expression: s.expression || 'happy',
     pose: s.pose || 'idle',
     actorRole: s.actor_role || 'main',
+    activeSpeaker: s.active_speaker || 'main',
     npcCostume: s.npc_costume || 'warga',
+    npcExpression: s.npc_expression || 'happy',
+    npcPose: s.npc_pose || 'idle',
+    heldItem: s.held_item || 'none',
     words: s.words || [],
     isSpeaking: true,
     t,
@@ -118,6 +126,7 @@ export function renderCartoonFrame(ctx, W, H, t, scene) {
 
 VALID_THEMES = {
     "minimarket",
+    "minimarket_exterior",
     "cafe_room",
     "bedroom",
     "office_room",
@@ -129,9 +138,11 @@ VALID_THEMES = {
 }
 
 VALID_ACTORS = {"main", "npc", "both"}
+VALID_SPEAKERS = {"main", "npc", "both"}
 VALID_COSTUMES = {"parkir", "kasir", "satpam", "bos", "teman", "warga"}
+VALID_HELD_ITEMS = {"none", "shopping_bag", "money", "phone", "ticket"}
 VALID_EXPRESSIONS = {"happy", "scheming", "shock", "panic", "angry", "sad", "dollar", "eyes_closed", "sweat_smile"}
-VALID_POSES = {"idle", "point", "wave", "crossed", "panic", "hands_up", "celebrate", "pray"}
+VALID_POSES = {"idle", "point", "wave", "crossed", "panic", "hands_up", "celebrate", "pray", "offer"}
 VALID_EFFECTS = {"none", "sweat_drop", "anger_vein", "sparkle", "shock_lines", "smoke_puff"}
 VALID_PROPS = {"none", "stamp", "nameplate", "idea_bulb", "question", "stat", "padlock"}
 VALID_CAMS = {"wide_shot", "medium_shot", "close_up", "dutch_tilt"}
@@ -155,9 +166,25 @@ def sanitize_director_fields(sc: dict) -> dict:
     if actor not in VALID_ACTORS:
         actor = "main"
 
+    speaker = str(sc.get("active_speaker") or "main").lower().strip()
+    if speaker not in VALID_SPEAKERS:
+        speaker = "main"
+
     costume = str(sc.get("npc_costume") or "warga").lower().strip()
     if costume not in VALID_COSTUMES:
         costume = "warga"
+
+    npc_expr = str(sc.get("npc_expression") or "happy").lower().strip()
+    if npc_expr not in VALID_EXPRESSIONS:
+        npc_expr = "happy"
+
+    npc_pose = str(sc.get("npc_pose") or "idle").lower().strip()
+    if npc_pose not in VALID_POSES:
+        npc_pose = "idle"
+
+    held_item = str(sc.get("held_item") or "none").lower().strip()
+    if held_item not in VALID_HELD_ITEMS:
+        held_item = "none"
 
     cam = str(sc.get("camera_angle") or "medium_shot").lower().strip()
     if cam not in VALID_CAMS:
@@ -186,7 +213,11 @@ def sanitize_director_fields(sc: dict) -> dict:
     return {
         "backdrop_theme": theme,
         "actor_role": actor,
+        "active_speaker": speaker,
         "npc_costume": costume,
+        "npc_expression": npc_expr,
+        "npc_pose": npc_pose,
+        "held_item": held_item,
         "camera_angle": cam,
         "expression": expr,
         "pose": pose,
@@ -197,11 +228,6 @@ def sanitize_director_fields(sc: dict) -> dict:
 
 
 def split_scenes_into_micro_beats(timeline_path: str):
-    """
-    Memecah kalimat panjang menjadi potongan 4 kata agar subtitle tetap ringkas,
-    SAMBIL MEMPERTAHANKAN 100% keputusan visual semantik dari AI Sutradara Storyboard
-    (tanpa regex tebakan kata acak!).
-    """
     if not os.path.exists(timeline_path):
         return
 
@@ -226,7 +252,7 @@ def split_scenes_into_micro_beats(timeline_path: str):
         prev_stage = stage
         prev_theme = meta["backdrop_theme"]
 
-        sfx_cue = PROP_TO_SFX.get(meta["prop_type"], "none")
+        sfx_cue = PROP_TO_SFX.get(meta["prop_type"], "coin" if meta["held_item"] == "money" else "none")
 
         if len(words) <= 5 or dur <= 2.4:
             micro_scenes.append({
@@ -258,7 +284,6 @@ def split_scenes_into_micro_beats(timeline_path: str):
             b_dur = max(0.4, round(b_end - b_start, 3))
             b_text = " ".join(w["word"] for w in w_chunk)
 
-            # Properti & efek suara hanya muncul di beat pertama kalimat tersebut
             beat_prop = meta["prop_type"] if c_i == 0 else ("question" if meta["prop_type"] == "question" else "none")
             beat_prop_text = meta["prop_text"] if c_i == 0 else ""
             beat_sfx = sfx_cue if c_i == 0 else "none"
@@ -276,7 +301,11 @@ def split_scenes_into_micro_beats(timeline_path: str):
                 "transition": "cut_zoom",
                 "backdrop_theme": meta["backdrop_theme"],
                 "actor_role": meta["actor_role"],
+                "active_speaker": meta["active_speaker"],
                 "npc_costume": meta["npc_costume"],
+                "npc_expression": meta["npc_expression"],
+                "npc_pose": meta["npc_pose"],
+                "held_item": meta["held_item"],
                 "camera_angle": meta["camera_angle"],
                 "expression": meta["expression"],
                 "pose": meta["pose"],
@@ -432,7 +461,7 @@ def enforce_cartoon_renderer_in_project(proj_dir: str):
       else if (_sc.prop_type === 'stat' && _sc.prop_text) window.drawSpotlightStat(ctx, _sc.prop_text, '', _pr);
       else if (_sc.prop_type === 'padlock') window.drawPadlock(ctx, _sc.prop_text || 'LOCKED', 540, 540, _pr);
       window.drawChibiCharacter(ctx, {
-        x: 540, y: 1125, scale: 1.18,
+        x: 540, y: 1090, scale: 1.18,
         sceneIndex: _sc.index || 0,
         sceneStart: _st,
         cameraAngle: _sc.camera_angle || 'medium_shot',
@@ -440,7 +469,11 @@ def enforce_cartoon_renderer_in_project(proj_dir: str):
         expression: _sc.expression || 'happy',
         pose: _sc.pose || 'idle',
         actorRole: _sc.actor_role || 'main',
+        activeSpeaker: _sc.active_speaker || 'main',
         npcCostume: _sc.npc_costume || 'warga',
+        npcExpression: _sc.npc_expression || 'happy',
+        npcPose: _sc.npc_pose || 'idle',
+        heldItem: _sc.held_item || 'none',
         words: _sc.words || [],
         isSpeaking: true, t: _t,
       });
@@ -495,7 +528,7 @@ def run_pre_opencode(proj_dir: str, skill_dir: str, workspace_dir: str):
     with open(note_path, "w", encoding="utf-8") as f:
         f.write(STYLE_OVERRIDE_NOTE.strip() + "\n")
 
-    print("[Patch Tall-Tale] Preset kartun 2-Actor Chibi + Lip-Sync + Subtitle Kertas Sobek siap.")
+    print("[Patch Tall-Tale] Preset kartun 2-Actor Eye Contact + Held Items + Lip-Sync siap.")
 
 
 def run_post_opencode(proj_dir: str):
