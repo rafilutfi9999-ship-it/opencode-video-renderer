@@ -72,7 +72,7 @@ jobs:
 
             python3.10 -m venv ~/.rvc-venv
             ~/.rvc-venv/bin/pip install -q "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
-            ~/.rvc-venv/bin/pip install -q torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
+            ~/.rvc-venv/bin/pip install -q torch==2.3.1 torchaudio==2.3.1 --extra-index-url [https://download.pytorch.org/whl/cpu](https://download.pytorch.org/whl/cpu)
 
             ~/.rvc-venv/bin/pip download -q --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
             tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
@@ -198,7 +198,7 @@ jobs:
 
           export SCRIPT_TEXT="$(cat /tmp/clean_script.json)"
           ls -lh video_final.mp4
-          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
+          curl -s -X POST "[https://api.telegram.org/bot$](https://api.telegram.org/bot$){BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
             -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})" > /tmp/tg_response.json
