@@ -1,8 +1,72 @@
 // scripts/cartoon_kit.js
-// 2D Chibi Flat-Vector Cartoon Engine (Thick Dark Outline + 9 Contextual Backdrops + Camera Angles + Visual Effects + 4-Word Torn Paper Subtitle)
+// 2D Chibi Flat-Vector Cartoon Engine
+// Features: 2-Actor Stage (Main + NPC Costumes), Timestamp Lip-Sync, Smooth Camera Lerp, High-Contrast Props, 4-Word Torn Paper Subtitle
 
 (function () {
   const INK = '#1B1426';
+
+  const NPC_PRESETS = {
+    parkir: {
+      suitColor: '#FF6D00',
+      shirtColor: '#1565C0',
+      tieColor: '#EEFF41',
+      hat: 'cap',
+      hatColor: '#1B1426',
+      mustache: false,
+      glasses: false,
+      vestStripe: true,
+    },
+    kasir: {
+      suitColor: '#0277BD',
+      shirtColor: '#FFF59D',
+      tieColor: '#E53935',
+      hat: 'visor',
+      hatColor: '#01579B',
+      mustache: false,
+      glasses: false,
+      vestStripe: false,
+    },
+    satpam: {
+      suitColor: '#1A237E',
+      shirtColor: '#E8EAF6',
+      tieColor: '#FFD54F',
+      hat: 'cap',
+      hatColor: '#1A237E',
+      mustache: true,
+      glasses: false,
+      vestStripe: false,
+    },
+    bos: {
+      suitColor: '#311B92',
+      shirtColor: '#FFFFFF',
+      tieColor: '#FFB300',
+      hat: 'none',
+      hatColor: '#212121',
+      mustache: true,
+      glasses: true,
+      vestStripe: false,
+    },
+    teman: {
+      suitColor: '#00897B',
+      shirtColor: '#E0F2F1',
+      tieColor: '#00695C',
+      hat: 'none',
+      hatColor: '#263238',
+      mustache: false,
+      glasses: false,
+      vestStripe: false,
+    },
+    warga: {
+      suitColor: '#5C6BC0',
+      shirtColor: '#FFFFFF',
+      tieColor: '#3949AB',
+      hat: 'none',
+      hatColor: '#263238',
+      mustache: false,
+      glasses: false,
+      vestStripe: false,
+    },
+  };
 
   function roundRectPath(ctx, x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
@@ -19,12 +83,71 @@
     ctx.closePath();
   }
 
+  function isCurrentlySpeaking(words, t, fallbackBool = false) {
+    if (Array.isArray(words) && words.length > 0) {
+      for (let i = 0; i < words.length; i++) {
+        const st = Number(words[i].start ?? -1);
+        const en = Number(words[i].end ?? -1);
+        if (st >= 0 && en >= st && t >= st - 0.02 && t <= en + 0.02) {
+          return true;
+        }
+      }
+      return false;
+    }
+    return Boolean(fallbackBool);
+  }
+
+  function getTargetCameraTransform(cameraAngle, baseScale, baseY) {
+    if (cameraAngle === 'wide_shot') {
+      return { scale: baseScale * 0.86, y: baseY + 30, rot: 0 };
+    }
+    if (cameraAngle === 'close_up') {
+      return { scale: baseScale * 1.36, y: baseY + 155, rot: 0 };
+    }
+    if (cameraAngle === 'dutch_tilt') {
+      return { scale: baseScale * 1.15, y: baseY + 45, rot: -0.09 };
+    }
+    return { scale: baseScale, y: baseY, rot: 0 };
+  }
+
+  function getSmoothedCamera(sceneIndex, sceneStart, t, cameraAngle, baseScale, baseY) {
+    const target = getTargetCameraTransform(cameraAngle, baseScale, baseY);
+    if (typeof window === 'undefined') return target;
+
+    if (!window.__chibiCamTracker) {
+      window.__chibiCamTracker = {
+        activeIdx: sceneIndex,
+        from: target,
+        current: target,
+      };
+      return target;
+    }
+
+    const tracker = window.__chibiCamTracker;
+    if (tracker.activeIdx !== sceneIndex) {
+      tracker.from = { ...tracker.current };
+      tracker.activeIdx = sceneIndex;
+    }
+
+    const elapsed = Math.max(0, t - Number(sceneStart || 0));
+    const p = Math.min(1, elapsed / 0.35);
+    const ease = 1 - Math.pow(1 - p, 3);
+
+    const smoothed = {
+      scale: tracker.from.scale + (target.scale - tracker.from.scale) * ease,
+      y: tracker.from.y + (target.y - tracker.from.y) * ease,
+      rot: tracker.from.rot + (target.rot - tracker.from.rot) * ease,
+    };
+    tracker.current = smoothed;
+    return smoothed;
+  }
+
   function drawSparkle(ctx, x, y, size = 14, color = '#FFF59D') {
     ctx.save();
     ctx.translate(x, y);
     ctx.fillStyle = color;
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
       const r = i % 2 === 0 ? size : size * 0.28;
@@ -310,14 +433,19 @@
     });
 
     if (theme === 'street_road') {
-      ctx.fillStyle = '#37474F';
+      // Trotoar & Aspal Jalan / Parkiran
+      ctx.fillStyle = '#B0BEC5';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 4.5;
-      ctx.fillRect(-5, 1365, W + 10, H - 1365 + 10);
-      ctx.strokeRect(-5, 1365, W + 10, 22);
+      ctx.lineWidth = 4;
+      ctx.fillRect(-5, 1315, W + 10, 55);
+      ctx.strokeRect(-5, 1315, W + 10, 55);
+
+      ctx.fillStyle = '#37474F';
+      ctx.fillRect(-5, 1370, W + 10, H - 1370 + 10);
+      ctx.strokeRect(-5, 1370, W + 10, 22);
       ctx.fillStyle = '#FFD54F';
       for (let rx = 40; rx < W; rx += 180) {
-        ctx.fillRect(rx, 1540, 100, 18);
+        ctx.fillRect(rx, 1545, 100, 18);
       }
       ctx.restore();
       return;
@@ -353,7 +481,7 @@
     ctx.save();
 
     if (effect === 'shock_lines') {
-      ctx.strokeStyle = 'rgba(27, 20, 38, 0.35)';
+      ctx.strokeStyle = 'rgba(27, 20, 38, 0.32)';
       ctx.lineWidth = 5;
       const count = 24;
       for (let i = 0; i < count; i++) {
@@ -366,40 +494,45 @@
         ctx.stroke();
       }
     } else if (effect === 'sweat_drop') {
-      const dropY = cy - 175 + Math.sin(t * 7) * 6;
+      const dropY = cy - 140 + Math.sin(t * 7) * 6;
       ctx.fillStyle = '#4FC3F7';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
-      ctx.moveTo(cx + 125, dropY - 22);
-      ctx.quadraticCurveTo(cx + 146, dropY + 6, cx + 125, dropY + 18);
-      ctx.quadraticCurveTo(cx + 104, dropY + 6, cx + 125, dropY - 22);
+      ctx.moveTo(cx + 115, dropY - 22);
+      ctx.quadraticCurveTo(cx + 136, dropY + 6, cx + 115, dropY + 18);
+      ctx.quadraticCurveTo(cx + 94, dropY + 6, cx + 115, dropY - 22);
       ctx.fill();
       ctx.stroke();
     } else if (effect === 'anger_vein') {
+      // Ditempatkan di pelipis dahi bawah pinggiran topi + outline putih agar kontras
       const pulse = 1 + Math.sin(t * 14) * 0.14;
-      ctx.translate(cx + 75, cy - 190);
+      ctx.translate(cx + 62, cy - 146);
       ctx.scale(pulse, pulse);
-      ctx.strokeStyle = '#D32F2F';
-      ctx.lineWidth = 6;
       ctx.lineCap = 'round';
-      for (let q = 0; q < 4; q++) {
-        ctx.rotate(Math.PI / 2);
-        ctx.beginPath();
-        ctx.moveTo(6, 18);
-        ctx.quadraticCurveTo(6, 6, 18, 6);
-        ctx.stroke();
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? '#FFFFFF' : '#D32F2F';
+        ctx.lineWidth = pass === 0 ? 11 : 6;
+        for (let q = 0; q < 4; q++) {
+          ctx.save();
+          ctx.rotate((q * Math.PI) / 2);
+          ctx.beginPath();
+          ctx.moveTo(5, 16);
+          ctx.quadraticCurveTo(5, 5, 16, 5);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     } else if (effect === 'sparkle') {
       const s1 = 18 + Math.sin(t * 9) * 5;
       const s2 = 14 + Math.cos(t * 9) * 4;
-      drawSparkle(ctx, cx - 145, cy - 170, s1, '#FFF59D');
-      drawSparkle(ctx, cx + 150, cy - 135, s2, '#80DEEA');
-      drawSparkle(ctx, cx - 120, cy - 50, s2 * 0.85, '#FFF59D');
+      drawSparkle(ctx, cx - 145, cy - 150, s1, '#FFF59D');
+      drawSparkle(ctx, cx + 150, cy - 120, s2, '#80DEEA');
+      drawSparkle(ctx, cx - 120, cy - 45, s2 * 0.85, '#FFF59D');
     } else if (effect === 'smoke_puff') {
       for (let i = 0; i < 3; i++) {
         const phase = (t * 1.4 + i * 0.33) % 1;
-        const py = cy - 235 - phase * 75;
+        const py = cy - 220 - phase * 75;
         const px = cx + (i - 1) * 48 + Math.sin(t * 4 + i) * 8;
         const r = 18 + (1 - phase) * 14;
         ctx.globalAlpha = Math.max(0, 1 - phase);
@@ -416,56 +549,44 @@
     ctx.restore();
   }
 
-  function drawChibiCharacter(ctx, opts = {}) {
+  function drawSingleActor(ctx, opts = {}) {
     const {
       x = 540,
-      y = 1130,
-      scale = 1.15,
-      cameraAngle = 'medium_shot',
+      y = 1125,
+      scale = 1.18,
+      rot = 0,
       visualEffect = 'none',
       expression = 'happy',
       pose = 'idle',
       hat = 'fedora',
+      hatColor = '#454352',
       glasses = false,
       mustache = true,
       suitColor = '#282538',
+      shirtColor = '#FFFFFF',
       tieColor = '#C62828',
+      vestStripe = false,
       skinColor = '#FAD2B8',
-      isSpeaking = false,
+      speakingNow = false,
       t = 0,
       facing = 1,
     } = opts;
 
-    let camScale = scale;
-    let camY = y;
-    let camRot = 0;
-
-    if (cameraAngle === 'wide_shot') {
-      camScale = scale * 0.84;
-      camY = y + 35;
-    } else if (cameraAngle === 'close_up') {
-      camScale = scale * 1.42;
-      camY = y + 175;
-    } else if (cameraAngle === 'dutch_tilt') {
-      camScale = scale * 1.18;
-      camY = y + 55;
-      camRot = -0.11;
-    }
-
-    const bob = Math.sin(t * 6) * 5;
+    const bob = Math.sin(t * 6) * 4.5;
 
     if (visualEffect === 'shock_lines') {
-      drawVisualEffect(ctx, 'shock_lines', x, camY - 95 * camScale, t);
+      drawVisualEffect(ctx, 'shock_lines', x, y - 95 * scale, t);
     }
 
     ctx.save();
-    ctx.translate(x, camY + bob);
-    if (camRot !== 0) ctx.rotate(camRot);
-    ctx.scale(camScale * facing, camScale);
+    ctx.translate(x, y + bob);
+    if (rot !== 0) ctx.rotate(rot);
+    ctx.scale(scale * facing, scale);
     ctx.strokeStyle = INK;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
+    // Sepatu
     ctx.fillStyle = '#211D2B';
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -477,13 +598,24 @@
     ctx.fill();
     ctx.stroke();
 
+    // Badan / Rompi / Jas
     ctx.fillStyle = suitColor;
     ctx.lineWidth = 5.5;
     roundRectPath(ctx, -68, -10, 136, 155, 36);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#FFFFFF';
+    if (vestStripe) {
+      // Strip reflektif rompi tukang parkir
+      ctx.fillStyle = tieColor;
+      ctx.fillRect(-64, 52, 128, 16);
+      ctx.fillRect(-64, 88, 128, 16);
+      ctx.strokeRect(-64, 52, 128, 16);
+      ctx.strokeRect(-64, 88, 128, 16);
+    }
+
+    // Kemeja dalam
+    ctx.fillStyle = shirtColor;
     ctx.beginPath();
     ctx.moveTo(-26, -6);
     ctx.lineTo(26, -6);
@@ -493,17 +625,35 @@
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = tieColor;
-    ctx.beginPath();
-    ctx.moveTo(-10, -4);
-    ctx.lineTo(10, -4);
-    ctx.lineTo(14, 68);
-    ctx.lineTo(0, 84);
-    ctx.lineTo(-14, 68);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    // Dasi / Peluit
+    if (!vestStripe) {
+      ctx.fillStyle = tieColor;
+      ctx.beginPath();
+      ctx.moveTo(-10, -4);
+      ctx.lineTo(10, -4);
+      ctx.lineTo(14, 68);
+      ctx.lineTo(0, 84);
+      ctx.lineTo(-14, 68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Tali peluit
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-18, -6);
+      ctx.lineTo(0, 46);
+      ctx.lineTo(18, -6);
+      ctx.stroke();
+      ctx.fillStyle = '#CFD8DC';
+      ctx.beginPath();
+      ctx.arc(0, 52, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
+    // Lengan
     const drawArm = (side, angleRad, bendAngle = 0) => {
       ctx.save();
       ctx.translate(side * 66, 22);
@@ -524,7 +674,11 @@
       ctx.restore();
     };
 
-    if (pose === 'wave' || pose === 'celebrate') {
+    if (pose === 'pray') {
+      // Kedua tangan terangkat menyatu di depan dada (berdoa / memohon)
+      drawArm(-1, -0.75, -1.15);
+      drawArm(1, 0.75, 1.15);
+    } else if (pose === 'wave' || pose === 'celebrate') {
       drawArm(-1, 0.35, 0.2);
       drawArm(1, -2.45 + Math.sin(t * 10) * 0.22, -0.3);
     } else if (pose === 'point') {
@@ -541,6 +695,7 @@
       drawArm(1, -0.32 - Math.sin(t * 3) * 0.05, -0.15);
     }
 
+    // Kepala
     ctx.save();
     ctx.translate(0, -108);
 
@@ -557,16 +712,24 @@
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(239, 83, 80, 0.42)';
+    // Pipi merona
+    ctx.fillStyle = 'rgba(239, 83, 80, 0.38)';
     ctx.beginPath();
     ctx.ellipse(-56, 24, 18, 11, 0, 0, Math.PI * 2);
     ctx.ellipse(56, 24, 18, 11, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Mata
     const drawEye = (ex) => {
       ctx.save();
       ctx.translate(ex, -8);
-      if (expression === 'dollar') {
+      if (expression === 'eyes_closed') {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 4, 22, Math.PI * 0.12, Math.PI * 0.88);
+        ctx.stroke();
+      } else if (expression === 'dollar') {
         ctx.fillStyle = '#2E7D32';
         ctx.lineWidth = 4.5;
         ctx.beginPath();
@@ -593,7 +756,7 @@
         ctx.arc(0, expression === 'scheming' ? 3 : 0, pupilR, 0, Math.PI * 2);
         ctx.fill();
 
-        if (expression === 'scheming') {
+        if (expression === 'scheming' || expression === 'sweat_smile') {
           ctx.fillStyle = skinColor;
           ctx.beginPath();
           ctx.arc(0, 0, eyeR, Math.PI, 0);
@@ -608,7 +771,7 @@
     drawEye(-38);
     drawEye(38);
 
-    if (glasses) {
+    if (glasses && expression !== 'eyes_closed') {
       ctx.strokeStyle = INK;
       ctx.lineWidth = 4.5;
       ctx.beginPath();
@@ -619,6 +782,7 @@
       ctx.stroke();
     }
 
+    // Alis
     ctx.strokeStyle = INK;
     ctx.lineWidth = 5;
     if (expression === 'angry') {
@@ -628,7 +792,7 @@
       ctx.moveTo(60, -44);
       ctx.lineTo(20, -32);
       ctx.stroke();
-    } else if (expression === 'sad' || expression === 'panic') {
+    } else if (expression === 'sad' || expression === 'panic' || expression === 'sweat_smile' || expression === 'eyes_closed') {
       ctx.beginPath();
       ctx.moveTo(-60, -32);
       ctx.lineTo(-22, -45);
@@ -644,6 +808,7 @@
       ctx.stroke();
     }
 
+    // Hidung
     ctx.fillStyle = skinColor;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -651,6 +816,7 @@
     ctx.fill();
     ctx.stroke();
 
+    // Kumis (hanya untuk karakter yang berkumis)
     if (mustache) {
       ctx.fillStyle = '#2B211E';
       ctx.lineWidth = 4;
@@ -664,17 +830,33 @@
       ctx.stroke();
     }
 
-    const speakOpen = isSpeaking ? Math.abs(Math.sin(t * 22)) : 0;
+    // Mulut dengan Timestamp Lip-Sync (diam saat jeda napas!)
+    const speakOpen = speakingNow ? Math.abs(Math.sin(t * 20)) : 0;
     ctx.lineWidth = 4.5;
     if (expression === 'shock' || expression === 'panic') {
       ctx.fillStyle = '#8E2430';
       ctx.beginPath();
-      ctx.ellipse(0, 52, 18, 22 + speakOpen * 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 52, 17, 18 + speakOpen * 8, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     } else if (expression === 'sad' || expression === 'angry') {
+      if (speakOpen > 0.3) {
+        ctx.fillStyle = '#8E2430';
+        ctx.beginPath();
+        ctx.ellipse(0, 54, 18, 10 + speakOpen * 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 62, 22, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+      }
+    } else if (expression === 'eyes_closed') {
+      // Mulut komat-kamit halus saat berdoa
+      ctx.fillStyle = '#8E2430';
       ctx.beginPath();
-      ctx.arc(0, 62, 22, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.ellipse(0, 50, 12 + speakOpen * 5, 6 + speakOpen * 6, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     } else if (speakOpen > 0.25) {
       ctx.fillStyle = '#B71C1C';
@@ -692,7 +874,8 @@
       ctx.stroke();
     }
 
-    if (expression === 'panic' || expression === 'shock') {
+    // Keringat panik / canggung
+    if (expression === 'panic' || expression === 'shock' || expression === 'sweat_smile') {
       ctx.fillStyle = '#4FC3F7';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
@@ -703,6 +886,7 @@
       ctx.stroke();
     }
 
+    // Topi / Rambut sesuai peran
     if (hat === 'fedora') {
       ctx.fillStyle = '#454352';
       ctx.lineWidth = 5;
@@ -720,7 +904,7 @@
       ctx.fill();
       ctx.stroke();
     } else if (hat === 'cap') {
-      ctx.fillStyle = '#2E7D32';
+      ctx.fillStyle = hatColor || '#2E7D32';
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.arc(0, -56, 86, Math.PI, 0);
@@ -730,17 +914,151 @@
       roundRectPath(ctx, -10, -64, 115, 18, 9);
       ctx.fill();
       ctx.stroke();
+    } else if (hat === 'visor') {
+      ctx.fillStyle = hatColor || '#01579B';
+      ctx.lineWidth = 5;
+      roundRectPath(ctx, -78, -82, 156, 26, 10);
+      ctx.fill();
+      ctx.stroke();
+      roundRectPath(ctx, -12, -66, 115, 16, 8);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Rambut rapi tanpa topi (untuk karakter bos/teman/warga)
+      ctx.fillStyle = '#26212E';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, -34, 92, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.quadraticCurveTo(40, -76, 0, -64);
+      ctx.quadraticCurveTo(-40, -76, -90, -34);
+      ctx.fill();
+      ctx.stroke();
     }
 
     ctx.restore();
     ctx.restore();
 
     if (visualEffect && visualEffect !== 'none' && visualEffect !== 'shock_lines') {
-      drawVisualEffect(ctx, visualEffect, x, camY - 110 * camScale, t);
+      drawVisualEffect(ctx, visualEffect, x, y - 105 * scale, t);
     }
   }
 
-  function drawRubberStamp(ctx, text = 'SOLD', x = 650, y = 660, angleDeg = -9, progress = 1, color = '#C62828') {
+  function drawChibiCharacter(ctx, opts = {}) {
+    const {
+      x = 540,
+      y = 1125,
+      scale = 1.18,
+      sceneIndex = 0,
+      sceneStart = 0,
+      cameraAngle = 'medium_shot',
+      visualEffect = 'none',
+      expression = 'happy',
+      pose = 'idle',
+      actorRole = 'main',
+      npcCostume = 'warga',
+      words = [],
+      isSpeaking = false,
+      t = 0,
+    } = opts;
+
+    const cam = getSmoothedCamera(sceneIndex, sceneStart, t, cameraAngle, scale, y);
+    const speakingNow = isCurrentlySpeaking(words, t, isSpeaking);
+    const npcStyle = NPC_PRESETS[npcCostume] || NPC_PRESETS.warga;
+
+    if (actorRole === 'npc') {
+      drawSingleActor(ctx, {
+        x,
+        y: cam.y,
+        scale: cam.scale,
+        rot: cam.rot,
+        visualEffect,
+        expression,
+        pose,
+        hat: npcStyle.hat,
+        hatColor: npcStyle.hatColor,
+        glasses: npcStyle.glasses,
+        mustache: npcStyle.mustache,
+        suitColor: npcStyle.suitColor,
+        shirtColor: npcStyle.shirtColor,
+        tieColor: npcStyle.tieColor,
+        vestStripe: npcStyle.vestStripe,
+        speakingNow,
+        t,
+        facing: -1,
+      });
+      return;
+    }
+
+    if (actorRole === 'both') {
+      // Tokoh Utama di kiri, Lawan Bicara (NPC) di kanan saling berhadapan
+      drawSingleActor(ctx, {
+        x: 335,
+        y: cam.y + 15,
+        scale: cam.scale * 0.92,
+        rot: 0,
+        visualEffect: pose === 'pray' ? 'none' : visualEffect,
+        expression,
+        pose,
+        hat: 'fedora',
+        glasses: false,
+        mustache: true,
+        suitColor: '#282538',
+        shirtColor: '#FFFFFF',
+        tieColor: '#C62828',
+        vestStripe: false,
+        speakingNow,
+        t,
+        facing: 1,
+      });
+
+      const npcExpr = pose === 'pray' || expression === 'eyes_closed' ? 'shock' : 'confused' === expression ? 'shock' : 'scheming';
+      const npcPose = pose === 'pray' || expression === 'eyes_closed' ? 'crossed' : 'idle';
+      drawSingleActor(ctx, {
+        x: 745,
+        y: cam.y + 15,
+        scale: cam.scale * 0.92,
+        rot: 0,
+        visualEffect: pose === 'pray' ? visualEffect : 'none',
+        expression: npcExpr,
+        pose: npcPose,
+        hat: npcStyle.hat,
+        hatColor: npcStyle.hatColor,
+        glasses: npcStyle.glasses,
+        mustache: npcStyle.mustache,
+        suitColor: npcStyle.suitColor,
+        shirtColor: npcStyle.shirtColor,
+        tieColor: npcStyle.tieColor,
+        vestStripe: npcStyle.vestStripe,
+        speakingNow: false,
+        t,
+        facing: -1,
+      });
+      return;
+    }
+
+    // Default: Tokoh Utama ('main')
+    drawSingleActor(ctx, {
+      x,
+      y: cam.y,
+      scale: cam.scale,
+      rot: cam.rot,
+      visualEffect,
+      expression,
+      pose,
+      hat: 'fedora',
+      glasses: false,
+      mustache: true,
+      suitColor: '#282538',
+      shirtColor: '#FFFFFF',
+      tieColor: '#C62828',
+      vestStripe: false,
+      speakingNow,
+      t,
+      facing: 1,
+    });
+  }
+
+  function drawRubberStamp(ctx, text = 'TERBUKTI', x = 650, y = 560, angleDeg = -9, progress = 1, color = '#C62828') {
     const p = Math.max(0, Math.min(1, progress));
     const slam = p < 0.25 ? 2.3 - (p / 0.25) * 1.3 : 1.0;
     const shakeX = p >= 0.25 && p < 0.42 ? Math.sin(p * 120) * 10 : 0;
@@ -751,12 +1069,12 @@
     ctx.scale(slam, slam);
     ctx.globalAlpha = Math.min(1, p * 5);
 
-    const label = String(text || 'SOLD').toUpperCase();
-    ctx.font = '900 108px "Arial Black", Impact, sans-serif';
+    const label = String(text || 'TERBUKTI').toUpperCase();
+    ctx.font = '900 104px "Arial Black", Impact, sans-serif';
     const tw = Math.max(340, ctx.measureText(label).width + 90);
-    const th = 165;
+    const th = 160;
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
     ctx.strokeStyle = color;
     ctx.lineWidth = 12;
     roundRectPath(ctx, -tw / 2, -th / 2, tw, th, 20);
@@ -774,7 +1092,7 @@
     ctx.restore();
   }
 
-  function drawNameplate(ctx, text, x = 540, y = 520, progress = 1) {
+  function drawNameplate(ctx, text, x = 540, y = 500, progress = 1) {
     const p = Math.max(0, Math.min(1, progress));
     const sc = p < 0.2 ? (p / 0.2) * 1.08 : 1.0;
 
@@ -783,6 +1101,10 @@
     ctx.scale(sc, sc);
 
     const label = String(text || '').toUpperCase();
+    if (!label) {
+      ctx.restore();
+      return;
+    }
     ctx.font = '900 54px "Arial Black", sans-serif';
     const tw = Math.max(360, ctx.measureText(label).width + 90);
     const th = 104;
@@ -801,7 +1123,7 @@
     ctx.restore();
   }
 
-  function drawIdeaBulb(ctx, x = 440, y = 680, t = 0, progress = 1) {
+  function drawIdeaBulb(ctx, x = 420, y = 620, t = 0, progress = 1) {
     const p = Math.max(0, Math.min(1, progress));
     const sc = p < 0.25 ? (p / 0.25) * 1.15 : 1 + Math.sin(t * 8) * 0.04;
 
@@ -810,7 +1132,7 @@
     ctx.scale(sc, sc);
 
     ctx.strokeStyle = '#FFD54F';
-    ctx.lineWidth = 7;
+    ctx.lineWidth = 8;
     ctx.lineCap = 'round';
     for (let i = 0; i < 7; i++) {
       const a = -Math.PI * 0.85 + (i * Math.PI * 0.7) / 6;
@@ -838,32 +1160,37 @@
     ctx.restore();
   }
 
-  function drawQuestionMarks(ctx, x = 540, y = 640, t = 0) {
+  function drawQuestionMarks(ctx, x = 540, y = 590, t = 0) {
     const offsets = [
-      { dx: -210, dy: 20, size: 78, phase: 0 },
-      { dx: 0, dy: -35, size: 96, phase: 1.5 },
-      { dx: 210, dy: 15, size: 78, phase: 3.0 },
+      { dx: -200, dy: 20, size: 84, phase: 0 },
+      { dx: 0, dy: -35, size: 102, phase: 1.5 },
+      { dx: 200, dy: 15, size: 84, phase: 3.0 },
     ];
     ctx.save();
-    ctx.fillStyle = INK;
     ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
     offsets.forEach((o) => {
       const bob = Math.sin(t * 5 + o.phase) * 12;
       ctx.font = `900 ${o.size}px "Arial Black", sans-serif`;
+      // Outline putih tebal agar tanda tanya selalu terbaca di latar gelap maupun ramai
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 14;
+      ctx.strokeText('?', x + o.dx, y + o.dy + bob);
+      ctx.fillStyle = INK;
       ctx.fillText('?', x + o.dx, y + o.dy + bob);
     });
     ctx.restore();
   }
 
-  function drawSpotlightStat(ctx, bigValue = '3,780', subLabel = 'TOTAL', progress = 1) {
+  function drawSpotlightStat(ctx, bigValue = '100%', subLabel = '', progress = 1) {
     const p = Math.max(0, Math.min(1, progress));
     const sc = p < 0.25 ? 0.5 + (p / 0.25) * 0.55 : 1.0;
 
     ctx.save();
-    ctx.translate(540, 560);
+    ctx.translate(540, 540);
     ctx.scale(sc, sc);
 
-    ctx.font = '900 156px "Arial Black", sans-serif';
+    ctx.font = '900 148px "Arial Black", sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 16;
     ctx.strokeStyle = INK;
@@ -881,7 +1208,7 @@
     ctx.restore();
   }
 
-  function drawPadlock(ctx, label = 'LOCKED', x = 540, y = 600, progress = 1) {
+  function drawPadlock(ctx, label = 'LOCKED', x = 540, y = 550, progress = 1) {
     const p = Math.max(0, Math.min(1, progress));
     const dropY = p < 0.25 ? -300 + (p / 0.25) * (y + 300) : y;
 
