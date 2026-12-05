@@ -139,6 +139,24 @@ COSTUME_ALIASES = {
 }
 
 
+def resolve_timeline_path(raw_path: str) -> Path:
+    candidates = [
+        Path(raw_path),
+        Path("scenes_timeline.json"),
+        Path("output/scenes_timeline.json"),
+        Path("data/scenes_timeline.json"),
+        Path("temp/scenes_timeline.json"),
+        Path("work/scenes_timeline.json"),
+    ]
+    for p in candidates:
+        if p.exists():
+            return p
+    found = list(Path(".").rglob("scenes_timeline.json"))
+    if found:
+        return found[0]
+    return Path(raw_path)
+
+
 def clean_key(val, default: str) -> str:
     if val is None:
         return default
@@ -214,7 +232,7 @@ def sanitize_timeline(timeline_path: Path) -> None:
             json.dumps(sanitized, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-        print(f"[patch_tall_tale] Berhasil validasi {len(sanitized)} adegan (list).")
+        print(f"[patch_tall_tale] Berhasil validasi {len(sanitized)} adegan di {timeline_path}.")
         return
 
     if isinstance(data, dict):
@@ -225,7 +243,7 @@ def sanitize_timeline(timeline_path: Path) -> None:
                 json.dumps(data, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
-            print(f"[patch_tall_tale] Berhasil validasi {len(data['scenes'])} adegan.")
+            print(f"[patch_tall_tale] Berhasil validasi {len(data['scenes'])} adegan di {timeline_path}.")
         else:
             print("[patch_tall_tale] Key 'scenes' tidak ditemukan di timeline JSON.")
 
@@ -282,15 +300,25 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description="Patch & validasi pipeline Tall-Tale 2D")
     parser.add_argument(
+        "pos_timeline",
+        nargs="?",
+        default=None,
+        help="Path posisional ke scenes_timeline.json (opsional)",
+    )
+    parser.add_argument(
         "--timeline",
+        "--input",
+        "-i",
+        dest="timeline",
         default="scenes_timeline.json",
         help="Path ke file scenes_timeline.json",
     )
     parser.add_argument(
         "--project-dir",
         "--dir",
+        "-d",
         dest="project_dir",
-        default=".",
+        default=None,
         help="Folder proyek tempat HTML/JS dirender",
     )
     parser.add_argument(
@@ -300,8 +328,18 @@ def main() -> None:
     )
     args, _ = parser.parse_known_args()
 
-    sanitize_timeline(Path(args.timeline))
-    inject_cartoon_kit(Path(args.project_dir), Path(args.kit))
+    chosen_timeline = args.pos_timeline if args.pos_timeline else args.timeline
+    timeline_path = resolve_timeline_path(chosen_timeline)
+
+    if args.project_dir:
+        proj_dir = Path(args.project_dir)
+    elif timeline_path.exists() and timeline_path.parent != Path("."):
+        proj_dir = timeline_path.parent
+    else:
+        proj_dir = Path(".")
+
+    sanitize_timeline(timeline_path)
+    inject_cartoon_kit(proj_dir, Path(args.kit))
 
 
 if __name__ == "__main__":
