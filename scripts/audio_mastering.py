@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # scripts/audio_mastering.py
-# Membaca /tmp/clean_script.json -> validasi ketat JSON storyboard -> sintesis ElevenLabs + timestamps -> output voice.mp3 & scenes_timeline.json
+# Membaca /tmp/clean_script.json -> validasi ketat JSON storyboard ->
+# sintesis ElevenLabs 1 paragraf utuh + timestamps per kata & adegan ->
+# output voice.mp3 & scenes_timeline.json
 
 import argparse
 import base64
@@ -14,9 +16,9 @@ import urllib.request
 from pathlib import Path
 
 TAIL_SILENCE_SEC = 0.60
-INTER_SCENE_PAUSE_SEC = 0.16
 DEFAULT_MODEL_ID = "eleven_multilingual_v2"
 DEFAULT_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
+DEFAULT_MAX_CHARS = 1800
 
 VALID_THEMES = {
     "minimarket",
@@ -152,6 +154,8 @@ PROP_TEXT_TRANSLATIONS = {
     "FAKE": "PALSU",
     "APPROVED": "DISETUJUI",
     "REJECTED": "DITOLAK",
+    "WARNING": "AWAS",
+    "ERROR": "GAGAL",
 }
 
 
@@ -160,6 +164,20 @@ def clean_key(val, default: str) -> str:
         return default
     s = str(val).strip().lower().replace("-", "_")
     return s if s else default
+
+
+def normalize_prop_text(prop_type: str, raw_val) -> str:
+    if prop_type in {"none", "question"}:
+        return ""
+    text = str(raw_val or "").strip().upper()
+    if not text:
+        return ""
+    # Pencocokan substring agar frasa seperti "DEADLINE 17.00" ikut diterjemahkan
+    for eng_word, id_word in PROP_TEXT_TRANSLATIONS.items():
+        if eng_word in text:
+            text = id_word
+            break
+    return text[:14].strip()
 
 
 def load_raw_scenes(input_path: str | None = None) -> list[dict]:
@@ -276,9 +294,7 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
         if prop_type not in VALID_PROP_TYPES:
             prop_type = "none"
 
-        raw_prop_text = str(sc.get("prop_text") or "").strip().upper()
-        raw_prop_text = PROP_TEXT_TRANSLATIONS.get(raw_prop_text, raw_prop_text)
-        prop_text = "" if prop_type in {"none", "question"} else raw_prop_text[:14]
+        prop_text = normalize_prop_text(prop_type, sc.get("prop_text"))
 
         normalized.append(
             {
@@ -372,12 +388,12 @@ def characters_to_words(alignment: dict) -> list[dict]:
     return words
 
 
-def fallback_word_timestamps(text: str, duration: float) -> list[dict]:
+def fallback_word_timestamps(text: str, start_offset: float, duration: float) -> list[dict]:
     tokens = [t for t in str(text or "").strip().split() if t]
     if not tokens:
         return []
     total_chars = sum(max(1, len(t)) for t in tokens)
-    cursor = 0.0
+    cursor = start_offset
     words = []
     for tok in tokens:
         slice_dur = (max(1, len(tok)) / total_chars) * max(0.2, duration)
@@ -390,6 +406,97 @@ def fallback_word_timestamps(text: str, duration: float) -> list[dict]:
         )
         cursor += slice_dur
     return words
+
+
+def _norm_alnum_len(text: str) -> int:
+    cleaned = re.sub(r"[^A-Za-z0-9À-ÿ]", "", text)
+    return max(1, len(cleaned))
+
+
+def assign_continuous_timestamps(
+    scenes: list[dict],
+    all_words: list[dict],
+    raw_audio_duration: float,
+) -> None:
+    """Memetakan timestamp kata & batas pergantian tiap adegan dari 1 audio paragraf utuh."""
+    num_scenes = len(scenes)
+    scene_char_weights = [_norm_alnum_len(s["narration"]) for s in scenes]
+    total_scene_chars = sum(scene_char_weights)
+
+    if not all_words:
+        cursor = 0.0
+        for idx, sc in enumerate(scenes):
+            dur = (scene_char_weights[idx] / total_scene_chars) * raw_audio_duration
+            sc["start"] = round(cursor, 4)
+            sc["end"] = round(cursor + dur, 4)
+            sc["duration"] = round(dur, 4)
+            sc["words"] = fallback_word_timestamps(sc["narration"], cursor, dur)
+            cursor += dur
+        return
+
+    word_char_weights = [_norm_alnum_len(w["word"]) for w in all_words]
+    total_word_chars = sum(word_char_weights)
+
+    scene_word_groups: list[list[dict]] = []
+    word_cursor = 0
+    cum_scene_chars = 0
+    cum_word_chars = 0
+
+    for idx in range(num_scenes):
+        cum_scene_chars += scene_char_weights[idx]
+        if idx == num_scenes - 1:
+            group = all_words[word_cursor:]
+            word_cursor = len(all_words)
+        else:
+            target_word_chars = (cum_scene_chars / total_scene_chars) * total_word_chars
+            remaining_scenes = num_scenes - idx - 1
+            max_allowed_idx = max(word_cursor + 1, len(all_words) - remaining_scenes)
+
+            group = []
+            while word_cursor < max_allowed_idx:
+                w = all_words[word_cursor]
+                w_len = word_char_weights[word_cursor]
+                if (
+                    group
+                    and cum_word_chars >= target_word_chars
+                    and (cum_word_chars + w_len - target_word_chars)
+                    > (target_word_chars - cum_word_chars)
+                ):
+                    break
+                group.append(w)
+                cum_word_chars += w_len
+                word_cursor += 1
+
+        scene_word_groups.append(group)
+
+    # Tentukan titik potong visual tepat di tengah jeda napas alami antar kalimat
+    boundaries = [0.0]
+    for idx in range(num_scenes - 1):
+        curr_group = scene_word_groups[idx]
+        next_group = scene_word_groups[idx + 1]
+        if curr_group and next_group:
+            cut_time = (curr_group[-1]["end"] + next_group[0]["start"]) / 2.0
+        elif curr_group:
+            cut_time = curr_group[-1]["end"]
+        elif next_group:
+            cut_time = next_group[0]["start"]
+        else:
+            cut_time = boundaries[-1] + 0.3
+
+        cut_time = max(boundaries[-1] + 0.15, min(raw_audio_duration, cut_time))
+        boundaries.append(round(cut_time, 4))
+
+    boundaries.append(round(raw_audio_duration, 4))
+
+    for idx, sc in enumerate(scenes):
+        st = boundaries[idx]
+        en = boundaries[idx + 1]
+        sc["start"] = st
+        sc["end"] = en
+        sc["duration"] = round(max(0.15, en - st), 4)
+        sc["words"] = scene_word_groups[idx] or fallback_word_timestamps(
+            sc["narration"], st, max(0.15, en - st)
+        )
 
 
 def build_silence_mp3(duration_sec: float, out_mp3: Path) -> None:
@@ -412,26 +519,26 @@ def build_silence_mp3(duration_sec: float, out_mp3: Path) -> None:
     subprocess.run(cmd, capture_output=True, check=True)
 
 
-def synthesize_sentence_elevenlabs(
-    text: str,
+def synthesize_paragraph_elevenlabs(
+    full_text: str,
     voice_id: str,
     api_key: str,
     model_id: str,
     out_mp3: Path,
 ) -> tuple[float, list[dict]]:
-    clean_text = re.sub(r"\s+", " ", str(text or "")).strip()
+    clean_text = re.sub(r"\s+", " ", str(full_text or "")).strip()
     if not clean_text:
-        build_silence_mp3(0.4, out_mp3)
-        return 0.4, []
+        build_silence_mp3(0.5, out_mp3)
+        return 0.5, []
 
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps"
     payload = {
         "text": clean_text,
         "model_id": model_id,
         "voice_settings": {
-            "stability": 0.55,
+            "stability": 0.48,
             "similarity_boost": 0.75,
-            "style": 0.20,
+            "style": 0.25,
             "use_speaker_boost": True,
         },
     }
@@ -448,7 +555,7 @@ def synthesize_sentence_elevenlabs(
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=90) as resp:
+        with urllib.request.urlopen(req, timeout=120) as resp:
             body = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         err_detail = e.read().decode("utf-8", errors="replace")
@@ -463,9 +570,6 @@ def synthesize_sentence_elevenlabs(
 
     alignment = body.get("alignment") or body.get("normalized_alignment") or {}
     words = characters_to_words(alignment)
-    if not words:
-        words = fallback_word_timestamps(clean_text, duration)
-
     return duration, words
 
 
@@ -530,64 +634,38 @@ def main() -> None:
 
     voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "").strip() or DEFAULT_VOICE_ID
     model_id = (os.getenv("ELEVENLABS_MODEL_ID") or "").strip() or DEFAULT_MODEL_ID
+    max_chars = int(os.getenv("MAX_ELEVENLABS_CHARS") or DEFAULT_MAX_CHARS)
 
     raw_scenes = load_raw_scenes(args.input_path)
     scenes = normalize_scene_metadata(raw_scenes)
+
+    full_paragraph = " ".join(sc["narration"] for sc in scenes)
+    if len(full_paragraph) > max_chars:
+        raise ValueError(
+            f"Pengaman kuota aktif: total {len(full_paragraph)} karakter melebihi batas {max_chars}."
+        )
 
     output_audio = Path(args.output_audio)
     output_timeline = Path(args.output_timeline)
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)
-        segment_files: list[Path] = []
-        cursor = 0.0
+        raw_voice_mp3 = tmp_path / "paragraph_raw.mp3"
 
-        pause_file = tmp_path / "pause.mp3"
-        build_silence_mp3(INTER_SCENE_PAUSE_SEC, pause_file)
+        raw_duration, all_words = synthesize_paragraph_elevenlabs(
+            full_text=full_paragraph,
+            voice_id=voice_id,
+            api_key=api_key,
+            model_id=model_id,
+            out_mp3=raw_voice_mp3,
+        )
 
-        for idx, scene in enumerate(scenes):
-            seg_mp3 = tmp_path / f"scene_{idx:03d}.mp3"
-            dur, rel_words = synthesize_sentence_elevenlabs(
-                text=scene["narration"],
-                voice_id=voice_id,
-                api_key=api_key,
-                model_id=model_id,
-                out_mp3=seg_mp3,
-            )
-
-            shifted_words = [
-                {
-                    "word": w["word"],
-                    "start": round(cursor + float(w["start"]), 4),
-                    "end": round(cursor + float(w["end"]), 4),
-                }
-                for w in rel_words
-            ]
-
-            scene_start = round(cursor, 4)
-            scene_end = round(cursor + dur, 4)
-            if idx < len(scenes) - 1:
-                scene_end = round(scene_end + INTER_SCENE_PAUSE_SEC, 4)
-            else:
-                scene_end = round(scene_end + TAIL_SILENCE_SEC, 4)
-
-            scene["start"] = scene_start
-            scene["end"] = scene_end
-            scene["duration"] = round(scene_end - scene_start, 4)
-            scene["words"] = shifted_words
-
-            segment_files.append(seg_mp3)
-            cursor += dur
-
-            if idx < len(scenes) - 1:
-                segment_files.append(pause_file)
-                cursor += INTER_SCENE_PAUSE_SEC
+        assign_continuous_timestamps(scenes, all_words, raw_duration)
 
         tail_file = tmp_path / "tail_silence.mp3"
         build_silence_mp3(TAIL_SILENCE_SEC, tail_file)
-        segment_files.append(tail_file)
 
-        total_duration = concat_and_master_audio(segment_files, output_audio)
+        total_duration = concat_and_master_audio([raw_voice_mp3, tail_file], output_audio)
         scenes[-1]["end"] = round(total_duration, 4)
         scenes[-1]["duration"] = round(total_duration - scenes[-1]["start"], 4)
 
@@ -596,8 +674,8 @@ def main() -> None:
         encoding="utf-8",
     )
     print(
-        f"[audio_mastering] Sukses: {len(scenes)} adegan, "
-        f"total durasi {total_duration:.2f}s -> {output_audio} & {output_timeline}"
+        f"[audio_mastering] Sukses (1x continuous request, {len(full_paragraph)} karakter): "
+        f"{len(scenes)} adegan, total durasi {total_duration:.2f}s -> {output_audio} & {output_timeline}"
     )
 
 
