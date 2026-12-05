@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # scripts/audio_mastering.py
-# Sintesis suara ElevenLabs + word-level timestamps + mastering audio + jeda akhir 0.60 detik
+# Membaca /tmp/clean_script.json -> sintesis ElevenLabs + timestamps -> output voice.mp3 & scenes_timeline.json
 
 import argparse
 import base64
@@ -18,47 +18,291 @@ INTER_SCENE_PAUSE_SEC = 0.16
 DEFAULT_MODEL_ID = "eleven_multilingual_v2"
 DEFAULT_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
 
+VALID_THEMES = {
+    "minimarket",
+    "minimarket_exterior",
+    "cafe_room",
+    "restaurant_room",
+    "hospital_clinic",
+    "bank_atm",
+    "bedroom",
+    "office_room",
+    "teras_kos",
+    "bengkel_motor",
+    "warung_kelontong",
+    "barbershop",
+    "classroom",
+    "gym_room",
+    "street_road",
+    "day_city",
+    "sunset_city",
+    "night_city",
+    "spotlight_stage",
+}
 
-def resolve_timeline_path(raw_path: str) -> Path:
-    p_raw = Path(raw_path)
-    if p_raw.exists():
-        return p_raw
+VALID_ACTORS = {"main", "npc", "both"}
+VALID_SPEAKERS = {"main", "npc", "both"}
 
-    common_names = [
-        "scenes_timeline.json",
-        "storyboard.json",
-        "scenes.json",
-        "timeline.json",
-        "normalized_storyboard.json",
-        "script_normalized.json",
-    ]
-    for name in common_names:
-        for base in [Path("."), Path("output"), Path("data"), Path("temp"), Path("work")]:
-            cand = base / name
-            if cand.exists():
-                return cand
+VALID_COSTUMES = {
+    "parkir",
+    "kasir",
+    "satpam",
+    "bos",
+    "teman",
+    "pelayan",
+    "kurir",
+    "dokter",
+    "teller",
+    "ibu_kos",
+    "montir",
+    "barber",
+    "dosen",
+    "warga",
+}
 
-    ignored = {"package.json", "package-lock.json", "tsconfig.json", "opencode.json"}
-    json_files = [
-        f
-        for f in Path(".").rglob("*.json")
-        if f.name.lower() not in ignored and "node_modules" not in f.parts
-    ]
-    json_files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+VALID_HELD_ITEMS = {
+    "none",
+    "shopping_bag",
+    "money",
+    "phone",
+    "ticket",
+    "files",
+    "document",
+    "coffee_cup",
+    "food_box",
+    "clipboard",
+    "card",
+    "key",
+    "gift_box",
+    "helmet",
+    "laptop",
+    "es_teh",
+    "buku",
+    "payung",
+}
 
-    for jf in json_files:
-        try:
-            data = json.loads(jf.read_text(encoding="utf-8"))
-            if isinstance(data, list) and len(data) > 0 and isinstance(data[0], dict):
-                return jf
-            if isinstance(data, dict) and isinstance(data.get("scenes"), list):
-                return jf
-        except Exception:
+VALID_CAMERA_ANGLES = {"wide_shot", "medium_shot", "close_up", "dutch_tilt"}
+VALID_EXPRESSIONS = {
+    "happy",
+    "scheming",
+    "shock",
+    "panic",
+    "angry",
+    "sad",
+    "dollar",
+    "eyes_closed",
+    "sweat_smile",
+}
+VALID_POSES = {
+    "idle",
+    "point",
+    "wave",
+    "crossed",
+    "panic",
+    "hands_up",
+    "celebrate",
+    "pray",
+    "offer",
+}
+VALID_VISUAL_EFFECTS = {
+    "none",
+    "sweat_drop",
+    "anger_vein",
+    "sparkle",
+    "shock_lines",
+    "smoke_puff",
+}
+VALID_PROP_TYPES = {
+    "none",
+    "stamp",
+    "nameplate",
+    "idea_bulb",
+    "question",
+    "stat",
+    "padlock",
+}
+VALID_STAGES = {"HOOK", "SETUP", "KONFLIK", "KLIMAKS", "ENDING"}
+
+COSTUME_ALIASES = {
+    "tukang parkir": "parkir",
+    "tukang_parkir": "parkir",
+    "jukir": "parkir",
+    "barista": "pelayan",
+    "waiter": "pelayan",
+    "ojol": "kurir",
+    "paket": "kurir",
+    "perawat": "dokter",
+    "suster": "dokter",
+    "cs": "teller",
+    "bank": "teller",
+    "ibu kos": "ibu_kos",
+    "pemilik kos": "ibu_kos",
+    "mekanik": "montir",
+    "tukang cukur": "barber",
+    "guru": "dosen",
+    "orang": "warga",
+}
+
+PROP_TEXT_TRANSLATIONS = {
+    "DEADLINE": "BATAS WAKTU",
+    "SPLIT BILL": "BAGI DUA",
+    "LOCKED": "TERKUNCI",
+    "FORM": "FORMULIR",
+    "SCAM": "JEBAKAN",
+    "FAKE": "PALSU",
+    "APPROVED": "DISETUJUI",
+    "REJECTED": "DITOLAK",
+}
+
+
+def clean_key(val, default: str) -> str:
+    if val is None:
+        return default
+    s = str(val).strip().lower().replace("-", "_")
+    return s if s else default
+
+
+def load_raw_scenes(input_path: str | None = None) -> list[dict]:
+    raw_text = ""
+    candidates = []
+    if input_path:
+        candidates.append(Path(input_path))
+    candidates.extend([Path("/tmp/clean_script.json"), Path("scenes_timeline.json")])
+
+    for p in candidates:
+        if p.exists() and p.stat().st_size > 0:
+            raw_text = p.read_text(encoding="utf-8").strip()
+            break
+
+    if not raw_text:
+        raw_text = (
+            os.environ.get("SCRIPT_TEXT") or os.environ.get("RAW_SCRIPT_TEXT") or ""
+        ).strip()
+
+    if not raw_text:
+        raise RuntimeError(
+            "Naskah kosong: /tmp/clean_script.json maupun SCRIPT_TEXT tidak ditemukan."
+        )
+
+    raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.IGNORECASE).strip()
+
+    try:
+        parsed = json.loads(raw_text)
+        if isinstance(parsed, list):
+            return [x for x in parsed if isinstance(x, dict)]
+        if isinstance(parsed, dict) and isinstance(parsed.get("scenes"), list):
+            return [x for x in parsed["scenes"] if isinstance(x, dict)]
+    except Exception:
+        pass
+
+    # Fallback jika input berupa teks naskah biasa per kalimat
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", raw_text) if s.strip()]
+    return [{"narration": s} for s in sentences]
+
+
+def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
+    normalized = []
+    prev_stage = ""
+
+    for idx, sc in enumerate(raw_scenes):
+        narration = ""
+        for key in ("narration", "text", "voiceover", "audio_text", "script"):
+            val = sc.get(key)
+            if isinstance(val, str) and val.strip():
+                narration = re.sub(r"\s+", " ", val).strip()
+                break
+
+        if not narration:
             continue
 
-    raise FileNotFoundError(
-        f"File timeline JSON tidak ditemukan. File JSON yang ada di workspace: {[str(x) for x in json_files]}"
-    )
+        stage = str(sc.get("stage") or ("HOOK" if idx == 0 else "SETUP")).strip().upper()
+        if stage not in VALID_STAGES:
+            stage = "SETUP"
+
+        is_stage_change = bool(idx == 0 or stage != prev_stage)
+        prev_stage = stage
+
+        theme = clean_key(sc.get("backdrop_theme"), "day_city")
+        if theme not in VALID_THEMES:
+            theme = "day_city"
+
+        actor = clean_key(sc.get("actor_role"), "main")
+        if actor not in VALID_ACTORS:
+            actor = "main"
+
+        speaker = clean_key(sc.get("active_speaker"), "main")
+        if speaker not in VALID_SPEAKERS:
+            speaker = "main"
+
+        raw_costume = clean_key(sc.get("npc_costume"), "warga")
+        raw_costume = COSTUME_ALIASES.get(raw_costume, raw_costume)
+        npc_costume = raw_costume if raw_costume in VALID_COSTUMES else "warga"
+
+        held = clean_key(sc.get("held_item"), "none")
+        if held == "document":
+            held = "files"
+        if held not in VALID_HELD_ITEMS:
+            held = "none"
+
+        cam = clean_key(sc.get("camera_angle"), "medium_shot")
+        if cam not in VALID_CAMERA_ANGLES:
+            cam = "medium_shot"
+
+        expr = clean_key(sc.get("expression"), "happy")
+        if expr not in VALID_EXPRESSIONS:
+            expr = "happy"
+
+        npc_expr = clean_key(sc.get("npc_expression"), "happy")
+        if npc_expr not in VALID_EXPRESSIONS:
+            npc_expr = "happy"
+
+        pose = clean_key(sc.get("pose"), "idle")
+        if pose not in VALID_POSES:
+            pose = "idle"
+
+        npc_pose = clean_key(sc.get("npc_pose"), "idle")
+        if npc_pose not in VALID_POSES:
+            npc_pose = "idle"
+
+        vfx = clean_key(sc.get("visual_effect"), "none")
+        if vfx not in VALID_VISUAL_EFFECTS:
+            vfx = "none"
+
+        prop_type = clean_key(sc.get("prop_type"), "none")
+        if prop_type not in VALID_PROP_TYPES:
+            prop_type = "none"
+
+        raw_prop_text = str(sc.get("prop_text") or "").strip().upper()
+        raw_prop_text = PROP_TEXT_TRANSLATIONS.get(raw_prop_text, raw_prop_text)
+        prop_text = "" if prop_type in {"none", "question"} else raw_prop_text[:14]
+
+        normalized.append(
+            {
+                "index": len(normalized),
+                "stage": stage,
+                "is_stage_change": is_stage_change,
+                "narration": narration,
+                "mood": str(sc.get("mood") or "curious").strip().lower(),
+                "backdrop_theme": theme,
+                "actor_role": actor,
+                "active_speaker": speaker,
+                "npc_costume": npc_costume,
+                "npc_expression": npc_expr,
+                "npc_pose": npc_pose,
+                "held_item": held,
+                "camera_angle": cam,
+                "expression": expr,
+                "pose": pose,
+                "visual_effect": vfx,
+                "prop_type": prop_type,
+                "prop_text": prop_text,
+                "sfx_cue": clean_key(sc.get("sfx_cue"), "none"),
+            }
+        )
+
+    if not normalized:
+        raise ValueError("Tidak ada kalimat narasi valid di dalam naskah.")
+    return normalized
 
 
 def get_audio_duration(audio_path: Path) -> float:
@@ -247,10 +491,6 @@ def concat_and_master_audio(segment_files: list[Path], final_audio: Path) -> flo
         ]
         subprocess.run(cmd_concat, capture_output=True, check=True)
 
-        codec_args = ["-c:a", "libmp3lame", "-b:a", "192k"]
-        if final_audio.suffix.lower() == ".wav":
-            codec_args = ["-c:a", "pcm_s16le"]
-
         cmd_master = [
             "ffmpeg",
             "-y",
@@ -262,7 +502,10 @@ def concat_and_master_audio(segment_files: list[Path], final_audio: Path) -> flo
             "44100",
             "-ac",
             "2",
-            *codec_args,
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "192k",
             str(final_audio),
         ]
         subprocess.run(cmd_master, capture_output=True, check=True)
@@ -270,34 +513,25 @@ def concat_and_master_audio(segment_files: list[Path], final_audio: Path) -> flo
     return get_audio_duration(final_audio)
 
 
-def extract_narration_text(scene: dict) -> str:
-    for key in ("narration", "text", "voiceover", "audio_text", "script"):
-        val = scene.get(key)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
-    return ""
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Sintesis & mastering audio ElevenLabs")
+    parser.add_argument("--input", "-i", dest="input_path", default=None)
+    parser.add_argument("--output", "-o", dest="output_audio", default="voice.mp3")
+    parser.add_argument("--timeline", "-t", dest="output_timeline", default="scenes_timeline.json")
+    args, _ = parser.parse_known_args()
 
+    api_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
+    if not api_key:
+        raise EnvironmentError("Environment variable ELEVENLABS_API_KEY belum diatur.")
 
-def process_timeline(
-    timeline_path: Path,
-    output_audio: Path,
-    api_key: str,
-    voice_id: str,
-    model_id: str,
-) -> None:
-    if not timeline_path.exists():
-        raise FileNotFoundError(f"Timeline tidak ditemukan: {timeline_path}")
+    voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "").strip() or DEFAULT_VOICE_ID
+    model_id = (os.getenv("ELEVENLABS_MODEL_ID") or "").strip() or DEFAULT_MODEL_ID
 
-    raw_data = json.loads(timeline_path.read_text(encoding="utf-8"))
-    is_list_root = isinstance(raw_data, list)
-    scenes = raw_data if is_list_root else raw_data.get("scenes", [])
+    raw_scenes = load_raw_scenes(args.input_path)
+    scenes = normalize_scene_metadata(raw_scenes)
 
-    if not isinstance(scenes, list) or not scenes:
-        raise ValueError("Daftar adegan (scenes) di scenes_timeline.json kosong.")
-
-    if not is_list_root:
-        voice_id = str(raw_data.get("voice_id") or voice_id).strip()
-        model_id = str(raw_data.get("model_id") or model_id).strip()
+    output_audio = Path(args.output_audio)
+    output_timeline = Path(args.output_timeline)
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)
@@ -308,11 +542,9 @@ def process_timeline(
         build_silence_mp3(INTER_SCENE_PAUSE_SEC, pause_file)
 
         for idx, scene in enumerate(scenes):
-            narration = extract_narration_text(scene)
             seg_mp3 = tmp_path / f"scene_{idx:03d}.mp3"
-
             dur, rel_words = synthesize_sentence_elevenlabs(
-                text=narration,
+                text=scene["narration"],
                 voice_id=voice_id,
                 api_key=api_key,
                 model_id=model_id,
@@ -355,78 +587,13 @@ def process_timeline(
         scenes[-1]["end"] = round(total_duration, 4)
         scenes[-1]["duration"] = round(total_duration - scenes[-1]["start"], 4)
 
-    if is_list_root:
-        updated_payload = scenes
-    else:
-        raw_data["scenes"] = scenes
-        raw_data["audio_file"] = str(output_audio)
-        raw_data["total_duration"] = round(total_duration, 4)
-        updated_payload = raw_data
-
-    timeline_path.write_text(
-        json.dumps(updated_payload, ensure_ascii=False, indent=2),
+    output_timeline.write_text(
+        json.dumps(scenes, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     print(
-        f"[audio_mastering] Selesai: {len(scenes)} adegan, "
-        f"total durasi {total_duration:.2f}s -> {output_audio}"
-    )
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Sintesis & mastering audio ElevenLabs")
-    parser.add_argument(
-        "pos_timeline",
-        nargs="?",
-        default=None,
-        help="Path posisional ke scenes_timeline.json (opsional)",
-    )
-    parser.add_argument(
-        "--timeline",
-        "--input",
-        "-i",
-        dest="timeline",
-        default="scenes_timeline.json",
-        help="Path ke file scenes_timeline.json",
-    )
-    parser.add_argument(
-        "--output",
-        "--out",
-        "-o",
-        dest="output",
-        default=None,
-        help="Path file audio output",
-    )
-    parser.add_argument(
-        "--voice-id",
-        default=os.getenv("ELEVENLABS_VOICE_ID", DEFAULT_VOICE_ID),
-        help="Voice ID ElevenLabs",
-    )
-    parser.add_argument(
-        "--model-id",
-        default=os.getenv("ELEVENLABS_MODEL_ID", DEFAULT_MODEL_ID),
-        help="Model ID ElevenLabs",
-    )
-    args, _ = parser.parse_known_args()
-
-    chosen_timeline = args.pos_timeline if args.pos_timeline else args.timeline
-    timeline_path = resolve_timeline_path(chosen_timeline)
-
-    if args.output:
-        output_audio = Path(args.output)
-    else:
-        output_audio = timeline_path.parent / "narration.mp3"
-
-    api_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
-    if not api_key:
-        raise EnvironmentError("Environment variable ELEVENLABS_API_KEY belum diatur.")
-
-    process_timeline(
-        timeline_path=timeline_path,
-        output_audio=output_audio,
-        api_key=api_key,
-        voice_id=args.voice_id,
-        model_id=args.model_id,
+        f"[audio_mastering] Sukses: {len(scenes)} adegan, "
+        f"total durasi {total_duration:.2f}s -> {output_audio} & {output_timeline}"
     )
 
 
