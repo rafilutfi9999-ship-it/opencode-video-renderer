@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-STYLE_OVERRIDE_NOTE = """# MANDATORY: 2D CHIBI FLAT-VECTOR CARTOON + TORN PAPER SUBTITLE
+STYLE_OVERRIDE_NOTE = """# MANDATORY: 2D CHIBI FLAT-VECTOR CARTOON (2-ACTOR STAGE + LIP-SYNC + TORN PAPER SUBTITLE)
 
 CRITICAL INSTRUCTION — OVERRIDE ALL DEFAULT TEMPLATES:
 DO NOT draw cream grid paper (`#F5F0E6`), taped cards (`#FAF7F0`), circular icon badges, or black pill labels!
@@ -28,23 +28,28 @@ You MUST render every single frame of every scene in `src/shots.js` using the gl
 ## EXACT CODE PATTERN REQUIRED INSIDE EVERY SCENE'S `draw(ctx, W, H, t, scene, state)` FUNCTION:
 1. **FULL CARTOON BACKDROP (FIRST CALL IN `draw`)**:
        drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme || 'day_city');
-2. **DIEGETIC PROP / STAMP (DEPENDING ON `scene.prop_type`)**:
+2. **DIEGETIC PROP / STAMP (ONLY WHEN `scene.prop_type` IS NOT `'none'`)**:
        const progress = Math.min(1, Math.max(0, (t - scene.start) / Math.max(0.25, scene.duration * 0.45)));
        if (scene.prop_type === 'stamp') drawRubberStamp(ctx, scene.prop_text || 'TERBUKTI', 650, 560, -9, progress);
-       else if (scene.prop_type === 'nameplate') drawNameplate(ctx, scene.prop_text || 'FAKTA', 540, 480, progress);
+       else if (scene.prop_type === 'nameplate' && scene.prop_text) drawNameplate(ctx, scene.prop_text, 540, 480, progress);
        else if (scene.prop_type === 'idea_bulb') drawIdeaBulb(ctx, 430, 620, t, progress);
        else if (scene.prop_type === 'question') drawQuestionMarks(ctx, 540, 580, t);
-       else if (scene.prop_type === 'stat') drawSpotlightStat(ctx, scene.prop_text || '100%', '', progress);
+       else if (scene.prop_type === 'stat' && scene.prop_text) drawSpotlightStat(ctx, scene.prop_text, '', progress);
        else if (scene.prop_type === 'padlock') drawPadlock(ctx, scene.prop_text || 'LOCKED', 540, 540, progress);
-3. **EXPRESSIVE CHIBI CHARACTER (FOREGROUND HERO WITH CAMERA ANGLE & VISUAL EFFECT)**:
+3. **2-ACTOR CHIBI STAGE WITH SMOOTH CAMERA & TIMESTAMP LIP-SYNC**:
        drawChibiCharacter(ctx, {
          x: 540,
-         y: 1120,
+         y: 1125,
          scale: 1.18,
+         sceneIndex: scene.index || 0,
+         sceneStart: scene.start || 0,
          cameraAngle: scene.camera_angle || 'medium_shot',
          visualEffect: scene.visual_effect || 'none',
          expression: scene.expression || 'happy',
          pose: scene.pose || 'idle',
+         actorRole: scene.actor_role || 'main',
+         npcCostume: scene.npc_costume || 'warga',
+         words: scene.words || [],
          isSpeaking: true,
          t,
        });
@@ -78,26 +83,31 @@ export function renderCartoonFrame(ctx, W, H, t, scene) {
   const propType = s.prop_type || 'none';
   if (propType === 'stamp') {
     drawRubberStamp(ctx, s.prop_text || 'TERBUKTI', 650, 560, -9, progress);
-  } else if (propType === 'nameplate') {
-    drawNameplate(ctx, s.prop_text || 'FAKTA', 540, 470, progress);
+  } else if (propType === 'nameplate' && s.prop_text) {
+    drawNameplate(ctx, s.prop_text, 540, 480, progress);
   } else if (propType === 'idea_bulb') {
     drawIdeaBulb(ctx, 420, 620, t, progress);
   } else if (propType === 'question') {
     drawQuestionMarks(ctx, 540, 580, t);
-  } else if (propType === 'stat') {
-    drawSpotlightStat(ctx, s.prop_text || '100%', '', progress);
+  } else if (propType === 'stat' && s.prop_text) {
+    drawSpotlightStat(ctx, s.prop_text, '', progress);
   } else if (propType === 'padlock') {
-    drawPadlock(ctx, s.prop_text || 'LOCKED', 540, 530, progress);
+    drawPadlock(ctx, s.prop_text || 'LOCKED', 540, 540, progress);
   }
 
   drawChibiCharacter(ctx, {
     x: 540,
     y: 1125,
     scale: 1.18,
+    sceneIndex: s.index || 0,
+    sceneStart: start,
     cameraAngle: s.camera_angle || 'medium_shot',
     visualEffect: s.visual_effect || 'none',
     expression: s.expression || 'happy',
     pose: s.pose || 'idle',
+    actorRole: s.actor_role || 'main',
+    npcCostume: s.npc_costume || 'warga',
+    words: s.words || [],
     isSpeaking: true,
     t,
   });
@@ -118,66 +128,80 @@ VALID_THEMES = {
     "spotlight_stage",
 }
 
-MOOD_TO_THEME = {
-    "curious": "day_city",
-    "comedy": "day_city",
-    "calm": "day_city",
-    "tense": "sunset_city",
-    "danger": "night_city",
-    "panic": "spotlight_stage",
-    "shock": "office_room",
-}
+VALID_ACTORS = {"main", "npc", "both"}
+VALID_COSTUMES = {"parkir", "kasir", "satpam", "bos", "teman", "warga"}
+VALID_EXPRESSIONS = {"happy", "scheming", "shock", "panic", "angry", "sad", "dollar", "eyes_closed", "sweat_smile"}
+VALID_POSES = {"idle", "point", "wave", "crossed", "panic", "hands_up", "celebrate", "pray"}
+VALID_EFFECTS = {"none", "sweat_drop", "anger_vein", "sparkle", "shock_lines", "smoke_puff"}
+VALID_PROPS = {"none", "stamp", "nameplate", "idea_bulb", "question", "stat", "padlock"}
+VALID_CAMS = {"wide_shot", "medium_shot", "close_up", "dutch_tilt"}
 
-MOOD_TO_EXPRESSION = {
-    "curious": "happy",
-    "comedy": "scheming",
-    "calm": "happy",
-    "tense": "scheming",
-    "danger": "shock",
-    "panic": "panic",
-    "shock": "shock",
-}
-
-MOOD_TO_POSE = {
-    "curious": "point",
-    "comedy": "wave",
-    "calm": "idle",
-    "tense": "crossed",
-    "danger": "panic",
-    "panic": "hands_up",
-    "shock": "panic",
-}
-
-MOOD_TO_EFFECT = {
-    "curious": "none",
-    "comedy": "sparkle",
-    "calm": "none",
-    "tense": "sweat_drop",
-    "danger": "anger_vein",
-    "panic": "sweat_drop",
-    "shock": "shock_lines",
+PROP_TO_SFX = {
+    "stamp": "stamp",
+    "idea_bulb": "ding",
+    "question": "pop",
+    "stat": "pop",
+    "padlock": "boom",
+    "nameplate": "pop",
 }
 
 
-def detect_prop_for_beat(text: str, mood: str, beat_idx: int) -> tuple:
-    upper = text.upper()
-    num_match = re.search(r"\b(\d[\d.,]*\s*(?:%|PERSEN|JUTA|RIBU|JAM|MENIT|DETIK|TAHUN|KALI|X)?)\b", upper)
-    if num_match and beat_idx > 0:
-        return ("stat", num_match.group(1)[:14], "pop")
-    if any(k in upper for k in ("IDE", "RENCANA", "SADAR", "AKHIRNYA", "TERNYATA", "RAHASIA")):
-        return ("idea_bulb", "", "ding")
-    if any(k in upper for k in ("BINGUNG", "KENAPA", "BAGAIMANA", "JANGGAL", "ANEH", "?")):
-        return ("question", "", "pop")
-    if any(k in upper for k in ("TERKUNCI", "PERMANEN", "TERPOTONG", "HABIS", "GAGAL", "DITANGKAP", "SETUJU", "KONTRAK", "STEMPEL", "BOHONG", "TERHAPUS", "TAGIHAN", "DITOLAK", "LUNAS")):
-        return ("stamp", "LOCKED" if "KUNCI" in upper else "TERHAPUS" if "HAPUS" in upper else "TERBUKTI", "stamp")
-    if mood in ("danger", "panic"):
-        return ("padlock", "BAHAYA", "boom")
-    if beat_idx == 1:
-        return ("nameplate", text.split()[0][:16] if text.split() else "FAKTA", "pop")
-    return ("none", "", "whoosh")
+def sanitize_director_fields(sc: dict) -> dict:
+    theme = str(sc.get("backdrop_theme") or "day_city").lower().strip()
+    if theme not in VALID_THEMES:
+        theme = "day_city"
+
+    actor = str(sc.get("actor_role") or "main").lower().strip()
+    if actor not in VALID_ACTORS:
+        actor = "main"
+
+    costume = str(sc.get("npc_costume") or "warga").lower().strip()
+    if costume not in VALID_COSTUMES:
+        costume = "warga"
+
+    cam = str(sc.get("camera_angle") or "medium_shot").lower().strip()
+    if cam not in VALID_CAMS:
+        cam = "medium_shot"
+
+    expr = str(sc.get("expression") or "happy").lower().strip()
+    if expr not in VALID_EXPRESSIONS:
+        expr = "happy"
+
+    pose = str(sc.get("pose") or "idle").lower().strip()
+    if pose not in VALID_POSES:
+        pose = "idle"
+
+    effect = str(sc.get("visual_effect") or "none").lower().strip()
+    if effect not in VALID_EFFECTS:
+        effect = "none"
+
+    prop = str(sc.get("prop_type") or "none").lower().strip()
+    if prop not in VALID_PROPS:
+        prop = "none"
+
+    prop_text = str(sc.get("prop_text") or "").upper().strip()[:14]
+    if prop in ("none", "question", "idea_bulb"):
+        prop_text = ""
+
+    return {
+        "backdrop_theme": theme,
+        "actor_role": actor,
+        "npc_costume": costume,
+        "camera_angle": cam,
+        "expression": expr,
+        "pose": pose,
+        "visual_effect": effect,
+        "prop_type": prop,
+        "prop_text": prop_text,
+    }
 
 
 def split_scenes_into_micro_beats(timeline_path: str):
+    """
+    Memecah kalimat panjang menjadi potongan 4 kata agar subtitle tetap ringkas,
+    SAMBIL MEMPERTAHANKAN 100% keputusan visual semantik dari AI Sutradara Storyboard
+    (tanpa regex tebakan kata acak!).
+    """
     if not os.path.exists(timeline_path):
         return
 
@@ -188,42 +212,35 @@ def split_scenes_into_micro_beats(timeline_path: str):
         return
 
     micro_scenes = []
+    prev_stage = None
+    prev_theme = None
+
     for sc in scenes:
         words = sc.get("words") or []
         dur = float(sc.get("duration", 0.0))
-        mood = str(sc.get("mood", "curious")).lower().strip()
+        stage = str(sc.get("stage") or "").upper().strip()
+        mood = str(sc.get("mood") or "curious").lower().strip()
+        meta = sanitize_director_fields(sc)
 
-        raw_theme = str(sc.get("backdrop_theme") or "").lower().strip()
-        dir_theme = raw_theme if raw_theme in VALID_THEMES else MOOD_TO_THEME.get(mood, "day_city")
-        dir_cam = str(sc.get("camera_angle") or "").lower().strip() or "medium_shot"
-        dir_expr = str(sc.get("expression") or "").lower().strip() or MOOD_TO_EXPRESSION.get(mood, "happy")
-        dir_pose = str(sc.get("pose") or "").lower().strip() or MOOD_TO_POSE.get(mood, "idle")
-        dir_effect = str(sc.get("visual_effect") or "").lower().strip() or MOOD_TO_EFFECT.get(mood, "none")
-        dir_prop = str(sc.get("prop_type") or "").lower().strip()
-        dir_prop_text = str(sc.get("prop_text") or "").upper().strip()
+        is_new_scene = (stage != prev_stage) or (meta["backdrop_theme"] != prev_theme)
+        prev_stage = stage
+        prev_theme = meta["backdrop_theme"]
 
-        if len(words) < 6 or dur <= 2.8:
-            auto_prop, auto_text, sfx_cue = detect_prop_for_beat(sc.get("narration", ""), mood, len(micro_scenes))
-            use_prop = dir_prop if (dir_prop and dir_prop != "none") else auto_prop
-            use_text = dir_prop_text if (dir_prop and dir_prop != "none" and dir_prop_text) else auto_text
+        sfx_cue = PROP_TO_SFX.get(meta["prop_type"], "none")
 
+        if len(words) <= 5 or dur <= 2.4:
             micro_scenes.append({
                 "index": len(micro_scenes),
-                "stage": sc.get("stage", ""),
+                "stage": stage,
+                "is_stage_change": is_new_scene,
                 "start": round(float(sc.get("start", 0.0)), 3),
                 "end": round(float(sc.get("end", 0.0)), 3),
                 "duration": round(dur, 3),
                 "narration": sc.get("narration", ""),
                 "layout": "CARTOON_SCENE",
                 "mood": mood,
-                "transition": sc.get("transition", "cut_zoom"),
-                "backdrop_theme": dir_theme,
-                "camera_angle": dir_cam,
-                "expression": dir_expr,
-                "pose": dir_pose,
-                "visual_effect": dir_effect,
-                "prop_type": use_prop,
-                "prop_text": use_text,
+                "transition": "cut_zoom",
+                **meta,
                 "sfx_cue": sfx_cue,
                 "words": words,
             })
@@ -235,35 +252,21 @@ def split_scenes_into_micro_beats(timeline_path: str):
             chunks[-2].extend(chunks[-1])
             chunks.pop()
 
-        cam_cycle = [dir_cam, "close_up", "medium_shot", "dutch_tilt", "wide_shot"]
-        if mood in ("panic", "danger", "shock"):
-            cam_cycle = [dir_cam, "close_up", "dutch_tilt", "close_up"]
-
         for c_i, w_chunk in enumerate(chunks):
             b_start = float(sc["start"]) if c_i == 0 else float(w_chunk[0]["start"])
             b_end = float(sc["end"]) if c_i == len(chunks) - 1 else float(chunks[c_i + 1][0]["start"])
             b_dur = max(0.4, round(b_end - b_start, 3))
             b_text = " ".join(w["word"] for w in w_chunk)
 
-            auto_prop, auto_text, sfx_cue = detect_prop_for_beat(b_text, mood, c_i)
-            if c_i == 0 and dir_prop and dir_prop != "none":
-                use_prop = dir_prop
-                use_text = dir_prop_text or auto_text
-            else:
-                use_prop = auto_prop
-                use_text = auto_text
-
-            expr_cycle = [
-                dir_expr,
-                "shock" if mood in ("danger", "panic", "shock") else "scheming",
-                "dollar" if any(k in b_text.lower() for k in ("uang", "saldo", "kaya", "mahal", "harga", "juta", "ribu", "nota", "tagih", "rp")) else dir_expr,
-            ]
-            pose_cycle = [dir_pose, "point", "wave", "crossed"]
-            effect_now = dir_effect if c_i == 0 else ("sweat_drop" if "?" in b_text else MOOD_TO_EFFECT.get(mood, "none"))
+            # Properti & efek suara hanya muncul di beat pertama kalimat tersebut
+            beat_prop = meta["prop_type"] if c_i == 0 else ("question" if meta["prop_type"] == "question" else "none")
+            beat_prop_text = meta["prop_text"] if c_i == 0 else ""
+            beat_sfx = sfx_cue if c_i == 0 else "none"
 
             micro_scenes.append({
                 "index": len(micro_scenes),
-                "stage": sc.get("stage", ""),
+                "stage": stage,
+                "is_stage_change": (is_new_scene and c_i == 0),
                 "start": round(b_start, 3),
                 "end": round(b_end, 3),
                 "duration": b_dur,
@@ -271,20 +274,22 @@ def split_scenes_into_micro_beats(timeline_path: str):
                 "layout": "CARTOON_SCENE",
                 "mood": mood,
                 "transition": "cut_zoom",
-                "backdrop_theme": dir_theme,
-                "camera_angle": cam_cycle[c_i % len(cam_cycle)],
-                "expression": expr_cycle[c_i % len(expr_cycle)],
-                "pose": pose_cycle[c_i % len(pose_cycle)],
-                "visual_effect": effect_now,
-                "prop_type": use_prop,
-                "prop_text": use_text,
-                "sfx_cue": sfx_cue,
+                "backdrop_theme": meta["backdrop_theme"],
+                "actor_role": meta["actor_role"],
+                "npc_costume": meta["npc_costume"],
+                "camera_angle": meta["camera_angle"],
+                "expression": meta["expression"],
+                "pose": meta["pose"],
+                "visual_effect": meta["visual_effect"],
+                "prop_type": beat_prop,
+                "prop_text": beat_prop_text,
+                "sfx_cue": beat_sfx,
                 "words": w_chunk,
             })
 
     with open(timeline_path, "w", encoding="utf-8") as f:
         json.dump(micro_scenes, f, ensure_ascii=False, indent=2)
-    print(f"[Patch Tall-Tale] Berhasil memecah {len(scenes)} adegan menjadi {len(micro_scenes)} micro-shot cepat.")
+    print(f"[Patch Tall-Tale] Berhasil menyusun {len(scenes)} beat semantik menjadi {len(micro_scenes)} shot sinkron.")
 
 
 def clear_banners_in_json(json_path: str):
@@ -421,17 +426,22 @@ def enforce_cartoon_renderer_in_project(proj_dir: str):
       ctx.clearRect(0, 0, _W, _H);
       window.drawCartoonBackdrop(ctx, _W, _H, _t, _sc.backdrop_theme || 'day_city');
       if (_sc.prop_type === 'stamp') window.drawRubberStamp(ctx, _sc.prop_text || 'TERBUKTI', 650, 560, -9, _pr);
-      else if (_sc.prop_type === 'nameplate') window.drawNameplate(ctx, _sc.prop_text || 'FAKTA', 540, 470, _pr);
+      else if (_sc.prop_type === 'nameplate' && _sc.prop_text) window.drawNameplate(ctx, _sc.prop_text, 540, 480, _pr);
       else if (_sc.prop_type === 'idea_bulb') window.drawIdeaBulb(ctx, 420, 620, _t, _pr);
       else if (_sc.prop_type === 'question') window.drawQuestionMarks(ctx, 540, 580, _t);
-      else if (_sc.prop_type === 'stat') window.drawSpotlightStat(ctx, _sc.prop_text || '100%', '', _pr);
-      else if (_sc.prop_type === 'padlock') window.drawPadlock(ctx, _sc.prop_text || 'LOCKED', 540, 530, _pr);
+      else if (_sc.prop_type === 'stat' && _sc.prop_text) window.drawSpotlightStat(ctx, _sc.prop_text, '', _pr);
+      else if (_sc.prop_type === 'padlock') window.drawPadlock(ctx, _sc.prop_text || 'LOCKED', 540, 540, _pr);
       window.drawChibiCharacter(ctx, {
         x: 540, y: 1125, scale: 1.18,
+        sceneIndex: _sc.index || 0,
+        sceneStart: _st,
         cameraAngle: _sc.camera_angle || 'medium_shot',
         visualEffect: _sc.visual_effect || 'none',
         expression: _sc.expression || 'happy',
         pose: _sc.pose || 'idle',
+        actorRole: _sc.actor_role || 'main',
+        npcCostume: _sc.npc_costume || 'warga',
+        words: _sc.words || [],
         isSpeaking: true, t: _t,
       });
       if (typeof window.drawTornPaperSubtitle === 'function') {
@@ -485,7 +495,7 @@ def run_pre_opencode(proj_dir: str, skill_dir: str, workspace_dir: str):
     with open(note_path, "w", encoding="utf-8") as f:
         f.write(STYLE_OVERRIDE_NOTE.strip() + "\n")
 
-    print("[Patch Tall-Tale] Preset kartun Chibi Flat-Vector + Subtitle Kertas Sobek siap sebelum OpenCode.")
+    print("[Patch Tall-Tale] Preset kartun 2-Actor Chibi + Lip-Sync + Subtitle Kertas Sobek siap.")
 
 
 def run_post_opencode(proj_dir: str):
