@@ -19,6 +19,24 @@ DEFAULT_MODEL_ID = "eleven_multilingual_v2"
 DEFAULT_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
 
 
+def resolve_timeline_path(raw_path: str) -> Path:
+    candidates = [
+        Path(raw_path),
+        Path("scenes_timeline.json"),
+        Path("output/scenes_timeline.json"),
+        Path("data/scenes_timeline.json"),
+        Path("temp/scenes_timeline.json"),
+        Path("work/scenes_timeline.json"),
+    ]
+    for p in candidates:
+        if p.exists():
+            return p
+    found = list(Path(".").rglob("scenes_timeline.json"))
+    if found:
+        return found[0]
+    return Path(raw_path)
+
+
 def get_audio_duration(audio_path: Path) -> float:
     cmd = [
         "ffprobe",
@@ -102,6 +120,26 @@ def fallback_word_timestamps(text: str, duration: float) -> list[dict]:
     return words
 
 
+def build_silence_mp3(duration_sec: float, out_mp3: Path) -> None:
+    dur = max(0.05, float(duration_sec))
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "anullsrc=r=44100:cl=mono",
+        "-t",
+        f"{dur:.3f}",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "128k",
+        str(out_mp3),
+    ]
+    subprocess.run(cmd, capture_output=True, check=True)
+
+
 def synthesize_sentence_elevenlabs(
     text: str,
     voice_id: str,
@@ -157,26 +195,6 @@ def synthesize_sentence_elevenlabs(
         words = fallback_word_timestamps(clean_text, duration)
 
     return duration, words
-
-
-def build_silence_mp3(duration_sec: float, out_mp3: Path) -> None:
-    dur = max(0.05, float(duration_sec))
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        "anullsrc=r=44100:cl=mono",
-        "-t",
-        f"{dur:.3f}",
-        "-c:a",
-        "libmp3lame",
-        "-b:a",
-        "128k",
-        str(out_mp3),
-    ]
-    subprocess.run(cmd, capture_output=True, check=True)
 
 
 def concat_and_master_audio(segment_files: list[Path], final_audio: Path) -> float:
@@ -334,15 +352,25 @@ def process_timeline(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Sintesis & mastering audio ElevenLabs")
     parser.add_argument(
+        "pos_timeline",
+        nargs="?",
+        default=None,
+        help="Path posisional ke scenes_timeline.json (opsional)",
+    )
+    parser.add_argument(
         "--timeline",
+        "--input",
+        "-i",
+        dest="timeline",
         default="scenes_timeline.json",
         help="Path ke file scenes_timeline.json",
     )
     parser.add_argument(
         "--output",
         "--out",
+        "-o",
         dest="output",
-        default="narration.mp3",
+        default=None,
         help="Path file audio output",
     )
     parser.add_argument(
@@ -357,13 +385,21 @@ def main() -> None:
     )
     args, _ = parser.parse_known_args()
 
+    chosen_timeline = args.pos_timeline if args.pos_timeline else args.timeline
+    timeline_path = resolve_timeline_path(chosen_timeline)
+
+    if args.output:
+        output_audio = Path(args.output)
+    else:
+        output_audio = timeline_path.parent / "narration.mp3"
+
     api_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
     if not api_key:
         raise EnvironmentError("Environment variable ELEVENLABS_API_KEY belum diatur.")
 
     process_timeline(
-        timeline_path=Path(args.timeline),
-        output_audio=Path(args.output),
+        timeline_path=timeline_path,
+        output_audio=output_audio,
         api_key=api_key,
         voice_id=args.voice_id,
         model_id=args.model_id,
