@@ -8,9 +8,19 @@ def run_cmd(cmd):
     subprocess.run(cmd, check=True)
 
 
+def get_audio_duration(path: str) -> float:
+    res = subprocess.check_output([
+        "ffprobe", "-v", "error",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        path
+    ]).decode().strip()
+    return float(res)
+
+
 def ensure_sfx_assets(sfx_dir: str) -> dict:
     """
-    Membuat 6 micro-SFX bersih via FFmpeg (whoosh, pop, boom, tick, stamp, ding).
+    Membuat 6 micro-SFX bersih + 1 loop BGM komedi santai via FFmpeg.
     """
     os.makedirs(sfx_dir, exist_ok=True)
     files = {
@@ -20,29 +30,30 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
         "tick": os.path.join(sfx_dir, "tick.wav"),
         "stamp": os.path.join(sfx_dir, "stamp.wav"),
         "ding": os.path.join(sfx_dir, "ding.wav"),
+        "bgm": os.path.join(sfx_dir, "bgm_groove.wav"),
     }
 
     if not os.path.exists(files["whoosh"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "anoisesrc=d=0.26:c=pink:r=44100:a=0.35",
-            "-af", "bandpass=f=950:width_type=h:w=1100,afade=t=in:st=0:d=0.08,afade=t=out:st=0.13:d=0.13",
+            "-i", "anoisesrc=d=0.24:c=pink:r=44100:a=0.30",
+            "-af", "bandpass=f=950:width_type=h:w=1100,afade=t=in:st=0:d=0.07,afade=t=out:st=0.12:d=0.12",
             files["whoosh"]
         ])
 
     if not os.path.exists(files["pop"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "sine=frequency=540:duration=0.12:sample_rate=44100",
-            "-af", "asetrate=44100*1.38,aresample=44100,afade=t=in:st=0:d=0.01,afade=t=out:st=0.03:d=0.09,volume=0.48",
+            "-i", "sine=frequency=540:duration=0.11:sample_rate=44100",
+            "-af", "asetrate=44100*1.38,aresample=44100,afade=t=in:st=0:d=0.01,afade=t=out:st=0.03:d=0.08,volume=0.45",
             files["pop"]
         ])
 
     if not os.path.exists(files["boom"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "sine=frequency=72:duration=0.60:sample_rate=44100",
-            "-af", "lowpass=f=140,afade=t=in:st=0:d=0.03,afade=t=out:st=0.14:d=0.46,volume=0.72",
+            "-i", "sine=frequency=72:duration=0.55:sample_rate=44100",
+            "-af", "lowpass=f=140,afade=t=in:st=0:d=0.03,afade=t=out:st=0.14:d=0.41,volume=0.65",
             files["boom"]
         ])
 
@@ -50,7 +61,7 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
             "-i", "sine=frequency=1400:duration=0.08:sample_rate=44100",
-            "-af", "highpass=f=800,afade=t=out:st=0.01:d=0.07,volume=0.32",
+            "-af", "highpass=f=800,afade=t=out:st=0.01:d=0.07,volume=0.30",
             files["tick"]
         ])
 
@@ -58,16 +69,33 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
             "-i", "sine=frequency=115:duration=0.22:sample_rate=44100",
-            "-af", "lowpass=f=260,acompressor=threshold=-12dB:ratio=4,afade=t=out:st=0.04:d=0.18,volume=0.80",
+            "-af", "lowpass=f=260,acompressor=threshold=-12dB:ratio=4,afade=t=out:st=0.04:d=0.18,volume=0.75",
             files["stamp"]
         ])
 
     if not os.path.exists(files["ding"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "sine=frequency=1760:duration=0.45:sample_rate=44100",
-            "-af", "afade=t=in:st=0:d=0.01,afade=t=out:st=0.06:d=0.39,volume=0.35",
+            "-i", "sine=frequency=1760:duration=0.42:sample_rate=44100",
+            "-af", "afade=t=in:st=0:d=0.01,afade=t=out:st=0.06:d=0.36,volume=0.34",
             files["ding"]
+        ])
+
+    if not os.path.exists(files["bgm"]):
+        # BGM komedi ringan 4-bar loop (2.4 detik) berpola marimba/plucked chord lembut
+        bgm_expr = (
+            "aevalsrc='"
+            "0.22*sin(2*PI*261.63*t)*exp(-4*mod(t,0.6))+"
+            "0.16*sin(2*PI*329.63*t)*exp(-4*mod(t+0.3,0.6))+"
+            "0.15*sin(2*PI*392.00*t)*exp(-4*mod(t+0.15,0.6))+"
+            "0.18*sin(2*PI*130.81*t)*exp(-3*mod(t,1.2))"
+            "':s=44100:d=2.4"
+        )
+        run_cmd([
+            "ffmpeg", "-y", "-f", "lavfi",
+            "-i", bgm_expr,
+            "-af", "lowpass=f=1200,highpass=f=90,volume=0.18",
+            files["bgm"]
         ])
 
     return files
@@ -88,12 +116,12 @@ def main():
     proj_dir = sys.argv[1] if len(sys.argv) > 1 else "."
     timeline_path = os.path.join(proj_dir, "scenes_timeline.json")
     if not os.path.exists(timeline_path):
-        print("[SFX Mixer] scenes_timeline.json tidak ditemukan, melewati micro-SFX.")
+        print("[SFX Mixer] scenes_timeline.json tidak ditemukan, melewati micro-SFX & BGM.")
         return
 
     base_audio = find_project_audio(proj_dir)
     if not base_audio:
-        print("[SFX Mixer] Audio dasar tidak ditemukan, melewati micro-SFX.")
+        print("[SFX Mixer] Audio dasar tidak ditemukan, melewati micro-SFX & BGM.")
         return
 
     with open(timeline_path, "r", encoding="utf-8") as f:
@@ -102,38 +130,43 @@ def main():
     if not scenes:
         return
 
+    total_dur = get_audio_duration(base_audio)
     sfx_dir = os.path.join(proj_dir, "tmp_sfx")
     sfx = ensure_sfx_assets(sfx_dir)
 
     events = []
-    last_whoosh_sec = -99.0
+    last_trans_sec = -99.0
 
     for idx, sc in enumerate(scenes):
         start_sec = float(sc.get("start", 0.0))
         mood = str(sc.get("mood", "curious")).lower()
-        sfx_cue = str(sc.get("sfx_cue", "")).lower()
+        sfx_cue = str(sc.get("sfx_cue", "none")).lower()
+        is_stage_change = bool(sc.get("is_stage_change", idx == 0))
 
-        if idx > 0:
+        # SFX transisi HANYA berbunyi saat pindah babak/lokasi (tidak berulang tiap 4 kata!)
+        if idx > 0 and is_stage_change and (start_sec - last_trans_sec) >= 2.5:
             t_ms = max(0, int((start_sec - 0.05) * 1000))
             if any(k in mood for k in ("danger", "panic", "shock", "climax")):
-                events.append((sfx["boom"], t_ms, 0.62))
-            elif (start_sec - last_whoosh_sec) >= 1.8:
-                events.append((sfx["whoosh"], t_ms, 0.34))
-                last_whoosh_sec = start_sec
+                events.append((sfx["boom"], t_ms, 0.56))
+            else:
+                events.append((sfx["whoosh"], t_ms, 0.30))
+            last_trans_sec = start_sec
 
-        accent_ms = int((start_sec + 0.14) * 1000)
-        if sfx_cue in sfx and sfx_cue != "whoosh":
-            vol_map = {"stamp": 0.78, "ding": 0.42, "pop": 0.45, "boom": 0.68, "tick": 0.35}
-            events.append((sfx[sfx_cue], accent_ms, vol_map.get(sfx_cue, 0.45)))
+        accent_ms = int((start_sec + 0.12) * 1000)
+        if sfx_cue in sfx and sfx_cue not in ("none", "bgm", "whoosh"):
+            vol_map = {"stamp": 0.72, "ding": 0.38, "pop": 0.40, "boom": 0.58, "tick": 0.32}
+            events.append((sfx[sfx_cue], accent_ms, vol_map.get(sfx_cue, 0.40)))
 
-    if not events:
-        return
+    # Input 0: Vokal utama, Input 1: Loop BGM dengan auto-ducking
+    cmd = ["ffmpeg", "-y", "-i", base_audio, "-stream_loop", "-1", "-i", sfx["bgm"]]
+    filter_parts = [
+        "[0:a]aresample=44100,aformat=channel_layouts=stereo,asplit=2[voice_mix][voice_sc]",
+        f"[1:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{total_dur:.3f},afade=t=in:st=0:d=0.4,afade=t=out:st={max(0.0, total_dur - 0.6):.3f}:d=0.6[bgm_raw]",
+        "[bgm_raw][voice_sc]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=280:makeup=1[bgm_ducked]",
+    ]
+    mix_labels = ["[voice_mix]", "[bgm_ducked]"]
 
-    cmd = ["ffmpeg", "-y", "-i", base_audio]
-    filter_parts = ["[0:a]aresample=44100,aformat=channel_layouts=stereo[base]"]
-    mix_labels = ["[base]"]
-
-    for i, (sfx_path, delay_ms, vol) in enumerate(events, start=1):
+    for i, (sfx_path, delay_ms, vol) in enumerate(events, start=2):
         cmd.extend(["-i", sfx_path])
         lbl = f"[s{i}]"
         filter_parts.append(
@@ -157,7 +190,7 @@ def main():
 
     run_cmd(cmd)
     os.replace(tmp_out, base_audio)
-    print(f"[SFX Mixer] Berhasil menyisipkan {len(events)} micro-SFX ke {os.path.basename(base_audio)}")
+    print(f"[SFX Mixer] Berhasil mencampur BGM auto-ducking + {len(events)} SFX ke {os.path.basename(base_audio)}")
 
 
 if __name__ == "__main__":
