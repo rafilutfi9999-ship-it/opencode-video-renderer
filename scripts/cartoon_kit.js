@@ -1,151 +1,25 @@
 // scripts/cartoon_kit.js
-// 2D Chibi Flat-Vector Cartoon Engine v3.5
-// 19 Detailed Backdrops with Ambient Animations, 16 Handheld Props, 14 NPC Costumes, 2-Actor Eye Contact, Timestamp Lip-Sync
+// 2D Chibi Flat-Vector Cartoon Engine v4.0
+// Dynamic Camera & Shake, Word-Beat Triggers, 4 Parametric Visual Generators, Eye-Blink & Lip-Sync
 
 (function () {
   const INK = '#1B1426';
 
   const NPC_PRESETS = {
-    parkir: {
-      suitColor: '#FF6D00',
-      shirtColor: '#1565C0',
-      tieColor: '#EEFF41',
-      hat: 'cap',
-      hatColor: '#1B1426',
-      mustache: false,
-      glasses: false,
-      vestStripe: true,
-    },
-    kasir: {
-      suitColor: '#0277BD',
-      shirtColor: '#FFF59D',
-      tieColor: '#E53935',
-      hat: 'visor',
-      hatColor: '#01579B',
-      mustache: false,
-      glasses: false,
-      vestStripe: false,
-    },
-    satpam: {
-      suitColor: '#1A237E',
-      shirtColor: '#E8EAF6',
-      tieColor: '#FFD54F',
-      hat: 'cap',
-      hatColor: '#1A237E',
-      mustache: true,
-      glasses: false,
-      vestStripe: false,
-    },
-    bos: {
-      suitColor: '#311B92',
-      shirtColor: '#FFFFFF',
-      tieColor: '#FFB300',
-      hat: 'none',
-      hatColor: '#212121',
-      mustache: true,
-      glasses: true,
-      vestStripe: false,
-    },
-    teman: {
-      suitColor: '#00897B',
-      shirtColor: '#E0F2F1',
-      tieColor: '#00695C',
-      hat: 'none',
-      hatColor: '#263238',
-      mustache: false,
-      glasses: false,
-      vestStripe: false,
-    },
-    pelayan: {
-      suitColor: '#5D4037',
-      shirtColor: '#FFFFFF',
-      tieColor: '#FFCA28',
-      hat: 'visor',
-      hatColor: '#4E342E',
-      mustache: false,
-      glasses: false,
-      vestStripe: false,
-    },
-    kurir: {
-      suitColor: '#2E7D32',
-      shirtColor: '#C8E6C9',
-      tieColor: '#EEFF41',
-      hat: 'cap',
-      hatColor: '#1B5E20',
-      mustache: false,
-      glasses: false,
-      vestStripe: true,
-    },
-    dokter: {
-      suitColor: '#ECEFF1',
-      shirtColor: '#80DEEA',
-      tieColor: '#00838F',
-      hat: 'none',
-      hatColor: '#263238',
-      mustache: false,
-      glasses: true,
-      vestStripe: false,
-    },
-    teller: {
-      suitColor: '#1565C0',
-      shirtColor: '#FFFFFF',
-      tieColor: '#FFD54F',
-      hat: 'none',
-      hatColor: '#263238',
-      mustache: false,
-      glasses: false,
-      vestStripe: false,
-    },
-    ibu_kos: {
-      suitColor: '#8E24AA',
-      shirtColor: '#F3E5F5',
-      tieColor: '#CE93D8',
-      hat: 'hijab',
-      hatColor: '#6A1B9A',
-      mustache: false,
-      glasses: true,
-      vestStripe: false,
-    },
-    montir: {
-      suitColor: '#37474F',
-      shirtColor: '#B0BEC5',
-      tieColor: '#FF6F00',
-      hat: 'cap',
-      hatColor: '#263238',
-      mustache: true,
-      glasses: false,
-      vestStripe: true,
-    },
-    barber: {
-      suitColor: '#212121',
-      shirtColor: '#FFFFFF',
-      tieColor: '#D32F2F',
-      hat: 'none',
-      hatColor: '#111111',
-      mustache: true,
-      glasses: false,
-      vestStripe: false,
-    },
-    dosen: {
-      suitColor: '#6D4C41',
-      shirtColor: '#FFE0B2',
-      tieColor: '#4E342E',
-      hat: 'none',
-      hatColor: '#263238',
-      mustache: true,
-      glasses: true,
-      vestStripe: false,
-    },
-    warga: {
-      suitColor: '#5C6BC0',
-      shirtColor: '#FFFFFF',
-      tieColor: '#3949AB',
-      hat: 'none',
-      hatColor: '#263238',
-      mustache: false,
-      glasses: false,
-      vestStripe: false,
-    },
+    parkir: { suitColor: '#FF6D00', shirtColor: '#1565C0', tieColor: '#EEFF41', hat: 'cap', hatColor: '#1B1426', mustache: false, glasses: false, vestStripe: true },
+    kasir: { suitColor: '#0277BD', shirtColor: '#FFF59D', tieColor: '#E53935', hat: 'visor', hatColor: '#01579B', mustache: false, glasses: false, vestStripe: false },
+    satpam: { suitColor: '#1A237E', shirtColor: '#E8EAF6', tieColor: '#FFD54F', hat: 'cap', hatColor: '#1A237E', mustache: true, glasses: false, vestStripe: false },
+    bos: { suitColor: '#311B92', shirtColor: '#FFFFFF', tieColor: '#FFB300', hat: 'none', hatColor: '#212121', mustache: true, glasses: true, vestStripe: false },
+    teman: { suitColor: '#00897B', shirtColor: '#E0F2F1', tieColor: '#00695C', hat: 'none', hatColor: '#263238', mustache: false, glasses: false, vestStripe: false },
+    pelayan: { suitColor: '#5D4037', shirtColor: '#FFFFFF', tieColor: '#FFCA28', hat: 'visor', hatColor: '#4E342E', mustache: false, glasses: false, vestStripe: false },
+    kurir: { suitColor: '#2E7D32', shirtColor: '#C8E6C9', tieColor: '#EEFF41', hat: 'cap', hatColor: '#1B5E20', mustache: false, glasses: false, vestStripe: true },
+    dokter: { suitColor: '#ECEFF1', shirtColor: '#80DEEA', tieColor: '#00838F', hat: 'none', hatColor: '#263238', mustache: false, glasses: true, vestStripe: false },
+    teller: { suitColor: '#1565C0', shirtColor: '#FFFFFF', tieColor: '#FFD54F', hat: 'none', hatColor: '#263238', mustache: false, glasses: false, vestStripe: false },
+    ibu_kos: { suitColor: '#8E24AA', shirtColor: '#F3E5F5', tieColor: '#CE93D8', hat: 'hijab', hatColor: '#6A1B9A', mustache: false, glasses: true, vestStripe: false },
+    montir: { suitColor: '#37474F', shirtColor: '#B0BEC5', tieColor: '#FF6F00', hat: 'cap', hatColor: '#263238', mustache: true, glasses: false, vestStripe: true },
+    barber: { suitColor: '#212121', shirtColor: '#FFFFFF', tieColor: '#D32F2F', hat: 'none', hatColor: '#111111', mustache: true, glasses: false, vestStripe: false },
+    dosen: { suitColor: '#6D4C41', shirtColor: '#FFE0B2', tieColor: '#4E342E', hat: 'none', hatColor: '#263238', mustache: true, glasses: true, vestStripe: false },
+    warga: { suitColor: '#5C6BC0', shirtColor: '#FFFFFF', tieColor: '#3949AB', hat: 'none', hatColor: '#263238', mustache: false, glasses: false, vestStripe: false },
   };
 
   function roundRectPath(ctx, x, y, w, h, r) {
@@ -177,6 +51,24 @@
     return Boolean(fallbackBool);
   }
 
+  // Helper permanen: memicu animasi/zoom tepat di milidetik kata kunci diucapkan
+  function getWordTriggerProgress(words = [], keywords = [], currentTime = 0, animDuration = 0.35) {
+    if (!Array.isArray(words) || words.length === 0) return 0;
+    const kwList = Array.isArray(keywords)
+      ? keywords.map((k) => String(k).toLowerCase())
+      : [String(keywords).toLowerCase()];
+
+    for (let i = 0; i < words.length; i++) {
+      const w = String(words[i].word || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const st = Number(words[i].start ?? -1);
+      if (st >= 0 && kwList.some((kw) => kw && w.includes(kw))) {
+        if (currentTime < st) return 0;
+        return Math.min(1, (currentTime - st) / Math.max(0.1, animDuration));
+      }
+    }
+    return 0;
+  }
+
   function getTargetCameraTransform(cameraAngle, baseScale, baseY) {
     if (cameraAngle === 'wide_shot') {
       return { scale: baseScale * 0.84, y: baseY + 18, rot: 0 };
@@ -185,7 +77,7 @@
       return { scale: baseScale * 1.44, y: baseY + 165, rot: 0 };
     }
     if (cameraAngle === 'dutch_tilt') {
-      return { scale: baseScale * 1.18, y: baseY + 38, rot: -0.08 };
+      return { scale: baseScale * 1.18, y: baseY + 38, rot: -0.075 };
     }
     return { scale: baseScale, y: baseY, rot: 0 };
   }
@@ -210,7 +102,7 @@
     }
 
     const elapsed = Math.max(0, t - Number(sceneStart || 0));
-    const p = Math.min(1, elapsed / 0.36);
+    const p = Math.min(1, elapsed / 0.32);
     const ease = 1 - Math.pow(1 - p, 3);
 
     const smoothed = {
@@ -450,7 +342,6 @@
       ctx.lineTo(clockX + Math.cos(a) * 47, clockY + Math.sin(a) * 47);
       ctx.stroke();
     }
-    // Jarum jam & menit
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(clockX, clockY);
@@ -459,7 +350,6 @@
     ctx.lineTo(clockX - 14, clockY - 34);
     ctx.stroke();
 
-    // Jarum detik berputar mengikuti waktu t
     const secAngle = (t * Math.PI) / 30 - Math.PI / 2;
     ctx.strokeStyle = '#E53935';
     ctx.lineWidth = 3;
@@ -692,7 +582,6 @@
 
     if (theme === 'cafe_room') {
       ctx.strokeStyle = INK;
-
       ctx.fillStyle = '#EFE2D0';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#D7B899';
@@ -825,7 +714,6 @@
 
     if (theme === 'restaurant_room') {
       ctx.strokeStyle = INK;
-
       ctx.fillStyle = '#FFF3E0';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#FFCCBC';
@@ -862,7 +750,6 @@
         ctx.stroke();
       }
 
-      // Kipas Angin Dinding dengan baling-baling berputar
       ctx.strokeStyle = INK;
       ctx.fillStyle = '#ECEFF1';
       ctx.lineWidth = 5;
@@ -936,7 +823,6 @@
 
     if (theme === 'hospital_clinic') {
       ctx.strokeStyle = INK;
-
       ctx.fillStyle = '#E8F5E9';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#C8E6C9';
@@ -1005,7 +891,6 @@
 
     if (theme === 'bank_atm') {
       ctx.strokeStyle = INK;
-
       ctx.fillStyle = '#E3F2FD';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#BBDEFB';
@@ -1037,7 +922,6 @@
         ctx.fill();
         ctx.stroke();
 
-        // Indikator lampu slot kartu berkedip halus
         const blink = Math.sin(t * 5 + idx) > 0;
         ctx.fillStyle = blink ? '#76FF03' : '#263238';
         ctx.fillRect(ax + 150, 845, 58, 16);
@@ -1066,8 +950,6 @@
 
     if (theme === 'teras_kos') {
       ctx.strokeStyle = INK;
-
-      // Dinding teras kos & garis batas bawah
       ctx.fillStyle = '#E8F5E9';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#C8E6C9';
@@ -1077,7 +959,6 @@
       ctx.fillRect(-5, 820, W + 10, 18);
       ctx.strokeRect(-5, 820, W + 10, 18);
 
-      // Papan Tata Tertib Kos di tengah atas
       ctx.fillStyle = '#FFFDE7';
       ctx.lineWidth = 5;
       roundRectPath(ctx, 415, 225, 250, 195, 12);
@@ -1097,11 +978,7 @@
         ctx.stroke();
       });
 
-      // 2 Pintu Kamar Kos (Kamar 01 & Kamar 02)
-      [
-        { dx: 75, num: '01' },
-        { dx: 705, num: '02' },
-      ].forEach((door) => {
+      [{ dx: 75, num: '01' }, { dx: 705, num: '02' }].forEach((door) => {
         ctx.strokeStyle = INK;
         ctx.lineWidth = 5;
         ctx.fillStyle = '#8D6E63';
@@ -1109,13 +986,11 @@
         ctx.fill();
         ctx.stroke();
 
-        // Jendela ventilasi atas pintu
         ctx.fillStyle = '#B3E5FC';
         roundRectPath(ctx, door.dx + 36, 515, 228, 125, 8);
         ctx.fill();
         ctx.stroke();
 
-        // Plat nomor kamar
         ctx.fillStyle = '#FFD54F';
         roundRectPath(ctx, door.dx + 105, 675, 90, 48, 8);
         ctx.fill();
@@ -1124,7 +999,6 @@
         ctx.font = '900 28px "Arial Black", sans-serif';
         ctx.fillText(door.num, door.dx + 150, 700);
 
-        // Gagang pintu
         ctx.fillStyle = '#CFD8DC';
         ctx.beginPath();
         ctx.arc(door.dx + 258, 915, 14, 0, Math.PI * 2);
@@ -1132,7 +1006,6 @@
         ctx.stroke();
       });
 
-      // Tali Jemuran & Baju Bergoyang Halus di bagian atas
       ctx.strokeStyle = INK;
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -1157,7 +1030,6 @@
         ctx.restore();
       });
 
-      // Rak Sandal & Galon Air Kos di Tengah Belakang
       ctx.fillStyle = '#A1887F';
       roundRectPath(ctx, 415, 1145, 250, 175, 10);
       ctx.fill();
@@ -1171,7 +1043,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Lantai teras keramik
       ctx.fillStyle = '#B0BEC5';
       ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10);
       ctx.strokeRect(-5, 1320, W + 10, 26);
@@ -1181,8 +1052,6 @@
 
     if (theme === 'bengkel_motor') {
       ctx.strokeStyle = INK;
-
-      // Dinding bengkel abu-abu industrial
       ctx.fillStyle = '#ECEFF1';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#CFD8DC';
@@ -1192,7 +1061,6 @@
       ctx.fillRect(-5, 815, W + 10, 22);
       ctx.strokeRect(-5, 815, W + 10, 22);
 
-      // Papan Gantung Perkakas (Kunci Pas & Obeng)
       ctx.fillStyle = '#455A64';
       ctx.lineWidth = 5;
       roundRectPath(ctx, 85, 210, 390, 320, 14);
@@ -1206,7 +1074,6 @@
         ctx.stroke();
       }
 
-      // Rak Botol Oli Warna-warni
       ctx.fillStyle = '#37474F';
       roundRectPath(ctx, 555, 200, 445, 360, 14);
       ctx.fill();
@@ -1224,7 +1091,6 @@
         }
       }
 
-      // Tumpukan Ban Cadangan di kiri bawah & Kompresor Merah di kanan
       [1265, 1195, 1125].forEach((by) => {
         ctx.fillStyle = '#263238';
         roundRectPath(ctx, 75, by, 195, 65, 24);
@@ -1243,10 +1109,8 @@
       ctx.fill();
       ctx.stroke();
 
-      // Motor Skuter di tengah belakang
       drawParkedScooter(ctx, 525, 1320, '#0288D1');
 
-      // Lantai semen bengkel
       ctx.fillStyle = '#78909C';
       ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10);
       ctx.strokeRect(-5, 1320, W + 10, 26);
@@ -1256,14 +1120,11 @@
 
     if (theme === 'warung_kelontong') {
       ctx.strokeStyle = INK;
-
-      // Dinding warung kuning hangat
       ctx.fillStyle = '#FFF8E1';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#FFECB3';
       ctx.fillRect(0, 825, W, 495);
 
-      // Spanduk Warung di atas
       ctx.fillStyle = '#2E7D32';
       ctx.lineWidth = 5;
       roundRectPath(ctx, 180, 135, 720, 96, 14);
@@ -1275,7 +1136,6 @@
       ctx.textBaseline = 'middle';
       ctx.fillText('WARUNG KELONTONG', 540, 184);
 
-      // Rentengan Saset Kopi/Sabun Gantung
       const sachetCols = ['#E53935', '#FFCA28', '#1E88E5', '#43A047', '#8E24AA', '#FF6F00'];
       for (let col = 0; col < 6; col++) {
         const sx = 120 + col * 155;
@@ -1293,7 +1153,6 @@
         }
       }
 
-      // Etalase Kaca Warung & Timbangan di tengah belakang
       ctx.fillStyle = '#E1F5FE';
       roundRectPath(ctx, 210, 985, 660, 335, 14);
       ctx.fill();
@@ -1303,7 +1162,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Stoples kerupuk & barang di dalam etalase
       ctx.fillStyle = '#FF8A65';
       roundRectPath(ctx, 275, 1035, 135, 110, 14);
       ctx.fill();
@@ -1317,7 +1175,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Karung beras di sisi kiri
       ctx.fillStyle = '#F5F5F5';
       roundRectPath(ctx, 55, 1110, 130, 210, 28);
       ctx.fill();
@@ -1332,14 +1189,11 @@
 
     if (theme === 'barbershop') {
       ctx.strokeStyle = INK;
-
-      // Dinding barbershop krem klasik & garis hitam-putih
       ctx.fillStyle = '#F5F5F5';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#E0E0E0';
       ctx.fillRect(0, 825, W, 495);
 
-      // Lampu Putar Barber Pole (Merah-Putih-Biru) di sisi kiri
       ctx.lineWidth = 5;
       ctx.fillStyle = '#FFFFFF';
       roundRectPath(ctx, 88, 295, 64, 240, 28);
@@ -1360,7 +1214,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Cermin Besar Barbershop di tengah atas
       ctx.fillStyle = '#E1F5FE';
       ctx.strokeStyle = '#5D4037';
       ctx.lineWidth = 12;
@@ -1368,7 +1221,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Kilau kaca cermin
       ctx.strokeStyle = 'rgba(255,255,255,0.85)';
       ctx.lineWidth = 8;
       ctx.beginPath();
@@ -1378,7 +1230,6 @@
       ctx.lineTo(415, 335);
       ctx.stroke();
 
-      // Meja Peralatan Cukur & Kursi Hidrolik di belakang tokoh
       ctx.strokeStyle = INK;
       ctx.lineWidth = 5;
       ctx.fillStyle = '#4E342E';
@@ -1390,7 +1241,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Botol semprot & sisir di atas meja
       ctx.fillStyle = '#29B6F6';
       roundRectPath(ctx, 315, 975, 42, 63, 10);
       ctx.fill();
@@ -1400,7 +1250,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Lantai papan catur hitam-putih barbershop
       ctx.fillStyle = '#37474F';
       ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10);
       ctx.strokeRect(-5, 1320, W + 10, 26);
@@ -1410,8 +1259,6 @@
 
     if (theme === 'classroom') {
       ctx.strokeStyle = INK;
-
-      // Dinding ruang kelas krem & panel kayu bawah
       ctx.fillStyle = '#FFFDE7';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#D7CCC8';
@@ -1421,7 +1268,6 @@
       ctx.fillRect(-5, 815, W + 10, 18);
       ctx.strokeRect(-5, 815, W + 10, 18);
 
-      // Papan Tulis Hijau Besar
       ctx.fillStyle = '#1B5E20';
       ctx.strokeStyle = '#6D4C41';
       ctx.lineWidth = 12;
@@ -1429,7 +1275,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Tulisan kapur di papan tulis
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '900 34px "Arial Black", sans-serif';
       ctx.textAlign = 'left';
@@ -1443,10 +1288,8 @@
         ctx.stroke();
       });
 
-      // Jam dinding kelas di kanan atas
       drawAnimatedWallClock(ctx, 815, 310, t);
 
-      // Meja & Kursi Belajar Kayu di belakang tokoh
       ctx.strokeStyle = INK;
       ctx.lineWidth = 5;
       ctx.fillStyle = '#A1887F';
@@ -1458,7 +1301,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Tumpukan buku tulis di atas meja kelas
       ctx.fillStyle = '#42A5F5';
       ctx.fillRect(320, 1018, 125, 27);
       ctx.strokeRect(320, 1018, 125, 27);
@@ -1475,8 +1317,6 @@
 
     if (theme === 'gym_room') {
       ctx.strokeStyle = INK;
-
-      // Dinding gym abu-abu modern & cermin besar
       ctx.fillStyle = '#ECEFF1';
       ctx.fillRect(0, 0, W, H);
 
@@ -1487,7 +1327,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Kilau kaca cermin gym
       ctx.strokeStyle = 'rgba(255,255,255,0.75)';
       ctx.lineWidth = 8;
       ctx.beginPath();
@@ -1497,7 +1336,6 @@
       ctx.lineTo(840, 385);
       ctx.stroke();
 
-      // Rak Barbel (Dumbbell Rack) di kiri bawah
       ctx.strokeStyle = INK;
       ctx.lineWidth = 5;
       ctx.fillStyle = '#37474F';
@@ -1511,7 +1349,6 @@
         ctx.stroke();
       });
 
-      // Mesin Treadmill di kanan bawah
       ctx.fillStyle = '#263238';
       roundRectPath(ctx, 645, 1235, 360, 85, 14);
       ctx.fill();
@@ -1524,7 +1361,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Lantai matras karet gym gelap
       ctx.fillStyle = '#263238';
       ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10);
       ctx.strokeRect(-5, 1320, W + 10, 26);
@@ -1534,7 +1370,6 @@
 
     if (theme === 'bedroom') {
       ctx.strokeStyle = INK;
-
       ctx.fillStyle = '#DCE8F2';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#C5D7E8';
@@ -1625,7 +1460,6 @@
 
     if (theme === 'office_room') {
       ctx.strokeStyle = INK;
-
       ctx.fillStyle = '#E5C99B';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#D4B483';
@@ -1669,7 +1503,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Jam dinding kantor dengan jarum detik berputar
       drawAnimatedWallClock(ctx, 448, 278, t);
 
       ctx.fillStyle = '#FFFFFF';
@@ -2058,7 +1891,7 @@
     ctx.save();
 
     if (effect === 'shock_lines') {
-      ctx.strokeStyle = 'rgba(27, 20, 38, 0.32)';
+      ctx.strokeStyle = 'rgba(27, 20, 38, 0.34)';
       ctx.lineWidth = 5;
       const count = 24;
       for (let i = 0; i < count; i++) {
@@ -2083,7 +1916,6 @@
       ctx.stroke();
     } else if (effect === 'anger_vein') {
       const pulse = 1 + Math.sin(t * 14) * 0.14;
-      // Posisi pas di pelipis/dahi bawah tepi topi
       ctx.translate(cx + 58, cy - 110);
       ctx.scale(pulse, pulse);
       ctx.lineCap = 'round';
@@ -2147,17 +1979,22 @@
       vestStripe = false,
       skinColor = '#FAD2B8',
       speakingNow = false,
+      blinkPhase = 0,
       t = 0,
       facing = 1,
     } = opts;
 
     const bob = Math.sin(t * 6) * 4.5;
-    const talkNod = speakingNow ? Math.sin(t * 18) * 3.5 : 0;
+    const talkNod = speakingNow ? Math.sin(t * 18) * 3.5 : Math.sin(t * 3 + blinkPhase) * 1.2;
     const bodyLean = expression === 'panic' || expression === 'shock'
       ? Math.sin(t * 16) * 0.03
       : pose === 'pray'
         ? 0.04 * facing
         : 0;
+
+    // Kedip mata otomatis deterministik setiap ~3.2 detik
+    const blinkCycle = (t + blinkPhase) % 3.2;
+    const isBlinking = blinkCycle > 3.06;
 
     if (visualEffect === 'shock_lines') {
       drawVisualEffect(ctx, 'shock_lines', x, y - 95 * scale, t);
@@ -2322,7 +2159,7 @@
     const drawEye = (ex) => {
       ctx.save();
       ctx.translate(ex, -8);
-      if (expression === 'eyes_closed') {
+      if (expression === 'eyes_closed' || isBlinking) {
         ctx.strokeStyle = INK;
         ctx.lineWidth = 6;
         ctx.beginPath();
@@ -2561,17 +2398,33 @@
       heldItem = 'none',
       words = [],
       isSpeaking = false,
+      focusActor = 'auto',
+      enterFrom = 'none',
       t = 0,
     } = opts;
 
+    const elapsed = Math.max(0, t - Number(sceneStart || 0));
     const cam = getSmoothedCamera(sceneIndex, sceneStart, t, cameraAngle, scale, y);
     const speakingNow = isCurrentlySpeaking(words, t, isSpeaking);
     const npcStyle = NPC_PRESETS[npcCostume] || NPC_PRESETS.warga;
 
+    // Screen shake saat shock_lines / panic di 0.28 detik pertama
+    const hasShake = (visualEffect === 'shock_lines' || expression === 'panic' || npcExpression === 'panic') && elapsed < 0.28;
+    const shakeX = hasShake ? Math.sin(elapsed * 95) * 11 * (1 - elapsed / 0.28) : 0;
+    const shakeY = hasShake ? Math.cos(elapsed * 85) * 7 * (1 - elapsed / 0.28) : 0;
+
+    // Animasi masuk (walk-in) opsional dari kiri/kanan
+    const enterEase = 1 - Math.pow(1 - Math.min(1, elapsed / 0.38), 3);
+    const slideOffset = enterFrom === 'left'
+      ? -320 * (1 - enterEase)
+      : enterFrom === 'right'
+        ? 320 * (1 - enterEase)
+        : 0;
+
     if (actorRole === 'npc') {
       drawSingleActor(ctx, {
-        x,
-        y: cam.y,
+        x: x + shakeX + slideOffset,
+        y: cam.y + shakeY,
         scale: cam.scale,
         rot: cam.rot,
         visualEffect,
@@ -2588,6 +2441,7 @@
         tieColor: npcStyle.tieColor,
         vestStripe: npcStyle.vestStripe,
         speakingNow,
+        blinkPhase: 0.7,
         t,
         facing: -1,
       });
@@ -2599,11 +2453,21 @@
       const npcSpeaks = speakingNow && (activeSpeaker === 'npc' || activeSpeaker === 'both');
       const fxOnNpc = activeSpeaker === 'npc';
 
+      // Zoom fokus dinamis saat close_up pada mode 2 aktor
+      const isClose = cameraAngle === 'close_up';
+      const targetFocus = focusActor === 'auto' ? activeSpeaker : focusActor;
+      const focusShiftX = isClose
+        ? (targetFocus === 'main' ? 165 : targetFocus === 'npc' ? -165 : 0)
+        : 0;
+
+      const mainBoost = isClose && targetFocus === 'main' ? 1.08 : 1.0;
+      const npcBoost = isClose && targetFocus === 'npc' ? 1.08 : 1.0;
+
       drawSingleActor(ctx, {
-        x: 335,
-        y: cam.y + 10,
-        scale: cam.scale * 0.92,
-        rot: 0,
+        x: 335 + focusShiftX + shakeX + (enterFrom === 'left' ? slideOffset : 0),
+        y: cam.y + 10 + shakeY,
+        scale: cam.scale * 0.92 * mainBoost,
+        rot: cam.rot * 0.7,
         visualEffect: fxOnNpc ? 'none' : visualEffect,
         expression,
         pose,
@@ -2617,15 +2481,16 @@
         tieColor: '#C62828',
         vestStripe: false,
         speakingNow: mainSpeaks,
+        blinkPhase: 0.2,
         t,
         facing: 1,
       });
 
       drawSingleActor(ctx, {
-        x: 745,
-        y: cam.y + 10,
-        scale: cam.scale * 0.92,
-        rot: 0,
+        x: 745 + focusShiftX + shakeX + (enterFrom === 'right' ? slideOffset : 0),
+        y: cam.y + 10 + shakeY,
+        scale: cam.scale * 0.92 * npcBoost,
+        rot: cam.rot * 0.7,
         visualEffect: fxOnNpc ? visualEffect : 'none',
         expression: npcExpression || 'shock',
         pose: npcPose || 'idle',
@@ -2640,6 +2505,7 @@
         tieColor: npcStyle.tieColor,
         vestStripe: npcStyle.vestStripe,
         speakingNow: npcSpeaks,
+        blinkPhase: 1.5,
         t,
         facing: -1,
       });
@@ -2647,8 +2513,8 @@
     }
 
     drawSingleActor(ctx, {
-      x,
-      y: cam.y,
+      x: x + shakeX + slideOffset,
+      y: cam.y + shakeY,
       scale: cam.scale,
       rot: cam.rot,
       visualEffect,
@@ -2664,28 +2530,33 @@
       tieColor: '#C62828',
       vestStripe: false,
       speakingNow,
+      blinkPhase: 0.3,
       t,
       facing: 1,
     });
   }
 
-  function drawRubberStamp(ctx, text = 'TERBUKTI', x = 650, y = 560, angleDeg = -9, progress = 1, color = '#C62828') {
+  function drawRubberStamp(ctx, text = 'TERBUKTI', x = 580, y = 440, angleDeg = -9, progress = 1, color = '#C62828') {
     const p = Math.max(0, Math.min(1, progress));
     const slam = p < 0.25 ? 2.3 - (p / 0.25) * 1.3 : 1.0;
     const shakeX = p >= 0.25 && p < 0.42 ? Math.sin(p * 120) * 10 : 0;
 
+    // Kunci posisi agar tidak pernah terpotong tepi atas/samping layar
+    const safeX = Math.max(280, Math.min(800, x));
+    const safeY = Math.max(300, Math.min(820, y));
+
     ctx.save();
-    ctx.translate(x + shakeX, y);
+    ctx.translate(safeX + shakeX, safeY);
     ctx.rotate((angleDeg * Math.PI) / 180);
     ctx.scale(slam, slam);
     ctx.globalAlpha = Math.min(1, p * 5);
 
     const label = String(text || 'TERBUKTI').toUpperCase();
-    ctx.font = '900 104px "Arial Black", Impact, sans-serif';
-    const tw = Math.max(340, ctx.measureText(label).width + 90);
-    const th = 160;
+    ctx.font = '900 94px "Arial Black", Impact, sans-serif';
+    const tw = Math.max(320, Math.min(840, ctx.measureText(label).width + 86));
+    const th = 148;
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.strokeStyle = color;
     ctx.lineWidth = 12;
     roundRectPath(ctx, -tw / 2, -th / 2, tw, th, 20);
@@ -2703,12 +2574,13 @@
     ctx.restore();
   }
 
-  function drawNameplate(ctx, text, x = 540, y = 500, progress = 1) {
+  function drawNameplate(ctx, text, x = 540, y = 460, progress = 1) {
     const p = Math.max(0, Math.min(1, progress));
     const sc = p < 0.2 ? (p / 0.2) * 1.08 : 1.0;
+    const safeY = Math.max(260, Math.min(820, y));
 
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(x, safeY);
     ctx.scale(sc, sc);
 
     const label = String(text || '').toUpperCase();
@@ -2717,7 +2589,7 @@
       return;
     }
     ctx.font = '900 54px "Arial Black", sans-serif';
-    const tw = Math.max(360, ctx.measureText(label).width + 90);
+    const tw = Math.max(360, Math.min(900, ctx.measureText(label).width + 90));
     const th = 104;
 
     ctx.fillStyle = '#FFFFFF';
@@ -2734,7 +2606,7 @@
     ctx.restore();
   }
 
-  function drawIdeaBulb(ctx, x = 420, y = 620, t = 0, progress = 1) {
+  function drawIdeaBulb(ctx, x = 420, y = 580, t = 0, progress = 1) {
     const p = Math.max(0, Math.min(1, progress));
     const sc = p < 0.25 ? (p / 0.25) * 1.15 : 1 + Math.sin(t * 8) * 0.04;
 
@@ -2771,7 +2643,7 @@
     ctx.restore();
   }
 
-  function drawQuestionMarks(ctx, x = 540, y = 590, t = 0) {
+  function drawQuestionMarks(ctx, x = 540, y = 560, t = 0) {
     const offsets = [
       { dx: -200, dy: 20, size: 84, phase: 0 },
       { dx: 0, dy: -35, size: 102, phase: 1.5 },
@@ -2797,10 +2669,10 @@
     const sc = p < 0.25 ? 0.5 + (p / 0.25) * 0.55 : 1.0;
 
     ctx.save();
-    ctx.translate(540, 540);
+    ctx.translate(540, 500);
     ctx.scale(sc, sc);
 
-    ctx.font = '900 148px "Arial Black", sans-serif';
+    ctx.font = '900 144px "Arial Black", sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 16;
     ctx.strokeStyle = INK;
@@ -2809,24 +2681,21 @@
     ctx.fillText(String(bigValue), 0, 0);
 
     if (subLabel) {
-      ctx.font = '900 54px "Arial Black", sans-serif';
+      ctx.font = '900 52px "Arial Black", sans-serif';
       ctx.lineWidth = 10;
-      ctx.strokeText(String(subLabel).toUpperCase(), 0, 84);
+      ctx.strokeText(String(subLabel).toUpperCase(), 0, 82);
       ctx.fillStyle = '#FFD54F';
-      ctx.fillText(String(subLabel).toUpperCase(), 0, 84);
+      ctx.fillText(String(subLabel).toUpperCase(), 0, 82);
     }
     ctx.restore();
   }
 
-  function drawPadlock(ctx, label = 'TERKUNCI', x = 540, y = 550, progress = 1) {
+  function drawPadlock(ctx, label = 'TERKUNCI', x = 540, y = 520, progress = 1) {
     const p = Math.max(0, Math.min(1, progress));
     const dropY = p < 0.25 ? -300 + (p / 0.25) * (y + 300) : y;
 
     ctx.save();
     ctx.translate(x, dropY);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 8;
-
     ctx.strokeStyle = '#B0BEC5';
     ctx.lineWidth = 34;
     ctx.beginPath();
@@ -2870,6 +2739,247 @@
     ctx.restore();
   }
 
+  // =========================================================================
+  // 4 BLOK VISUAL PARAMETRIK PERMANEN (ALA VICTOR LUSTIG INFOGRAFIS)
+  // =========================================================================
+
+  // 1. Dinding Grid Kartu Beruntun (contoh: 12 kartu DITOLAK / UTANG / BUKTI)
+  function drawGridWall(ctx, label = 'TERBUKTI', count = 12, progress = 1, accentColor = '#D32F2F') {
+    const total = Math.max(4, Math.min(16, Number(count || 12)));
+    const cols = 4;
+    const rows = Math.ceil(total / cols);
+    const cardW = 215;
+    const cardH = 148;
+    const gapX = 24;
+    const gapY = 22;
+    const gridW = cols * cardW + (cols - 1) * gapX;
+    const startX = (1080 - gridW) / 2;
+    const startY = 235;
+
+    ctx.save();
+    for (let i = 0; i < total; i++) {
+      const threshold = (i / total) * 0.72;
+      if (progress < threshold) continue;
+      const itemP = Math.min(1, (progress - threshold) / 0.16);
+      const popScale = itemP < 0.6 ? (itemP / 0.6) * 1.12 : 1.12 - ((itemP - 0.6) / 0.4) * 0.12;
+
+      const r = Math.floor(i / cols);
+      const c = i % cols;
+      const cx = startX + c * (cardW + gapX) + cardW / 2;
+      const cy = startY + r * (cardH + gapY) + cardH / 2;
+      const tilt = ((i % 3) - 1) * 0.04;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tilt);
+      ctx.scale(popScale, popScale);
+
+      ctx.fillStyle = '#FFFDF7';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4.5;
+      roundRectPath(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // Garis teks mini di kartu
+      ctx.fillStyle = '#CFD8DC';
+      ctx.fillRect(-cardW / 2 + 18, -cardH / 2 + 18, cardW - 36, 12);
+      ctx.fillRect(-cardW / 2 + 18, -cardH / 2 + 38, (cardW - 36) * 0.7, 10);
+
+      // Stempel label di tengah kartu
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 3.5;
+      roundRectPath(ctx, -cardW / 2 + 14, 2, cardW - 28, 48, 8);
+      ctx.stroke();
+
+      ctx.fillStyle = accentColor;
+      ctx.font = '900 24px "Arial Black", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(label).toUpperCase().slice(0, 12), 0, 27);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // 2. Penghitung Angka Animasi + Tumpukan Objek (contoh: 15.000 -> 150.000 RUPIAH)
+  function drawAnimatedCounter(ctx, startVal = 0, endVal = 100, unit = 'RUPIAH', stackType = 'money', progress = 1) {
+    const p = Math.max(0, Math.min(1, progress));
+    const ease = 1 - Math.pow(1 - p, 2.5);
+    const currentVal = Math.round(Number(startVal) + (Number(endVal) - Number(startVal)) * ease);
+    const formatted = currentVal.toLocaleString('id-ID');
+
+    ctx.save();
+    // Panel Kartu Infografis Atas
+    ctx.fillStyle = '#1B1426';
+    roundRectPath(ctx, 110, 220, 860, 430, 24);
+    ctx.fill();
+    ctx.strokeStyle = '#FFD54F';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+
+    // Tumpukan objek di sisi kiri kartu
+    const stackCount = Math.max(1, Math.min(8, Math.ceil(ease * 8)));
+    for (let s = 0; s < stackCount; s++) {
+      const sy = 565 - s * 36;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      if (stackType === 'coin') {
+        ctx.fillStyle = '#FFD54F';
+        ctx.beginPath();
+        ctx.ellipse(245, sy, 68, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (stackType === 'cup') {
+        ctx.fillStyle = '#FF8A65';
+        roundRectPath(ctx, 195, sy - 16, 95, 32, 8);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#66BB6A';
+        roundRectPath(ctx, 175, sy - 14, 140, 28, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#E8F5E9';
+        ctx.fillRect(225, sy - 8, 40, 16);
+      }
+    }
+
+    // Angka besar di sisi kanan kartu
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = formatted.length > 7 ? '900 84px "Arial Black", sans-serif' : '900 104px "Arial Black", sans-serif';
+    ctx.fillText(formatted, 635, 405);
+
+    ctx.fillStyle = '#FFD54F';
+    ctx.font = '900 42px "Arial Black", sans-serif';
+    ctx.fillText(String(unit || '').toUpperCase(), 635, 505);
+
+    drawSparkle(ctx, 895, 285, 22, '#FFF59D');
+    ctx.restore();
+  }
+
+  // 3. Split Screen Perbandingan 2 Situasi (Atas vs Bawah)
+  function drawSplitScreen(ctx, topLabel = 'EKSPEKTASI', bottomLabel = 'REALITA', topColor = '#1E88E5', bottomColor = '#D32F2F', progress = 1) {
+    const p = Math.max(0, Math.min(1, progress));
+    const slide = 1 - Math.pow(1 - Math.min(1, p / 0.35), 3);
+
+    ctx.save();
+    // Panel Atas
+    ctx.save();
+    ctx.translate(-1080 * (1 - slide), 0);
+    ctx.fillStyle = topColor;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 6;
+    roundRectPath(ctx, 90, 210, 900, 195, 20);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 46px "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(topLabel).toUpperCase(), 540, 308);
+    ctx.restore();
+
+    // Lencana VS di tengah
+    ctx.fillStyle = '#FFD54F';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(540, 425, 44, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.font = '900 32px "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('VS', 540, 427);
+
+    // Panel Bawah
+    ctx.save();
+    ctx.translate(1080 * (1 - slide), 0);
+    ctx.fillStyle = bottomColor;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 6;
+    roundRectPath(ctx, 90, 445, 900, 195, 20);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 46px "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(bottomLabel).toUpperCase(), 540, 543);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  // 4. Balon Pikiran / Rencana di Atas Kepala Karakter
+  function drawThoughtCloud(ctx, label = 'RENCANA JITU', iconType = 'bulb', x = 540, y = 450, t = 0, progress = 1) {
+    const p = Math.max(0, Math.min(1, progress));
+    const sc = p < 0.25 ? (p / 0.25) * 1.08 : 1 + Math.sin(t * 4) * 0.02;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sc, sc);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 5;
+
+    // Gelembung penghubung kecil menuju kepala karakter
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(-45, 165, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-25, 125, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Awan pikiran utama
+    roundRectPath(ctx, -230, -90, 460, 180, 75);
+    ctx.fill();
+    ctx.stroke();
+
+    if (iconType === 'dollar') {
+      ctx.fillStyle = '#2E7D32';
+      ctx.font = '900 56px "Arial Black", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('$$$', 0, -28);
+    } else if (iconType === 'alert') {
+      ctx.fillStyle = '#D32F2F';
+      ctx.font = '900 56px "Arial Black", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!!!', 0, -28);
+    } else {
+      drawSparkle(ctx, 0, -32, 24, '#FFD54F');
+    }
+
+    ctx.fillStyle = INK;
+    ctx.font = '900 34px "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(label || '').toUpperCase().slice(0, 18), 0, 32);
+    ctx.restore();
+  }
+
+  // Garis progres tipis di tepi bawah video untuk mendorong tonton sampai habis
+  function drawProgressBar(ctx, currentTime = 0, totalDuration = 30, W = 1080, H = 1920) {
+    const dur = Math.max(0.5, Number(totalDuration || 30));
+    const ratio = Math.max(0, Math.min(1, Number(currentTime || 0) / dur));
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.fillRect(0, H - 10, W, 10);
+    ctx.fillStyle = '#FFD54F';
+    ctx.fillRect(0, H - 10, W * ratio, 10);
+    ctx.restore();
+  }
+
   function drawTornPaperSubtitle(ctx, words = [], currentTime = 0, W = 1080, y = 1480) {
     let wordList = words;
     if (typeof wordList === 'string' && wordList.trim().length > 0) {
@@ -2877,14 +2987,25 @@
     }
     if (!Array.isArray(wordList) || wordList.length === 0) return;
 
-    let activeIdx = 0;
-    for (let i = 0; i < wordList.length; i++) {
-      const st = Number(wordList[i].start ?? -1);
-      if (st >= 0 && currentTime >= st - 0.04) activeIdx = i;
-    }
+    // Kelompokkan per 4 kata, tapi gabungkan sisa 1 kata yatim ke halaman sebelumnya
     const CHUNK_SIZE = 4;
-    const pageIdx = Math.floor(activeIdx / CHUNK_SIZE);
-    const visibleWords = wordList.slice(pageIdx * CHUNK_SIZE, (pageIdx + 1) * CHUNK_SIZE);
+    const chunks = [];
+    for (let i = 0; i < wordList.length; i += CHUNK_SIZE) {
+      chunks.push(wordList.slice(i, i + CHUNK_SIZE));
+    }
+    if (chunks.length > 1 && chunks[chunks.length - 1].length === 1) {
+      const orphan = chunks.pop()[0];
+      chunks[chunks.length - 1].push(orphan);
+    }
+
+    let activePage = 0;
+    for (let p = 0; p < chunks.length; p++) {
+      const firstStart = Number(chunks[p][0]?.start ?? -1);
+      if (firstStart >= 0 && currentTime >= firstStart - 0.04) {
+        activePage = p;
+      }
+    }
+    const visibleWords = chunks[activePage] || chunks[0];
 
     ctx.save();
     let fontSize = 50;
@@ -2914,7 +3035,7 @@
     let totalTextW = measured.reduce((acc, m) => acc + m.w, 0) + gap * (measured.length - 1);
     const maxAllowedW = W - 180;
     if (totalTextW > maxAllowedW) {
-      fontSize = Math.max(30, Math.floor(fontSize * (maxAllowedW / totalTextW)));
+      fontSize = Math.max(28, Math.floor(fontSize * (maxAllowedW / totalTextW)));
       ctx.font = `900 ${fontSize}px "Arial Black", Georgia, sans-serif`;
       measured = measureAll();
       totalTextW = measured.reduce((acc, m) => acc + m.w, 0) + gap * (measured.length - 1);
@@ -2975,6 +3096,12 @@
     drawQuestionMarks,
     drawSpotlightStat,
     drawPadlock,
+    drawGridWall,
+    drawAnimatedCounter,
+    drawSplitScreen,
+    drawThoughtCloud,
+    drawProgressBar,
+    getWordTriggerProgress,
     drawTornPaperSubtitle,
   };
 
