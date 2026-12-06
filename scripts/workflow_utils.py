@@ -124,6 +124,10 @@ def lock_script_timings(proj_dir: Path):
         except Exception:
             existing = None
 
+    total_duration = round(
+        max((float(tl.get("end", 0.0)) for tl in timeline), default=35.0), 3
+    )
+
     shots_payload = []
     for tl in timeline:
         shots_payload.append({
@@ -135,6 +139,7 @@ def lock_script_timings(proj_dir: Path):
             "end": tl["end"],
             "duration": tl["duration"],
             "dur": tl["duration"],
+            "total_duration": total_duration,
             "narration": tl["narration"],
             "text": tl["narration"],
             "voiceover": tl["narration"],
@@ -145,6 +150,8 @@ def lock_script_timings(proj_dir: Path):
             "backdrop_theme": tl.get("backdrop_theme", "day_city"),
             "actor_role": tl.get("actor_role", "main"),
             "active_speaker": tl.get("active_speaker", "main"),
+            "focus_actor": tl.get("focus_actor", "auto"),
+            "enter_from": tl.get("enter_from", "none"),
             "npc_costume": tl.get("npc_costume", "warga"),
             "npc_expression": tl.get("npc_expression", "happy"),
             "npc_pose": tl.get("npc_pose", "idle"),
@@ -159,6 +166,7 @@ def lock_script_timings(proj_dir: Path):
         })
 
     if isinstance(existing, dict):
+        existing["totalDuration"] = total_duration
         if "scenes" in existing and "shots" not in existing:
             existing["scenes"] = shots_payload
         else:
@@ -168,7 +176,10 @@ def lock_script_timings(proj_dir: Path):
         sc_path.write_text(json.dumps(shots_payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     raw_in = proj_dir / "raw_script_input.json"
-    raw_in.write_text(json.dumps({"scenes": shots_payload}, ensure_ascii=False, indent=2), encoding="utf-8")
+    raw_in.write_text(
+        json.dumps({"totalDuration": total_duration, "scenes": shots_payload}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
 
     print(f"script.json & raw_script_input.json berhasil ditimpa penuh dengan {len(shots_payload)} shot sinkron.")
 
@@ -194,16 +205,25 @@ KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMA
 1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json):
   - HAPUS total sisa cerita contoh bawaan jika masih ada!
   - Gunakan 100% shot bahasa Indonesia dari {proj_dir}/scenes_timeline.json (jumlah shot wajib sama persis dengan jumlah elemen di scenes_timeline.json).
-  - Salin persis nilai 'index', 'start', 'end', 'duration', 'backdrop_theme', 'actor_role', 'active_speaker', 'npc_costume', 'npc_expression', 'npc_pose', 'held_item', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan 'narration' dari scenes_timeline.json.
+  - Salin persis nilai 'index', 'start', 'end', 'duration', 'total_duration', 'backdrop_theme', 'actor_role', 'active_speaker', 'focus_actor', 'enter_from', 'npc_costume', 'npc_expression', 'npc_pose', 'held_item', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan 'narration' dari scenes_timeline.json.
 2. RAKIT VISUAL 2D CHIBI FLAT-VECTOR CARTOON ({proj_dir}/src/shots.js):
   - DILARANG KERAS mengimpor atau memakai `paper_kit.js`, kartu kertas krem (`#F3EAD8` / `#FAF7F0`), selotip washi, ikon lingkaran, atau pil teks hitam!
   - DILARANG menulis `import ... from './core/cartoon_kit.js'` (karena `cartoon_kit.js` dimuat via tag `<script>` di `index.html`). Baca langsung fungsi global dari `window`:
-     `const {{ drawCartoonBackdrop, drawChibiCharacter, drawRubberStamp, drawNameplate, drawIdeaBulb, drawQuestionMarks, drawSpotlightStat, drawPadlock, drawSparkle, drawTornPaperSubtitle }} = window;`
-  - Di dalam setiap fungsi `draw(ctx, W, H, t, scene, state)` pada `src/shots.js`, WAJIB jalankan urutan 4 lapis ini:
+     `const {{ drawCartoonBackdrop, drawChibiCharacter, drawRubberStamp, drawNameplate, drawIdeaBulb, drawQuestionMarks, drawSpotlightStat, drawPadlock, drawGridWall, drawAnimatedCounter, drawSplitScreen, drawThoughtCloud, drawProgressBar, getWordTriggerProgress, drawSparkle, drawTornPaperSubtitle }} = window;`
+  - Di dalam setiap fungsi `draw(ctx, W, H, t, scene, state)` pada `src/shots.js`, WAJIB jalankan urutan 4 lapis ini dengan koreografi dinamis yang bervariasi antar-adegan (JANGAN membiarkan 2 adegan berurutan memakai framing dan pose identik):
      a. Latar penuh: `drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme || 'day_city');`
-     b. Properti cerita: hitung `const progress = Math.min(1, Math.max(0, (t - scene.start) / Math.max(0.25, scene.duration * 0.45)));` lalu gambar properti sesuai `scene.prop_type` (`stamp` -> `drawRubberStamp`, `nameplate` -> `drawNameplate`, `idea_bulb` -> `drawIdeaBulb`, `question` -> `drawQuestionMarks`, `stat` -> `drawSpotlightStat`, `padlock` -> `drawPadlock`).
-     c. Panggung 2-Actor Chibi: panggil `drawChibiCharacter(ctx, {{ x: 540, y: 1090, scale: 1.18, sceneIndex: scene.index || 0, sceneStart: scene.start || 0, cameraAngle: scene.camera_angle || 'medium_shot', visualEffect: scene.visual_effect || 'none', expression: scene.expression || 'happy', pose: scene.pose || 'idle', actorRole: scene.actor_role || 'main', activeSpeaker: scene.active_speaker || 'main', npcCostume: scene.npc_costume || 'warga', npcExpression: scene.npc_expression || 'happy', npcPose: scene.npc_pose || 'idle', heldItem: scene.held_item || 'none', words: scene.words || [], isSpeaking: true, t }});`
-     d. Subtitle kertas sobek per 4 kata di zona aman bawah: `drawTornPaperSubtitle(ctx, scene.words, t, W, 1480);`
+     b. Properti cerita & infografis parametrik: hitung `const progress = Math.min(1, Math.max(0, (t - scene.start) / Math.max(0.25, scene.duration * 0.45)));`
+        - Gambar properti sesuai `scene.prop_type` (`stamp` -> `drawRubberStamp`, `nameplate` -> `drawNameplate`, `idea_bulb` -> `drawIdeaBulb`, `question` -> `drawQuestionMarks`, `stat` -> `drawSpotlightStat`, `padlock` -> `drawPadlock`).
+        - Untuk adegan pengulangan kejadian, angka nominal naik, perbandingan situasi, atau rencana licik di dalam naskah, selipkan generator parametrik:
+          * `drawGridWall(ctx, 'LABEL', 12, progress)` untuk deretan kartu/bukti beruntun,
+          * `drawAnimatedCounter(ctx, startVal, endVal, 'SATUAN', 'money', progress)` untuk kenaikan angka/nominal uang,
+          * `drawSplitScreen(ctx, 'ATAS', 'BAWAH', '#1E88E5', '#D32F2F', progress)` untuk perbandingan dua kondisi,
+          * `drawThoughtCloud(ctx, 'RENCANA', 'bulb', 540, 440, t, progress)` untuk isi pikiran/ide tokoh.
+     c. Panggung Chibi Dinamis (variasikan `x`, `y`, `scale`, `cameraAngle`, `focusActor`, dan `enterFrom` mengikuti emosi adegan agar tidak statis di satu titik):
+        `drawChibiCharacter(ctx, {{ x: 540, y: 1090, scale: 1.18, sceneIndex: scene.index || 0, sceneStart: scene.start || 0, cameraAngle: scene.camera_angle || 'medium_shot', focusActor: scene.focus_actor || 'auto', enterFrom: scene.enter_from || 'none', visualEffect: scene.visual_effect || 'none', expression: scene.expression || 'happy', pose: scene.pose || 'idle', actorRole: scene.actor_role || 'main', activeSpeaker: scene.active_speaker || 'main', npcCostume: scene.npc_costume || 'warga', npcExpression: scene.npc_expression || 'happy', npcPose: scene.npc_pose || 'idle', heldItem: scene.held_item || 'none', words: scene.words || [], isSpeaking: true, t }});`
+     d. Subtitle kertas sobek anti-kata yatim + garis progres durasi bawah:
+        `drawTornPaperSubtitle(ctx, scene.words, t, W, 1480);`
+        `drawProgressBar(ctx, t, state?.totalDuration || scene.total_duration || 35, W, H);`
   - Bebas `Math.random()` agar deterministik di setiap frame.
 3. AUDIO RVC ({proj_dir}/tools/mix.py):
   - Pastikan mix.py memakai {proj_dir}/voice.mp3 atau {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.
