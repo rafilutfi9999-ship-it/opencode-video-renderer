@@ -45,12 +45,12 @@ jobs:
           cp -a "$SKILL_SRC_DIR"/. ~/.config/opencode/skills/faceless-shorts/
           chmod +x ~/.config/opencode/skills/faceless-shorts/scripts/*.sh ~/.config/opencode/skills/faceless-shorts/scripts/py
 
-      - name: Setup Python 3.10 untuk RVC
+      - name: Setup Python 3.10 untuk Audio & Mixer
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
-      - name: Cache Environment RVC
+      - name: Cache Environment Python
         uses: actions/cache@v4
         with:
           path: |
@@ -64,47 +64,28 @@ jobs:
           ffmpeg -version
           google-chrome --version
 
-      - name: Siapkan Environment RVC (CPU) & Model dari Repo
+      - name: Siapkan Virtual Environment Python
         run: |
           if [ ! -d "$HOME/.rvc-venv" ]; then
-            python3 scripts/workflow_utils.py write-constraints
-            export PIP_CONSTRAINT=/tmp/rvc_constraints.txt
-
             python3.10 -m venv ~/.rvc-venv
-            ~/.rvc-venv/bin/pip install -q "pip==24.0" "wheel<0.44" "setuptools<70" "numpy==1.23.5"
-            ~/.rvc-venv/bin/pip install -q torch==2.3.1 torchaudio==2.3.1 --extra-index-url https://download.pytorch.org/whl/cpu
-
-            ~/.rvc-venv/bin/pip download -q --no-deps fairseq==0.12.2 -d /tmp/fairseq_dl
-            tar -xzf /tmp/fairseq_dl/fairseq-0.12.2.tar.gz -C /tmp/fairseq_dl
-            python3 scripts/workflow_utils.py patch-fairseq
-            ~/.rvc-venv/bin/pip install -q --no-build-isolation --no-deps /tmp/fairseq_dl/fairseq-0.12.2
-
-            ~/.rvc-venv/bin/pip install -q "faiss-cpu<1.9" "librosa==0.9.1" "praat-parselmouth>=0.4.2" "scipy<1.12" "numba<0.60" soundfile av
-            ~/.rvc-venv/bin/pip install -q ffmpeg-python pydub torchcrepe loguru tqdm omegaconf hydra-core bitarray sacrebleu regex requests huggingface-hub fastapi uvicorn python-multipart python-dotenv gdown edge-tts pillow
-            ~/.rvc-venv/bin/pip install -q --no-deps rvc-python
-
-            ~/.rvc-venv/bin/python -m rvc_python cli --help > /dev/null
-            echo "RVC CLI & SEMUA DEPENDENSI SIAP!"
+            ~/.rvc-venv/bin/pip install -q "pip==24.0" "wheel<0.44" "setuptools<70"
+            ~/.rvc-venv/bin/pip install -q pydub soundfile requests python-dotenv edge-tts pillow
+            echo "PYTHON ENVIRONMENT SIAP!"
           fi
 
-          mkdir -p rvc-model
-          cp -f model.index rvc-model/model.index
-          cp -f model.pth rvc-model/model.pth
-          ls -lh rvc-model
-
-      - name: Normalisasi Naskah, Generate Audio, & Inisialisasi Proyek
+      - name: Normalisasi Naskah, Generate Audio ElevenLabs, & Inisialisasi Proyek
         env:
           RAW_SCRIPT_TEXT: ${{ inputs.script }}
           VIDEO_ID: ${{ inputs.video_id }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
+          ELEVENLABS_MODEL_ID: ${{ secrets.ELEVENLABS_MODEL_ID }}
         run: |
           export STYLE_NAME="tall-tale"
-          ~/.rvc-venv/bin/pip install -q --upgrade edge-tts
           python3 scripts/workflow_utils.py normalize-script /tmp/clean_script.json
           export SCRIPT_TEXT="$(cat /tmp/clean_script.json)"
 
-          ~/.rvc-venv/bin/python scripts/audio_mastering.py
+          python3 scripts/audio_mastering.py
 
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
           PROJ_NAME="short_${VIDEO_ID}"
@@ -122,7 +103,7 @@ jobs:
             cp -f "voice.mp3" "$PROJ_DIR/narration.mp3"
             cp -f "voice.mp3" "$PROJ_DIR/voiceover_rvc.mp3"
             ffmpeg -y -i "voice.mp3" "$PROJ_DIR/voice.wav"
-            echo "Durasi vokal siap mix: $(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$PROJ_DIR/voice.mp3")s"
+            echo "Durasi vokal ElevenLabs siap mix: $(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$PROJ_DIR/voice.mp3")s"
           else
             echo "ERROR: voice.mp3 gagal dibuat oleh audio_mastering.py!"
             exit 1
