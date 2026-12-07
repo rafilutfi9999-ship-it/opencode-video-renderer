@@ -32,7 +32,7 @@ def resolve_custom_asset(workspace_dir: Path, name: str) -> str:
 def ensure_sfx_assets(sfx_dir: str) -> dict:
     """
     Memuat aset audio kustom dari assets/audio/ jika ada,
-    atau membuat 8 micro-SFX + BGM harmonik marimba yang jelas terdengar di speaker HP.
+    atau membuat 8 micro-SFX + BGM harmonik marimba yang seimbang dengan vokal.
     """
     os.makedirs(sfx_dir, exist_ok=True)
     workspace_dir = Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve()
@@ -46,7 +46,7 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
     if not os.path.exists(files["whoosh"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "anoisesrc=d=0.22:c=pink:r=44100:a=0.42",
+            "-i", "anoisesrc=d=0.22:c=pink:r=44100:a=0.38",
             "-af", "bandpass=f=1100:width_type=h:w=1200,afade=t=in:st=0:d=0.05,afade=t=out:st=0.10:d=0.12",
             files["whoosh"]
         ])
@@ -54,54 +54,54 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
     if not os.path.exists(files["pop"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "aevalsrc='0.55*sin(2*PI*(520+2400*t)*t)*exp(-28*t)':s=44100:d=0.12",
+            "-i", "aevalsrc='0.50*sin(2*PI*(520+2400*t)*t)*exp(-28*t)':s=44100:d=0.12",
             files["pop"]
         ])
 
     if not os.path.exists(files["boom"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "aevalsrc='(0.65*sin(2*PI*95*t)+0.35*sin(2*PI*190*t))*exp(-6*t)':s=44100:d=0.50",
+            "-i", "aevalsrc='(0.60*sin(2*PI*95*t)+0.30*sin(2*PI*190*t))*exp(-6*t)':s=44100:d=0.50",
             files["boom"]
         ])
 
     if not os.path.exists(files["tick"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "aevalsrc='0.45*sin(2*PI*1600*t)*exp(-45*t)':s=44100:d=0.08",
+            "-i", "aevalsrc='0.40*sin(2*PI*1600*t)*exp(-45*t)':s=44100:d=0.08",
             files["tick"]
         ])
 
     if not os.path.exists(files["stamp"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "aevalsrc='(0.70*sin(2*PI*135*t)+0.40*sin(2*PI*270*t)+0.20*sin(2*PI*540*t))*exp(-14*t)':s=44100:d=0.24",
+            "-i", "aevalsrc='(0.65*sin(2*PI*135*t)+0.35*sin(2*PI*270*t)+0.18*sin(2*PI*540*t))*exp(-14*t)':s=44100:d=0.24",
             files["stamp"]
         ])
 
     if not os.path.exists(files["ding"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "aevalsrc='(0.50*sin(2*PI*1567.98*t)+0.25*sin(2*PI*3135.96*t))*exp(-5*t)':s=44100:d=0.48",
+            "-i", "aevalsrc='(0.45*sin(2*PI*1567.98*t)+0.22*sin(2*PI*3135.96*t))*exp(-5*t)':s=44100:d=0.48",
             files["ding"]
         ])
 
     if not os.path.exists(files["coin"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "aevalsrc='(0.45*sin(2*PI*987.77*t)+0.20*sin(2*PI*1975.53*t))*lt(t,0.08)+(0.55*sin(2*PI*1318.51*t)+0.25*sin(2*PI*2637.02*t))*gte(t,0.08)*exp(-6*(t-0.08))':s=44100:d=0.40",
+            "-i", "aevalsrc='(0.42*sin(2*PI*987.77*t)+0.18*sin(2*PI*1975.53*t))*lt(t,0.08)+(0.50*sin(2*PI*1318.51*t)+0.22*sin(2*PI*2637.02*t))*gte(t,0.08)*exp(-6*(t-0.08))':s=44100:d=0.40",
             files["coin"]
         ])
 
     if not os.path.exists(files["lock"]):
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "aevalsrc='(0.55*sin(2*PI*220*t)+0.35*sin(2*PI*660*t))*exp(-18*t)+(0.50*sin(2*PI*330*t)+0.30*sin(2*PI*990*t))*gte(t,0.11)*exp(-16*(t-0.11))':s=44100:d=0.30",
+            "-i", "aevalsrc='(0.50*sin(2*PI*220*t)+0.30*sin(2*PI*660*t))*exp(-18*t)+(0.45*sin(2*PI*330*t)+0.25*sin(2*PI*990*t))*gte(t,0.11)*exp(-16*(t-0.11))':s=44100:d=0.30",
             files["lock"]
         ])
 
     if not os.path.exists(files["bgm"]):
-        # BGM Marimba-Pizzicato Harmonik (Fundamental + 2nd & 3rd Harmonics) agar jelas di speaker HP
+        # BGM Marimba-Pizzicato Harmonik dengan volume ringan agar vokal ElevenLabs tetap dominan
         bgm_expr = (
             "aevalsrc='"
             "0.30*(sin(2*PI*261.63*t)+0.45*sin(2*PI*523.25*t)+0.20*sin(2*PI*784.88*t))*exp(-4.0*mod(t,0.6))+"
@@ -114,7 +114,7 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
         run_cmd([
             "ffmpeg", "-y", "-f", "lavfi",
             "-i", bgm_expr,
-            "-af", "highpass=f=120,lowpass=f=3600,volume=0.38",
+            "-af", "highpass=f=120,lowpass=f=3200,volume=0.18",
             files["bgm"]
         ])
 
@@ -122,7 +122,13 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
 
 
 def find_project_audio(proj_dir: str) -> str:
-    for candidate in ("audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3", "voice.mp3"):
+    use_rvc = os.environ.get("ENABLE_RVC", "").strip().lower() in ("1", "true", "yes")
+    if use_rvc:
+        candidates = ("audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3", "voice.mp3")
+    else:
+        candidates = ("voice.mp3", "audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3")
+
+    for candidate in candidates:
         p = os.path.join(proj_dir, candidate)
         if os.path.exists(p) and os.path.getsize(p) > 1024:
             return p
@@ -188,14 +194,14 @@ def main():
     twist_kw = re.compile(r"^(ternyata|pucat|kaget|bohong|ketahuan|zonk|panik|bongkar|curang)$")
 
     vol_map = {
-        "stamp": 0.78,
-        "ding": 0.52,
-        "coin": 0.58,
-        "pop": 0.52,
-        "boom": 0.66,
-        "tick": 0.42,
-        "lock": 0.68,
-        "whoosh": 0.38,
+        "stamp": 0.62,
+        "ding": 0.42,
+        "coin": 0.46,
+        "pop": 0.42,
+        "boom": 0.54,
+        "tick": 0.35,
+        "lock": 0.54,
+        "whoosh": 0.30,
     }
 
     for idx, sc in enumerate(scenes):
@@ -215,7 +221,7 @@ def main():
         accent = infer_scene_sfx(sc)
         if accent in sfx:
             accent_ms = int((start_sec + 0.10) * 1000)
-            events.append((sfx[accent], accent_ms, vol_map.get(accent, 0.48)))
+            events.append((sfx[accent], accent_ms, vol_map.get(accent, 0.40)))
 
         # 3. Mid-sentence word SFX triggers berbasis timestamp kata
         for w_obj in sc.get("words", []) or []:
@@ -237,7 +243,7 @@ def main():
     filter_parts = [
         "[0:a]aresample=44100,aformat=channel_layouts=stereo,asplit=2[voice_mix][voice_sc]",
         f"[1:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{total_dur:.3f},afade=t=in:st=0:d=0.35,afade=t=out:st={max(0.0, total_dur - 0.5):.3f}:d=0.5[bgm_raw]",
-        "[bgm_raw][voice_sc]sidechaincompress=threshold=0.05:ratio=1.8:attack=60:release=260:makeup=1.2[bgm_ducked]",
+        "[bgm_raw][voice_sc]sidechaincompress=threshold=0.03:ratio=2.8:attack=40:release=300:makeup=1.0[bgm_ducked]",
     ]
     mix_labels = ["[voice_mix]", "[bgm_ducked]"]
 
