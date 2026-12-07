@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 TAIL_SILENCE_SEC = 0.60
-DEFAULT_MODEL_ID = "eleven_multilingual_v2"
+DEFAULT_MODEL_ID = "eleven_flash_v2_5"
 DEFAULT_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
 DEFAULT_MAX_CHARS = 1800
 
@@ -297,15 +297,12 @@ def _terbilang_int(n: int) -> str:
 
 def _angka_atau_desimal_ke_kata(num_str: str) -> str:
     clean = num_str.strip()
-    # Format ribuan bertitik seperti 50.000 atau 1.500.000
     if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", clean):
         return _terbilang_int(int(clean.replace(".", "")))
 
-    # Format ribuan berkoma gaya Inggris seperti 50,000
     if re.fullmatch(r"\d{1,3}(?:,\d{3})+", clean):
         return _terbilang_int(int(clean.replace(",", "")))
 
-    # Format desimal seperti 2,5 atau 3.5
     if re.fullmatch(r"\d+[.,]\d+", clean):
         bulat, pecah = re.split(r"[.,]", clean, maxsplit=1)
         digit_pecah = " ".join(_SATUAN_DASAR[int(d)] if d != "0" else "nol" for d in pecah)
@@ -315,7 +312,6 @@ def _angka_atau_desimal_ke_kata(num_str: str) -> str:
     if not digits_only:
         return clean
 
-    # Nomor panjang (>12 digit, misal nomor HP/rekening) dibaca per digit
     if len(digits_only) > 12 or (len(digits_only) > 1 and digits_only.startswith("0")):
         return " ".join(_SATUAN_DASAR[int(d)] if d != "0" else "nol" for d in digits_only)
 
@@ -326,7 +322,7 @@ def to_phonetic_indonesia(text: str) -> str:
     """Mengubah singkatan & angka Indonesia menjadi teks fonetik untuk sintesis suara ElevenLabs."""
     s = str(text or "")
 
-    # 1. Bentuk gabungan tanda hubung umum (m-banking, e-wallet, e-KTP, e-toll)
+    # 1. Bentuk gabungan tanda hubung umum
     s = re.sub(r"\bm-?banking\b", "em bengking", s, flags=re.IGNORECASE)
     s = re.sub(r"\be-?wallet\b", "i wolet", s, flags=re.IGNORECASE)
     s = re.sub(r"\be-?ktp\b", "i ka te pe", s, flags=re.IGNORECASE)
@@ -390,7 +386,11 @@ def to_phonetic_indonesia(text: str) -> str:
         s,
         flags=re.IGNORECASE,
     )
-    s = re.sub(r"\b(\d{1,2}):(\d{2})\b", lambda m: _repl_jam(re.match(r"()(\d{1,2}):(\d{2})", m.group(0))), s)
+    s = re.sub(
+        r"\b(\d{1,2}):(\d{2})\b",
+        lambda m: _repl_jam(re.match(r"()(\d{1,2}):(\d{2})", m.group(0))),
+        s,
+    )
 
     # 6. Persentase (50%, 12,5%)
     s = re.sub(
@@ -399,7 +399,7 @@ def to_phonetic_indonesia(text: str) -> str:
         s,
     )
 
-    # 7. Satuan umum setelah angka (km, kg, cm, ml)
+    # 7. Satuan umum setelah angka (km, kg, cm, mm, ml)
     unit_map = {
         "km": "kilometer",
         "kg": "kilogram",
@@ -414,7 +414,7 @@ def to_phonetic_indonesia(text: str) -> str:
         flags=re.IGNORECASE,
     )
 
-    # 8. Singkatan kamus fonetik (case-insensitive & uppercase-only)
+    # 8. Singkatan kamus fonetik
     def _repl_token(m: re.Match) -> str:
         tok = m.group(0)
         low = tok.lower()
@@ -716,7 +716,6 @@ def map_display_words_to_spoken_timings(
             display_text, fallback_start, max(0.15, fallback_end - fallback_start)
         )
 
-    # Hitung ekspansi jumlah kata fonetik per token asli (misal "ATM" -> "a te em" = 3 kata)
     expanded_counts: list[int] = []
     for tok in display_tokens:
         phon = to_phonetic_indonesia(tok)
@@ -741,7 +740,6 @@ def map_display_words_to_spoken_timings(
             cursor += span
         return mapped
 
-    # Jika jumlah token sedikit berbeda akibat tanda baca, distribusikan proporsional di rentang spoken_words
     span_start = float(spoken_words[0]["start"])
     span_end = max(span_start + 0.15, float(spoken_words[-1]["end"]))
     weights = [max(1, len(to_phonetic_indonesia(t))) for t in display_tokens]
@@ -820,7 +818,6 @@ def assign_continuous_timestamps(
 
         scene_word_groups.append(group)
 
-    # Tentukan titik potong visual tepat di tengah jeda napas alami antar kalimat
     boundaries = [0.0]
     for idx in range(num_scenes - 1):
         curr_group = scene_word_groups[idx]
@@ -870,28 +867,31 @@ def build_silence_mp3(duration_sec: float, out_mp3: Path) -> None:
     subprocess.run(cmd, capture_output=True, check=True)
 
 
-def synthesize_paragraph_elevenlabs(
-    full_text: str,
+def _call_elevenlabs_with_timestamps(
+    clean_text: str,
     voice_id: str,
     api_key: str,
     model_id: str,
-    out_mp3: Path,
-) -> tuple[float, list[dict]]:
-    clean_text = re.sub(r"\s+", " ", str(full_text or "")).strip()
-    if not clean_text:
-        build_silence_mp3(0.5, out_mp3)
-        return 0.5, []
-
+) -> dict:
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps"
+
+    if model_id.strip().lower() == "eleven_v3":
+        voice_settings = {
+            "stability": 0.50,
+            "similarity_boost": 0.75,
+        }
+    else:
+        voice_settings = {
+            "stability": 0.50,
+            "similarity_boost": 0.75,
+            "style": 0.55,
+            "use_speaker_boost": True,
+        }
+
     payload = {
         "text": clean_text,
         "model_id": model_id,
-        "voice_settings": {
-            "stability": 0.48,
-            "similarity_boost": 0.75,
-            "style": 0.25,
-            "use_speaker_boost": True,
-        },
+        "voice_settings": voice_settings,
     }
 
     req = urllib.request.Request(
@@ -905,12 +905,40 @@ def synthesize_paragraph_elevenlabs(
         method="POST",
     )
 
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def synthesize_paragraph_elevenlabs(
+    full_text: str,
+    voice_id: str,
+    api_key: str,
+    model_id: str,
+    out_mp3: Path,
+) -> tuple[float, list[dict]]:
+    clean_text = re.sub(r"\s+", " ", str(full_text or "")).strip()
+    if not clean_text:
+        build_silence_mp3(0.5, out_mp3)
+        return 0.5, []
+
     try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
+        body = _call_elevenlabs_with_timestamps(clean_text, voice_id, api_key, model_id)
     except urllib.error.HTTPError as e:
         err_detail = e.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"ElevenLabs API error ({e.code}): {err_detail}") from e
+        # Fallback otomatis ke eleven_flash_v2_5 jika model eksperimental menolak endpoint timestamps
+        if model_id != "eleven_flash_v2_5" and e.code in (400, 422):
+            print(
+                f"[audio_mastering] Model {model_id} ditolak ({e.code}), beralih otomatis ke eleven_flash_v2_5..."
+            )
+            try:
+                body = _call_elevenlabs_with_timestamps(
+                    clean_text, voice_id, api_key, "eleven_flash_v2_5"
+                )
+            except urllib.error.HTTPError as e2:
+                err_detail2 = e2.read().decode("utf-8", errors="replace")
+                raise RuntimeError(f"ElevenLabs API error ({e2.code}): {err_detail2}") from e2
+        else:
+            raise RuntimeError(f"ElevenLabs API error ({e.code}): {err_detail}") from e
 
     audio_b64 = body.get("audio_base64")
     if not audio_b64:
@@ -1025,7 +1053,7 @@ def main() -> None:
         encoding="utf-8",
     )
     print(
-        f"[audio_mastering] Sukses (1x continuous request, {len(full_tts_paragraph)} karakter fonetik): "
+        f"[audio_mastering] Sukses ({model_id}, voice={voice_id}, {len(full_tts_paragraph)} karakter fonetik): "
         f"{len(scenes)} adegan, total durasi {total_duration:.2f}s -> {output_audio} & {output_timeline}"
     )
 
