@@ -126,6 +126,18 @@ VALID_PROP_TYPES = {
     "stat",
     "padlock",
 }
+VALID_DIAGRAM_TYPES = {
+    "auto",
+    "none",
+    "cross_section",
+    "comparison_bars",
+    "ecg",
+    "split_vs",
+    "flow_nodes",
+    "bullseye",
+    "countdown",
+    "reveal",
+}
 VALID_STAGES = {"HOOK", "SETUP", "KONFLIK", "KLIMAKS", "ENDING"}
 
 COSTUME_ALIASES = {
@@ -161,86 +173,88 @@ PROP_TEXT_TRANSLATIONS = {
     "ERROR": "GAGAL",
 }
 
-# Kamus pelafalan fonetik bahasa Indonesia agar ElevenLabs tidak mengeja ala bahasa Inggris
+# Kamus pelafalan fonetik bahasa Indonesia bertanda hubung agar dibaca dalam 1 tarikan napas
 PHONETIC_CASELESS = {
     "qris": "kris",
-    "atm": "a te em",
-    "ktp": "ka te pe",
-    "stnk": "es te en ka",
-    "bpkb": "be pe ka be",
-    "npwp": "en pe we pe",
-    "skck": "es ka ce ka",
-    "bpjs": "be pe je es",
-    "cod": "ce o de",
-    "otp": "o te pe",
-    "cctv": "se se ti vi",
-    "wifi": "wai fai",
-    "gps": "ge pe es",
-    "umkm": "u em ka em",
-    "thr": "te ha er",
-    "pns": "pe en es",
-    "asn": "a es en",
-    "hrd": "ha er de",
-    "ceo": "si i o",
-    "smp": "es em pe",
-    "sma": "es em a",
-    "smk": "es em ka",
-    "mck": "em ce ka",
-    "pdkt": "pe de ka te",
-    "afk": "a ef ka",
-    "npc": "en pe se",
-    "pov": "pe o ve",
-    "spbu": "es pe be u",
-    "rsud": "er es u de",
-    "ugd": "u ge de",
-    "igd": "i ge de",
-    "pln": "pe el en",
-    "pdam": "pe de a em",
-    "spg": "es pe ge",
-    "vip": "vi ai pi",
-    "vvip": "vi vi ai pi",
+    "atm": "a-te-em",
+    "ktp": "ka-te-pe",
+    "stnk": "es-te-en-ka",
+    "bpkb": "be-pe-ka-be",
+    "npwp": "en-pe-we-pe",
+    "skck": "es-ka-ce-ka",
+    "bpjs": "be-pe-je-es",
+    "cod": "ce-o-de",
+    "otp": "o-te-pe",
+    "cctv": "se-se-ti-vi",
+    "wifi": "wai-fai",
+    "gps": "ge-pe-es",
+    "umkm": "u-em-ka-em",
+    "thr": "te-ha-er",
+    "pns": "pe-en-es",
+    "asn": "a-es-en",
+    "hrd": "ha-er-de",
+    "ceo": "si-i-o",
+    "smp": "es-em-pe",
+    "sma": "es-em-a",
+    "smk": "es-em-ka",
+    "mck": "em-ce-ka",
+    "pdkt": "pe-de-ka-te",
+    "afk": "a-ef-ka",
+    "npc": "en-pe-se",
+    "pov": "pe-o-ve",
+    "spbu": "es-pe-be-u",
+    "rsud": "er-es-u-de",
+    "ugd": "u-ge-de",
+    "igd": "i-ge-de",
+    "pln": "pe-el-en",
+    "pdam": "pe-de-a-em",
+    "spg": "es-pe-ge",
+    "vip": "vi-ai-pi",
+    "vvip": "vi-vi-ai-pi",
     "kost": "kos",
-    "mbanking": "em bengking",
-    "ewallet": "i wolet",
-    "ektp": "i ka te pe",
-    "etoll": "i tol",
-    "4g": "for ji",
-    "5g": "faif ji",
-    "s1": "es satu",
-    "s2": "es dua",
-    "d3": "de tiga",
+    "mbanking": "em-bengking",
+    "ewallet": "i-wolet",
+    "ektp": "i-ka-te-pe",
+    "etoll": "i-tol",
+    "2d": "dua-de",
+    "3d": "tiga-de",
+    "4g": "for-ji",
+    "5g": "faif-ji",
+    "s1": "es-satu",
+    "s2": "es-dua",
+    "d3": "de-tiga",
 }
 
 # Singkatan 2-3 huruf yang hanya diubah jika ditulis huruf kapital (mencegah bentrok kata biasa)
 PHONETIC_UPPER_ONLY = {
-    "HP": "ha pe",
-    "QR": "kyu ar",
-    "AC": "a se",
-    "TV": "ti vi",
-    "WC": "we se",
+    "HP": "ha-pe",
+    "QR": "kyu-ar",
+    "AC": "a-se",
+    "TV": "ti-vi",
+    "WC": "we-se",
     "SIM": "sim",
     "PIN": "pin",
-    "KK": "ka ka",
-    "RT": "er te",
-    "RW": "er we",
-    "SD": "es de",
-    "DP": "de pe",
+    "KK": "ka-ka",
+    "RT": "er-te",
+    "RW": "er-we",
+    "SD": "es-de",
+    "DP": "de-pe",
     "TF": "transfer",
-    "CS": "ce es",
-    "OB": "o be",
-    "CV": "se ve",
-    "WA": "we a",
-    "IG": "i ge",
-    "FB": "ef be",
-    "YT": "yu tub",
-    "DM": "de em",
-    "VC": "vi si",
-    "GG": "ge ge",
-    "AI": "e ai",
-    "UI": "yu ai",
-    "UX": "yu eks",
-    "IT": "ai ti",
-    "PR": "pe er",
+    "CS": "ce-es",
+    "OB": "o-be",
+    "CV": "se-ve",
+    "WA": "we-a",
+    "IG": "i-ge",
+    "FB": "ef-be",
+    "YT": "yu-tub",
+    "DM": "de-em",
+    "VC": "vi-si",
+    "GG": "ge-ge",
+    "AI": "e-ai",
+    "UI": "yu-ai",
+    "UX": "yu-eks",
+    "IT": "ai-ti",
+    "PR": "pe-er",
     "Rp": "rupiah",
     "RP": "rupiah",
 }
@@ -323,10 +337,10 @@ def to_phonetic_indonesia(text: str) -> str:
     s = str(text or "")
 
     # 1. Bentuk gabungan tanda hubung umum
-    s = re.sub(r"\bm-?banking\b", "em bengking", s, flags=re.IGNORECASE)
-    s = re.sub(r"\be-?wallet\b", "i wolet", s, flags=re.IGNORECASE)
-    s = re.sub(r"\be-?ktp\b", "i ka te pe", s, flags=re.IGNORECASE)
-    s = re.sub(r"\be-?toll\b", "i tol", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bm-?banking\b", "em-bengking", s, flags=re.IGNORECASE)
+    s = re.sub(r"\be-?wallet\b", "i-wolet", s, flags=re.IGNORECASE)
+    s = re.sub(r"\be-?ktp\b", "i-ka-te-pe", s, flags=re.IGNORECASE)
+    s = re.sub(r"\be-?toll\b", "i-tol", s, flags=re.IGNORECASE)
     s = re.sub(r"\b24/7\b", "dua puluh empat jam", s)
 
     # 2. Nominal Rupiah dengan singkatan (Rp 50rb, Rp50k, Rp 2,5jt)
@@ -579,6 +593,14 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
             prop_type = "none"
 
         prop_text = normalize_prop_text(prop_type, sc.get("prop_text"))
+
+        diagram_type = clean_key(sc.get("diagram_type"), "auto")
+        if diagram_type not in VALID_DIAGRAM_TYPES:
+            diagram_type = "auto"
+
+        diagram_data = sc.get("diagram_data") if isinstance(sc.get("diagram_data"), dict) else {}
+        step_badge = str(sc.get("step_badge") or "").strip()[:24]
+
         tts_narration = to_phonetic_indonesia(narration)
 
         normalized.append(
@@ -604,6 +626,9 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "visual_effect": vfx,
                 "prop_type": prop_type,
                 "prop_text": prop_text,
+                "diagram_type": diagram_type,
+                "diagram_data": diagram_data,
+                "step_badge": step_badge,
                 "sfx_cue": clean_key(sc.get("sfx_cue"), "none"),
             }
         )
@@ -925,7 +950,6 @@ def synthesize_paragraph_elevenlabs(
         body = _call_elevenlabs_with_timestamps(clean_text, voice_id, api_key, model_id)
     except urllib.error.HTTPError as e:
         err_detail = e.read().decode("utf-8", errors="replace")
-        # Fallback otomatis ke eleven_flash_v2_5 jika model eksperimental menolak endpoint timestamps
         if model_id != "eleven_flash_v2_5" and e.code in (400, 422):
             print(
                 f"[audio_mastering] Model {model_id} ditolak ({e.code}), beralih otomatis ke eleven_flash_v2_5..."
