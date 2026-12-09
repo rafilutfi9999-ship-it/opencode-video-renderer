@@ -45,7 +45,7 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
 
     if not os.path.exists(files["whoosh"]):
         run_cmd([
-            "ffmpeg", "-y", "-f", "lavfi",
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
             "-i", "anoisesrc=d=0.22:c=pink:r=44100:a=0.38",
             "-af", "bandpass=f=1100:width_type=h:w=1200,afade=t=in:st=0:d=0.05,afade=t=out:st=0.10:d=0.12",
             files["whoosh"]
@@ -53,55 +53,54 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
 
     if not os.path.exists(files["pop"]):
         run_cmd([
-            "ffmpeg", "-y", "-f", "lavfi",
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
             "-i", "aevalsrc='0.50*sin(2*PI*(520+2400*t)*t)*exp(-28*t)':s=44100:d=0.12",
             files["pop"]
         ])
 
     if not os.path.exists(files["boom"]):
         run_cmd([
-            "ffmpeg", "-y", "-f", "lavfi",
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
             "-i", "aevalsrc='(0.60*sin(2*PI*95*t)+0.30*sin(2*PI*190*t))*exp(-6*t)':s=44100:d=0.50",
             files["boom"]
         ])
 
     if not os.path.exists(files["tick"]):
         run_cmd([
-            "ffmpeg", "-y", "-f", "lavfi",
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
             "-i", "aevalsrc='0.40*sin(2*PI*1600*t)*exp(-45*t)':s=44100:d=0.08",
             files["tick"]
         ])
 
     if not os.path.exists(files["stamp"]):
         run_cmd([
-            "ffmpeg", "-y", "-f", "lavfi",
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
             "-i", "aevalsrc='(0.65*sin(2*PI*135*t)+0.35*sin(2*PI*270*t)+0.18*sin(2*PI*540*t))*exp(-14*t)':s=44100:d=0.24",
             files["stamp"]
         ])
 
     if not os.path.exists(files["ding"]):
         run_cmd([
-            "ffmpeg", "-y", "-f", "lavfi",
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
             "-i", "aevalsrc='(0.45*sin(2*PI*1567.98*t)+0.22*sin(2*PI*3135.96*t))*exp(-5*t)':s=44100:d=0.48",
             files["ding"]
         ])
 
     if not os.path.exists(files["coin"]):
         run_cmd([
-            "ffmpeg", "-y", "-f", "lavfi",
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
             "-i", "aevalsrc='(0.42*sin(2*PI*987.77*t)+0.18*sin(2*PI*1975.53*t))*lt(t,0.08)+(0.50*sin(2*PI*1318.51*t)+0.22*sin(2*PI*2637.02*t))*gte(t,0.08)*exp(-6*(t-0.08))':s=44100:d=0.40",
             files["coin"]
         ])
 
     if not os.path.exists(files["lock"]):
         run_cmd([
-            "ffmpeg", "-y", "-f", "lavfi",
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
             "-i", "aevalsrc='(0.50*sin(2*PI*220*t)+0.30*sin(2*PI*660*t))*exp(-18*t)+(0.45*sin(2*PI*330*t)+0.25*sin(2*PI*990*t))*gte(t,0.11)*exp(-16*(t-0.11))':s=44100:d=0.30",
             files["lock"]
         ])
 
     if not os.path.exists(files["bgm"]):
-        # BGM Marimba-Pizzicato Harmonik dengan volume ringan agar vokal ElevenLabs tetap dominan
         bgm_expr = (
             "aevalsrc='"
             "0.30*(sin(2*PI*261.63*t)+0.45*sin(2*PI*523.25*t)+0.20*sin(2*PI*784.88*t))*exp(-4.0*mod(t,0.6))+"
@@ -112,7 +111,7 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
             "':s=44100:d=2.4"
         )
         run_cmd([
-            "ffmpeg", "-y", "-f", "lavfi",
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
             "-i", bgm_expr,
             "-af", "highpass=f=120,lowpass=f=3200,volume=0.18",
             files["bgm"]
@@ -122,12 +121,7 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
 
 
 def find_project_audio(proj_dir: str) -> str:
-    use_rvc = os.environ.get("ENABLE_RVC", "").strip().lower() in ("1", "true", "yes")
-    if use_rvc:
-        candidates = ("audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3", "voice.mp3")
-    else:
-        candidates = ("voice.mp3", "audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3")
-
+    candidates = ("audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3", "voice.mp3")
     for candidate in candidates:
         p = os.path.join(proj_dir, candidate)
         if os.path.exists(p) and os.path.getsize(p) > 1024:
@@ -146,6 +140,8 @@ def infer_scene_sfx(sc: dict) -> str:
     prop = str(sc.get("prop_type", "none")).lower()
     fx = str(sc.get("visual_effect", "none")).lower()
     expr = str(sc.get("expression", "happy")).lower()
+    diag = str(sc.get("diagram_type", "")).lower()
+    badge = str(sc.get("step_badge", "")).strip()
 
     if prop == "stamp":
         return "stamp"
@@ -161,6 +157,12 @@ def infer_scene_sfx(sc: dict) -> str:
         return "boom"
     if fx == "sparkle":
         return "ding"
+    if diag in ("ecg", "countdown"):
+        return "tick"
+    if diag in ("reveal", "bullseye"):
+        return "ding"
+    if badge:
+        return "tick"
     return "none"
 
 
@@ -208,7 +210,6 @@ def main():
         start_sec = float(sc.get("start", 0.0))
         mood = str(sc.get("mood", "curious")).lower()
 
-        # 1. Transisi antar-shot otomatis (minimal jarak 1.8 detik)
         if idx > 0 and (start_sec - last_trans_sec) >= 1.8:
             t_ms = max(0, int((start_sec - 0.04) * 1000))
             if any(k in mood for k in ("danger", "panic", "shock", "climax")):
@@ -217,13 +218,11 @@ def main():
                 events.append((sfx["whoosh"], t_ms, vol_map["whoosh"]))
             last_trans_sec = start_sec
 
-        # 2. Aksen properti / ekspresi per adegan
         accent = infer_scene_sfx(sc)
         if accent in sfx:
             accent_ms = int((start_sec + 0.10) * 1000)
             events.append((sfx[accent], accent_ms, vol_map.get(accent, 0.40)))
 
-        # 3. Mid-sentence word SFX triggers berbasis timestamp kata
         for w_obj in sc.get("words", []) or []:
             w_clean = re.sub(r"[^a-z0-9]", "", str(w_obj.get("word", "")).lower())
             w_start = float(w_obj.get("start", -1))
@@ -236,10 +235,9 @@ def main():
                 events.append((sfx["pop"], int(w_start * 1000), vol_map["pop"]))
                 last_word_sfx_sec = w_start
 
-    # Batasi maksimal 28 event SFX agar FFmpeg filter_complex ringan & cepat
     events = events[:28]
 
-    cmd = ["ffmpeg", "-y", "-i", base_audio, "-stream_loop", "-1", "-i", sfx["bgm"]]
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", base_audio, "-stream_loop", "-1", "-i", sfx["bgm"]]
     filter_parts = [
         "[0:a]aresample=44100,aformat=channel_layouts=stereo,asplit=2[voice_mix][voice_sc]",
         f"[1:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{total_dur:.3f},afade=t=in:st=0:d=0.35,afade=t=out:st={max(0.0, total_dur - 0.5):.3f}:d=0.5[bgm_raw]",
