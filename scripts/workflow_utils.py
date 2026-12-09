@@ -13,12 +13,12 @@ CORE_CHANNEL_TAGS = [
     "kartun 2d",
     "animasi chibi",
     "cerita si chibi",
-    "cerita pendek",
-    "pov indonesia",
-    "cerita pov",
-    "drama sehari hari",
-    "kisah relatable",
-    "komedi situasi",
+    "edukasi indonesia",
+    "animasi edukasi",
+    "fakta unik",
+    "sains populer",
+    "psikologi sehari hari",
+    "fakta tubuh manusia",
 ]
 
 
@@ -69,6 +69,36 @@ def patch_fairseq():
     init_file = pyworld_dir / "__init__.py"
     if not init_file.exists():
         init_file.write_text("", encoding="utf-8")
+
+
+def ensure_utf8_html(proj_dir: Path):
+    """Pastikan semua file HTML proyek memiliki meta charset utf-8 agar simbol bullet (•) tidak rusak."""
+    for rel in ("index.html", "src/index.html", "web/index.html", "public/index.html"):
+        html_file = proj_dir / rel
+        if not html_file.exists():
+            continue
+        content = html_file.read_text(encoding="utf-8", errors="ignore")
+        if "charset" in content.lower():
+            continue
+        if "<head>" in content.lower():
+            content = re.sub(
+                r"(<head>)",
+                r'\1\n  <meta charset="utf-8">',
+                content,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        elif "<html" in content.lower():
+            content = re.sub(
+                r"(<html[^>]*>)",
+                r'\1\n<head><meta charset="utf-8"></head>',
+                content,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        else:
+            content = '<meta charset="utf-8">\n' + content
+        html_file.write_text(content, encoding="utf-8")
 
 
 def normalize_script(out_path: str):
@@ -162,6 +192,9 @@ def lock_script_timings(proj_dir: Path):
             "visual_effect": tl.get("visual_effect", "none"),
             "prop_type": tl.get("prop_type", "none"),
             "prop_text": tl.get("prop_text", ""),
+            "diagram_type": tl.get("diagram_type", "auto"),
+            "diagram_data": tl.get("diagram_data", {}),
+            "step_badge": tl.get("step_badge", ""),
             "sfx_cue": tl.get("sfx_cue", "none"),
         })
 
@@ -197,38 +230,53 @@ def run_opencode():
             check=False,
         )
 
+    ensure_utf8_html(proj_dir)
     lock_script_timings(proj_dir)
 
     prompt = f"""Baca {skill_dir}/SKILL.md, {proj_dir}/VISUAL_DIRECTOR_NOTE.md, {proj_dir}/scenes_timeline.json, {proj_dir}/script.json, {proj_dir}/src/core/kit.js, {proj_dir}/src/core/cartoon_kit.js, dan {proj_dir}/tools/mix.py.
 
-KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMATIK:
+KERJAKAN 4 ATURAN WAJIB INI UNTUK MENGHASILKAN VIDEO EDUTAINMENT 2D CHIBI BERKUALITAS TINGGI (GAYA DIAGRAM PROSEDURAL + KARTUN EKSPRESIF):
+
 1. SINKRONISASI SCRIPT & SUBTITLE ({proj_dir}/script.json):
   - HAPUS total sisa cerita contoh bawaan jika masih ada!
   - Gunakan 100% shot bahasa Indonesia dari {proj_dir}/scenes_timeline.json (jumlah shot wajib sama persis dengan jumlah elemen di scenes_timeline.json).
-  - Salin persis nilai 'index', 'start', 'end', 'duration', 'total_duration', 'backdrop_theme', 'actor_role', 'active_speaker', 'focus_actor', 'enter_from', 'npc_costume', 'npc_expression', 'npc_pose', 'held_item', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'words', dan 'narration' dari scenes_timeline.json.
-2. RAKIT VISUAL 2D CHIBI FLAT-VECTOR CARTOON ({proj_dir}/src/shots.js):
-  - DILARANG KERAS mengimpor atau memakai `paper_kit.js`, kartu kertas krem (`#F3EAD8` / `#FAF7F0`), selotip washi, ikon lingkaran, atau pil teks hitam!
-  - DILARANG menulis `import ... from './core/cartoon_kit.js'` (karena `cartoon_kit.js` dimuat via tag `<script>` di `index.html`). Baca langsung fungsi global dari `window`:
-     `const {{ drawCartoonBackdrop, drawChibiCharacter, drawRubberStamp, drawNameplate, drawIdeaBulb, drawQuestionMarks, drawSpotlightStat, drawPadlock, drawGridWall, drawAnimatedCounter, drawSplitScreen, drawThoughtCloud, drawProgressBar, getWordTriggerProgress, drawSparkle, drawTornPaperSubtitle }} = window;`
-  - Di dalam setiap fungsi `draw(ctx, W, H, t, scene, state)` pada `src/shots.js`, WAJIB jalankan urutan 4 lapis ini dengan koreografi dinamis yang bervariasi antar-adegan (JANGAN membiarkan 2 adegan berurutan memakai framing dan pose identik):
-     a. Latar penuh: `drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme || 'day_city');`
-     b. Properti cerita & infografis parametrik: hitung `const progress = Math.min(1, Math.max(0, (t - scene.start) / Math.max(0.25, scene.duration * 0.45)));`
-        - Gambar properti sesuai `scene.prop_type` (`stamp` -> `drawRubberStamp`, `nameplate` -> `drawNameplate`, `idea_bulb` -> `drawIdeaBulb`, `question` -> `drawQuestionMarks`, `stat` -> `drawSpotlightStat`, `padlock` -> `drawPadlock`).
-        - Untuk adegan pengulangan kejadian, angka nominal naik, perbandingan situasi, atau rencana licik di dalam naskah, selipkan generator parametrik:
-          * `drawGridWall(ctx, 'LABEL', 12, progress)` untuk deretan kartu/bukti beruntun,
-          * `drawAnimatedCounter(ctx, startVal, endVal, 'SATUAN', 'money', progress)` untuk kenaikan angka/nominal uang,
-          * `drawSplitScreen(ctx, 'ATAS', 'BAWAH', '#1E88E5', '#D32F2F', progress)` untuk perbandingan dua kondisi,
-          * `drawThoughtCloud(ctx, 'RENCANA', 'bulb', 540, 440, t, progress)` untuk isi pikiran/ide tokoh.
-     c. Panggung Chibi Dinamis (variasikan `x`, `y`, `scale`, `cameraAngle`, `focusActor`, dan `enterFrom` mengikuti emosi adegan agar tidak statis di satu titik):
-        `drawChibiCharacter(ctx, {{ x: 540, y: 1090, scale: 1.18, sceneIndex: scene.index || 0, sceneStart: scene.start || 0, cameraAngle: scene.camera_angle || 'medium_shot', focusActor: scene.focus_actor || 'auto', enterFrom: scene.enter_from || 'none', visualEffect: scene.visual_effect || 'none', expression: scene.expression || 'happy', pose: scene.pose || 'idle', actorRole: scene.actor_role || 'main', activeSpeaker: scene.active_speaker || 'main', npcCostume: scene.npc_costume || 'warga', npcExpression: scene.npc_expression || 'happy', npcPose: scene.npc_pose || 'idle', heldItem: scene.held_item || 'none', words: scene.words || [], isSpeaking: true, t }});`
-     d. Subtitle kertas sobek anti-kata yatim + garis progres durasi bawah:
-        `drawTornPaperSubtitle(ctx, scene.words, t, W, 1480);`
-        `drawProgressBar(ctx, t, state?.totalDuration || scene.total_duration || 35, W, H);`
-  - Bebas `Math.random()` agar deterministik di setiap frame.
-3. AUDIO RVC ({proj_dir}/tools/mix.py):
-  - Pastikan mix.py memakai {proj_dir}/voice.mp3 atau {proj_dir}/voiceover_rvc.mp3 sebagai audio narasi utama.
+  - Salin persis nilai 'index', 'start', 'end', 'duration', 'total_duration', 'backdrop_theme', 'actor_role', 'active_speaker', 'focus_actor', 'enter_from', 'npc_costume', 'npc_expression', 'npc_pose', 'held_item', 'camera_angle', 'expression', 'pose', 'visual_effect', 'prop_type', 'prop_text', 'diagram_type', 'diagram_data', 'step_badge', 'words', dan 'narration' dari scenes_timeline.json.
+
+2. RAKIT VISUAL 2D CHIBI + DIAGRAM VEKTOR KUSTOM ({proj_dir}/src/shots.js):
+  - DILARANG KERAS mengimpor `paper_kit.js`, kartu kertas krem (`#F3EAD8` / `#FAF7F0`), selotip washi, ikon lingkaran, atau pil teks hitam!
+  - DILARANG menulis `import ... from './core/cartoon_kit.js'` (karena `cartoon_kit.js` dimuat via tag `<script>` di `index.html`). Ambil fungsi global dari `window`:
+    `const {{ drawCartoonBackdrop, drawChibiCharacter, drawRubberStamp, drawNameplate, drawIdeaBulb, drawQuestionMarks, drawSpotlightStat, drawPadlock, drawGridWall, drawAnimatedCounter, drawSplitScreen, drawThoughtCloud, drawProgressBar, getWordTriggerProgress, drawSparkle, drawTornPaperSubtitle }} = window;`
+  - Tambahkan helper vektor kustom di bagian atas `src/shots.js` (dengan warna outline `#3a2750` lineWidth `4`, font `"DejaVu Sans", sans-serif`, dan easing deterministik `eo(t)=1-Math.pow(1-t,3)` serta `pop(p,a,d=0.14)` tanpa `Math.random()`):
+    * `drawPillChip(ctx, text, x, y, {{ bg='#ffd166', fg='#3a2750', size=30, scale=1, rot=0 }})`: lencana kapsul bulat ber-outline `#3a2750` untuk judul diagram, label tahapan (`1 • 0,1 DETIK`), atau perbandingan.
+    * `drawAnatomyCrossSection(ctx, x, y, scale, pulsePhase, showBrain, showHeart, label)`: siluet tubuh Chibi transparan biru muda (`rgba(154,216,255,0.32)`, stroke `#3a2750`) dengan otak merah muda berdenyut dan jantung merah berdetak serta garis sinyal cahaya menyala di antara keduanya.
+    * `drawComparisonBars(ctx, x, y, items, progress)`: panel perbandingan 2–3 baris bar horizontal dengan label kapsul di atas tiap bar (misal `FOKUS LOGIS` vs `ALARM OTAK`) yang terisi halus sesuai `progress`.
+    * `drawEcgMonitor(ctx, x, y, w, h, t, speedMode, badgeText)`: layar monitor gelap (`#1b2336`, border `#3a2750`) dengan gelombang detak jantung hijau neon (`#2ee59d`) yang bergerak kontinu, ditambah ikon jantung berdetak di atasnya dan kapsul status di bawahnya.
+    * `drawSplitVsDiagram(ctx, leftLabel, rightLabel, bottomLabel, progress)`: 2 kartu berdampingan di `x=330` dan `x=750` (WAJIB dalam batas aman `x: 150..930` agar tidak terpotong tepi layar!) dengan 2 panah berwarna mengarah ke ikon lonceng/hasil di tengah bawah (`x=540`).
+    * `drawFlowNodes(ctx, nodes, progress)`: diagram alur 2–3 node kapsul berpanah horizontal/vertikal (semua posisi `x` dikunci di rentang `180..900` agar 100% terbaca penuh).
+    * `drawBullseyeTarget(ctx, x, y, r, centerText, badgeText, progress)`: lingkaran target merah-putih konsentris dengan panah/pin menancap di tengah.
+
+  - TATA LETAK 4 ZONA AMAN (KANVAS `1080 x 1920`) — WAJIB DIPATUHI DI SETIAP ADEGAN AGAR TIDAK ADA ELEMEN BERTUMPUK:
+    * **Zona 1 — Pill Tahapan Atas (`y: 135`)**: Jika `scene.step_badge` ada atau narasi berisi urutan waktu/angka tahapan, gambar 1 `drawPillChip` di `(540, 135)`.
+    * **Zona 2 — Visual Metafora / Diagram Utama (`y: 260..760`)**: Pilih **SATU** visual utama saja per adegan sesuai isi `narration` / `diagram_type` / `prop_type` (DILARANG menumpuk 2 diagram atau properti sekaligus!):
+      - Adegan anatomi / reaksi tubuh / otak / jantung -> `drawAnatomyCrossSection(...)`
+      - Adegan detak jantung / adrenalin / kecepatan / waktu -> `drawEcgMonitor(...)`
+      - Adegan perbandingan 2 hal / mitos vs fakta / ancaman fisik vs sosial -> `drawSplitVsDiagram(...)`
+      - Adegan persentase / perbandingan kapasitas / rasio -> `drawComparisonBars(...)` atau `drawAnimatedCounter(...)`
+      - Adegan tahapan sebab-akibat / pilihan respon -> `drawFlowNodes(...)`
+      - Adegan salah sasaran / fokus / inti masalah -> `drawBullseyeTarget(...)`
+      - Adegan yang menyebut `prop_type` spesifik (`stamp`, `nameplate`, `idea_bulb`, `question`, `stat`, `padlock`) -> panggil helper `cartoon_kit.js` yang sesuai di zona tengah-atas (`y: 440`), dan biarkan beberapa adegan murni fokus ke ekspresi karakter (`prop_type === 'none'`).
+    * **Zona 3 — Panggung Karakter Chibi (`y: 840..1240`)**:
+      - Jika adegan menampilkan diagram besar (`drawAnatomyCrossSection`, `drawSplitVsDiagram`, `drawEcgMonitor`), posisikan Chibi lebih ringkas di bawah diagram (`x: 540, y: 1130, scale: 0.92`) atau di pojok bawah (`x: 240, y: 1150, scale: 0.85`) agar diagram terbaca lega.
+      - Jika adegan fokus cerita karakter, gunakan posisi penuh (`x: 540, y: 1080, scale: 1.15`) dengan variasi `cameraAngle`, `focusActor`, `enterFrom`, `expression`, `pose`, dan `heldItem`.
+    * **Zona 4 — Subtitle & Progress Bar (`y: 1450..1920`)**:
+      - `drawTornPaperSubtitle(ctx, scene.words, t, W, 1480);`
+      - `drawProgressBar(ctx, t, state?.totalDuration || scene.total_duration || 35, W, H);`
+
+3. AUDIO NARRATION ({proj_dir}/tools/mix.py):
+  - Pastikan `mix.py` memakai `{proj_dir}/voice.mp3` sebagai audio narasi utama.
+
 4. VALIDASI:
-  - Jalankan 'cd {proj_dir} && node tools/capture.mjs check' sampai menghasilkan 'CHECK OK' tanpa error."""
+  - Jalankan `cd {proj_dir} && node tools/capture.mjs check` sampai menghasilkan `CHECK OK` tanpa error."""
 
     models = []
     if os.environ.get("GEMINI_API_KEY", "").strip():
@@ -251,6 +299,7 @@ KERJAKAN 4 ATURAN WAJIB INI AGAR ANIMASI KARTUN 2D CHIBI HIDUP, BERSIH, & SINEMA
         for attempt in (1, 2):
             res = subprocess.run(["xvfb-run", "-a", "opencode", "run", "--model", model, prompt])
             if res.returncode == 0:
+                ensure_utf8_html(proj_dir)
                 lock_script_timings(proj_dir)
                 if patch_script.exists():
                     subprocess.run(
@@ -345,17 +394,17 @@ def notify_webhook(tg_response_path: str):
                 ]
                 description = (
                     " ".join(narration_lines).strip()
-                    + "\n\n#Shorts #AnimasiIndonesia #CeritaPOV #DramaSehariHari #KartunLucu"
+                    + "\n\n#Shorts #AnimasiIndonesia #Edukasi #FaktaUnik #CeritaSiChibi"
                 )
     except Exception:
         pass
 
     if not title:
-        title = f"Cerita Singkat POV #{video_id}"
+        title = f"Cerita Si Chibi #{video_id}"
     if "#shorts" not in title.lower():
         title = f"{title[:88].strip()} #Shorts"
     if not description:
-        description = f"{title}\n\n#Shorts #AnimasiIndonesia #CeritaPOV #DramaSehariHari #KartunLucu"
+        description = f"{title}\n\n#Shorts #AnimasiIndonesia #Edukasi #FaktaUnik #CeritaSiChibi"
 
     tags_list = build_youtube_tags(raw_tags, title)
     tags_json = json.dumps(tags_list, ensure_ascii=False)
