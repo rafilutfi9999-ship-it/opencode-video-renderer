@@ -43,7 +43,7 @@ jobs:
           SKILL_MD_PATH=$(find /tmp/skill_extract -name "SKILL.md" | head -n 1)
           SKILL_SRC_DIR=$(dirname "$SKILL_MD_PATH")
           cp -a "$SKILL_SRC_DIR"/. ~/.config/opencode/skills/faceless-shorts/
-          chmod +x ~/.config/opencode/skills/faceless-shorts/scripts/*.sh ~/.config/opencode/skills/faceless-shorts/scripts/py
+          chmod +x ~/.config/opencode/skills/faceless-shorts/scripts/*.sh ~/.config/opencode/skills/faceless-shorts/scripts/py 2>/dev/null || true
 
       - name: Setup Python 3.10 untuk Audio & Mixer
         uses: actions/setup-python@v5
@@ -85,7 +85,7 @@ jobs:
           python3 scripts/workflow_utils.py normalize-script /tmp/clean_script.json
           export SCRIPT_TEXT="$(cat /tmp/clean_script.json)"
 
-          python3 scripts/audio_mastering.py
+          ~/.rvc-venv/bin/python scripts/audio_mastering.py
 
           SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
           PROJ_NAME="short_${VIDEO_ID}"
@@ -115,7 +115,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           export STYLE_NAME="tall-tale"
-          xvfb-run -a python3 scripts/workflow_utils.py run-opencode
+          python3 scripts/workflow_utils.py run-opencode
 
       - name: Capture Frame, Mixing Audio, & Render Video Final
         env:
