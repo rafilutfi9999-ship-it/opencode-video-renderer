@@ -20,7 +20,7 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Repository
@@ -114,6 +114,9 @@ jobs:
           VIDEO_ID: ${{ inputs.video_id }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "PERINGATAN: Secret GEMINI_API_KEY kosong! OpenCode hanya akan memakai model cadangan."
+          fi
           export STYLE_NAME="tall-tale"
           python3 scripts/workflow_utils.py run-opencode
 
@@ -187,9 +190,13 @@ jobs:
 
           export SCRIPT_TEXT="$(cat /tmp/clean_script.json)"
           ls -lh video_final.mp4
-          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
+          curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
             -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})" > /tmp/tg_response.json
           cat /tmp/tg_response.json
           python3 scripts/workflow_utils.py notify-webhook /tmp/tg_response.json
+          grep -q '"ok":true' /tmp/tg_response.json || {
+            echo "ERROR: Gagal mengirim video ke Telegram!"
+            exit 1
+          }
