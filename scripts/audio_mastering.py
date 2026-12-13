@@ -17,8 +17,8 @@ import urllib.request
 from pathlib import Path
 
 TAIL_SILENCE_SEC = 0.60
-DEFAULT_MODEL_ID = "eleven_flash_v2_5"
-DEFAULT_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
+DEFAULT_MODEL_ID = "eleven_multilingual_v2"
+DEFAULT_VOICE_ID = "66eybjH6EmG8aE0dxqa7"
 DEFAULT_MAX_CHARS = 1800
 
 VALID_THEMES = {
@@ -42,6 +42,26 @@ VALID_THEMES = {
     "night_city",
     "spotlight_stage",
 }
+
+VALID_BG_STYLES = {
+    "dark_dramatic",
+    "cream_warm",
+    "pastel_sky",
+    "pastel_peach",
+    "pastel_mint",
+    "pastel_lavender",
+    "night_bedroom",
+}
+
+VALID_BG_ACCENTS = {
+    "none",
+    "window",
+    "clock",
+    "spotlight",
+    "party_flags",
+}
+
+VALID_SPEECH_SPEAKERS = {"none", "main", "npc"}
 
 VALID_ACTORS = {"main", "npc", "both"}
 VALID_SPEAKERS = {"main", "npc", "both"}
@@ -223,6 +243,23 @@ PHONETIC_CASELESS = {
     "s1": "es-satu",
     "s2": "es-dua",
     "d3": "de-tiga",
+    "chronostasis": "kronostasis",
+    "saccadic": "sakadik",
+    "autopilot": "otopilot",
+    "overthinking": "overtingking",
+    "freeze": "friz",
+    "scroll": "skrol",
+    "scrolling": "skroling",
+    "gadget": "gejet",
+    "smartphone": "smartfon",
+    "deadline": "dedlain",
+    "mindset": "mainset",
+    "burnout": "bernaut",
+    "dopamine": "dopamin",
+    "cortisol": "kortisol",
+    "amygdala": "amigdala",
+    "placebo": "plasebo",
+    "shorts": "syorts",
 }
 
 # Singkatan 2-3 huruf yang hanya diubah jika ditulis huruf kapital (mencegah bentrok kata biasa)
@@ -336,11 +373,13 @@ def to_phonetic_indonesia(text: str) -> str:
     """Mengubah singkatan & angka Indonesia menjadi teks fonetik untuk sintesis suara ElevenLabs."""
     s = str(text or "")
 
-    # 1. Bentuk gabungan tanda hubung umum
+    # 1. Bentuk gabungan tanda hubung umum & slang Indonesia
     s = re.sub(r"\bm-?banking\b", "em-bengking", s, flags=re.IGNORECASE)
     s = re.sub(r"\be-?wallet\b", "i-wolet", s, flags=re.IGNORECASE)
     s = re.sub(r"\be-?ktp\b", "i-ka-te-pe", s, flags=re.IGNORECASE)
     s = re.sub(r"\be-?toll\b", "i-tol", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bnge-?freeze\b", "ngefriz", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bdeja\s*vu\b", "deja fu", s, flags=re.IGNORECASE)
     s = re.sub(r"\b24/7\b", "dua puluh empat jam", s)
 
     # 2. Nominal Rupiah dengan singkatan (Rp 50rb, Rp50k, Rp 2,5jt)
@@ -470,6 +509,12 @@ def normalize_prop_text(prop_type: str, raw_val) -> str:
     return text[:14].strip()
 
 
+def build_default_headline(narration: str) -> str:
+    words = re.sub(r"[^\w\s\"']", "", narration).split()
+    short = " ".join(words[:5]).upper()
+    return short if short else "CERITA SI CHIBI"
+
+
 def load_raw_scenes(input_path: str | None = None) -> list[dict]:
     raw_text = ""
     candidates = []
@@ -534,9 +579,17 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
         is_stage_change = bool(idx == 0 or stage != prev_stage)
         prev_stage = stage
 
-        theme = clean_key(sc.get("backdrop_theme"), "day_city")
+        bg_style = clean_key(sc.get("bg_style"), "cream_warm")
+        if bg_style not in VALID_BG_STYLES:
+            bg_style = "cream_warm"
+
+        bg_accent = clean_key(sc.get("bg_accent"), "none")
+        if bg_accent not in VALID_BG_ACCENTS:
+            bg_accent = "none"
+
+        theme = clean_key(sc.get("backdrop_theme"), "office_room")
         if theme not in VALID_THEMES:
-            theme = "day_city"
+            theme = "office_room"
 
         actor = clean_key(sc.get("actor_role"), "main")
         if actor not in VALID_ACTORS:
@@ -550,13 +603,17 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
         if focus_actor not in VALID_FOCUS_ACTORS:
             focus_actor = "auto"
 
+        speech_speaker = clean_key(sc.get("speech_speaker"), "none")
+        if speech_speaker not in VALID_SPEECH_SPEAKERS:
+            speech_speaker = "none"
+
         enter_from = clean_key(sc.get("enter_from"), "none")
         if enter_from not in VALID_ENTER_FROM:
             enter_from = "none"
 
-        raw_costume = clean_key(sc.get("npc_costume"), "warga")
+        raw_costume = clean_key(sc.get("npc_costume"), "teman")
         raw_costume = COSTUME_ALIASES.get(raw_costume, raw_costume)
-        npc_costume = raw_costume if raw_costume in VALID_COSTUMES else "warga"
+        npc_costume = raw_costume if raw_costume in VALID_COSTUMES else "teman"
 
         held = clean_key(sc.get("held_item"), "none")
         if held == "document":
@@ -594,12 +651,18 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
 
         prop_text = normalize_prop_text(prop_type, sc.get("prop_text"))
 
-        diagram_type = clean_key(sc.get("diagram_type"), "auto")
+        diagram_type = clean_key(sc.get("diagram_type"), "none")
         if diagram_type not in VALID_DIAGRAM_TYPES:
-            diagram_type = "auto"
+            diagram_type = "none"
 
         diagram_data = sc.get("diagram_data") if isinstance(sc.get("diagram_data"), dict) else {}
-        step_badge = str(sc.get("step_badge") or "").strip()[:24]
+
+        raw_headline = str(sc.get("bottom_headline") or "").strip().upper()
+        bottom_headline = raw_headline if raw_headline else build_default_headline(narration)
+        highlight_word = str(sc.get("highlight_word") or "").strip().upper()
+        speech_bubble = str(sc.get("speech_bubble") or "").strip()[:48]
+        comic_sfx = str(sc.get("comic_sfx") or "").strip().upper()[:12]
+        visual_plan = str(sc.get("visual_plan") or "").strip()
 
         tts_narration = to_phonetic_indonesia(narration)
 
@@ -610,7 +673,15 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "is_stage_change": is_stage_change,
                 "narration": narration,
                 "tts_narration": tts_narration,
+                "bottom_headline": bottom_headline,
+                "highlight_word": highlight_word,
+                "speech_bubble": speech_bubble,
+                "speech_speaker": speech_speaker,
+                "comic_sfx": comic_sfx,
+                "visual_plan": visual_plan,
                 "mood": str(sc.get("mood") or "curious").strip().lower(),
+                "bg_style": bg_style,
+                "bg_accent": bg_accent,
                 "backdrop_theme": theme,
                 "actor_role": actor,
                 "active_speaker": speaker,
@@ -628,7 +699,8 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "prop_text": prop_text,
                 "diagram_type": diagram_type,
                 "diagram_data": diagram_data,
-                "step_badge": step_badge,
+                "top_badge": "",
+                "step_badge": "",
                 "sfx_cue": clean_key(sc.get("sfx_cue"), "none"),
             }
         )
@@ -1072,13 +1144,18 @@ def main() -> None:
         scenes[-1]["end"] = round(total_duration, 4)
         scenes[-1]["duration"] = round(total_duration - scenes[-1]["start"], 4)
 
+    clean_timeline = [
+        {k: v for k, v in sc.items() if k != "tts_narration"}
+        for sc in scenes
+    ]
+    output_timeline.parent.mkdir(parents=True, exist_ok=True)
     output_timeline.write_text(
-        json.dumps(scenes, ensure_ascii=False, indent=2),
+        json.dumps(clean_timeline, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     print(
-        f"[audio_mastering] Sukses ({model_id}, voice={voice_id}, {len(full_tts_paragraph)} karakter fonetik): "
-        f"{len(scenes)} adegan, total durasi {total_duration:.2f}s -> {output_audio} & {output_timeline}"
+        f"[audio_mastering] Selesai! Voice ID: {voice_id} | Model: {model_id} | "
+        f"Durasi total: {total_duration:.2f}s ({len(clean_timeline)} adegan)."
     )
 
 
