@@ -1,8 +1,10 @@
+import base64
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -72,40 +74,44 @@ def patch_fairseq():
         init_file.write_text("", encoding="utf-8")
 
 
-def ensure_utf8_html(proj_dir: Path):
-    """Pastikan semua file HTML proyek memiliki meta charset utf-8 agar simbol tidak rusak."""
-    for rel in ("index.html", "src/index.html", "web/index.html", "public/index.html"):
-        html_file = proj_dir / rel
-        if not html_file.exists():
-            continue
-        content = html_file.read_text(encoding="utf-8", errors="ignore")
-        if "charset" in content.lower():
-            continue
-        if "<head>" in content.lower():
-            content = re.sub(
-                r"(<head>)",
-                r'\1\n  <meta charset="utf-8">',
-                content,
-                count=1,
-                flags=re.IGNORECASE,
-            )
-        elif "<html" in content.lower():
-            content = re.sub(
-                r"(<html[^>]*>)",
-                r'\1\n<head><meta charset="utf-8"></head>',
-                content,
-                count=1,
-                flags=re.IGNORECASE,
-            )
-        else:
-            content = '<meta charset="utf-8">\n' + content
-        html_file.write_text(content, encoding="utf-8")
+def lock_elevenlabs_in_mix_py(proj_dir: Path):
+    """Mencegah tools/mix.py menimpa suara ElevenLabs dengan edge-tts."""
+    mix_file = proj_dir / "tools" / "mix.py"
+    if not mix_file.exists():
+        return
+    txt = mix_file.read_text(encoding="utf-8", errors="ignore")
+    if "edge_tts" in txt or "edge-tts" in txt or "ArdiNeural" in txt:
+        safe_mix = """#!/usr/bin/env python3
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 
+proj = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
+el_voice = proj / "elevenlabs_voice.mp3"
+voice_mp3 = proj / "voice.mp3"
+if el_voice.exists() and el_voice.stat().st_size > 0:
+    shutil.copyfile(el_voice, voice_mp3)
 
-def build_default_headline(narration: str) -> str:
-    words = re.sub(r"[^\w\s\"']", "", narration).split()
-    short = " ".join(words[:5]).upper()
-    return short if short else "CERITA SI CHIBI"
+bgm_candidates = list(proj.glob("**/bgm*.mp3")) + list(proj.glob("**/music*.mp3"))
+if voice_mp3.exists() and bgm_candidates:
+    bgm = bgm_candidates[0]
+    out_mix = proj / "audio_mix.mp3"
+    cmd = [
+        "ffmpeg", "-y",
+        "-i", str(voice_mp3),
+        "-stream_loop", "-1", "-i", str(bgm),
+        "-filter_complex", "[1:a]volume=0.11[bg];[0:a][bg]amix=inputs=2:duration=first:dropout_transition=2[out]",
+        "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(out_mix)
+    ]
+    res = subprocess.run(cmd, capture_output=True)
+    if res.returncode != 0 and voice_mp3.exists():
+        shutil.copyfile(voice_mp3, out_mix)
+elif voice_mp3.exists():
+    shutil.copyfile(voice_mp3, proj / "audio_mix.mp3")
+"""
+        mix_file.write_text(safe_mix, encoding="utf-8")
+        print("[workflow_utils] tools/mix.py dikunci agar memakai audio ElevenLabs (edge-tts dinonaktifkan).")
 
 
 def normalize_script(out_path: str):
@@ -125,32 +131,19 @@ def normalize_script(out_path: str):
         except Exception as exc:
             raise ValueError(
                 f"ERROR: JSON Storyboard terpotong di tengah jalan ({exc})! "
-                "Ubah Thinking Budget = 0 dan Maximum Number of Tokens = 8192 di node Sutradara Storyboard."
+                "Pastikan Thinking Budget = 0 dan Maximum Number of Tokens = 8192 di node Sutradara Storyboard."
             ) from exc
 
         if isinstance(data, dict) and isinstance(data.get("scenes"), list):
             if len(data["scenes"]) < 6:
                 raise ValueError(
-                    f"ERROR: Storyboard hanya memiliki {len(data['scenes'])} adegan (minimal 6). "
-                    "Pastikan naskah tidak terpotong."
+                    f"ERROR: Storyboard hanya memiliki {len(data['scenes'])} adegan (minimal 6)."
                 )
             for sc in data["scenes"]:
                 if isinstance(sc, dict):
-                    sc["banner"] = ""
-                    sc["top_badge"] = ""
-                    sc["step_badge"] = ""
-                    sc["prop_type"] = "none"
-                    sc["prop_text"] = ""
-                    sc["diagram_type"] = "none"
-                    sc["diagram_data"] = {}
                     sc["layout"] = "CARTOON_SCENE"
-                    if not str(sc.get("bottom_headline") or "").strip():
-                        sc["bottom_headline"] = build_default_headline(str(sc.get("narration") or ""))
-                    sc["bottom_headline"] = str(sc["bottom_headline"]).strip().upper()
-                    sc["highlight_word"] = str(sc.get("highlight_word") or "").strip().upper()
-                    sc["speech_bubble"] = str(sc.get("speech_bubble") or "").strip()
-                    sc["speech_speaker"] = str(sc.get("speech_speaker") or "none").strip()
-                    sc["comic_sfx"] = str(sc.get("comic_sfx") or "").strip().upper()
+                    if not isinstance(sc.get("diagram_data"), dict):
+                        sc["diagram_data"] = {}
             raw = json.dumps(data, ensure_ascii=False, indent=2)
 
     Path(out_path).write_text(raw, encoding="utf-8")
@@ -192,20 +185,11 @@ def lock_script_timings(proj_dir: Path):
     for idx, tl in enumerate(timeline):
         src_sc = clean_scenes[idx] if idx < len(clean_scenes) and isinstance(clean_scenes[idx], dict) else {}
         narration = tl["narration"]
-        bottom_headline = (
-            str(tl.get("bottom_headline") or src_sc.get("bottom_headline") or build_default_headline(narration))
-            .strip()
-            .upper()
-        )
-        highlight_word = (
-            str(tl.get("highlight_word") or src_sc.get("highlight_word") or "")
-            .strip()
-            .upper()
-        )
+        diag_data = src_sc.get("diagram_data") if isinstance(src_sc.get("diagram_data"), dict) else tl.get("diagram_data", {})
         shots_payload.append({
             "id": f"shot_{tl['index'] + 1}",
             "index": tl["index"],
-            "stage": tl.get("stage") or src_sc.get("stage", ""),
+            "stage": src_sc.get("stage") or tl.get("stage", ""),
             "is_stage_change": tl.get("is_stage_change", False),
             "start": tl["start"],
             "end": tl["end"],
@@ -215,38 +199,30 @@ def lock_script_timings(proj_dir: Path):
             "narration": narration,
             "text": narration,
             "voiceover": narration,
-            "caption": bottom_headline,
-            "bottom_headline": bottom_headline,
-            "highlight_word": highlight_word,
-            "speech_bubble": str(tl.get("speech_bubble") or src_sc.get("speech_bubble") or "").strip(),
-            "speech_speaker": str(tl.get("speech_speaker") or src_sc.get("speech_speaker") or "none").strip(),
-            "comic_sfx": str(tl.get("comic_sfx") or src_sc.get("comic_sfx") or "").strip().upper(),
+            "caption": narration,
             "words": tl.get("words", []),
             "layout": "CARTOON_SCENE",
-            "mood": tl.get("mood") or src_sc.get("mood", "curious"),
-            "bg_style": tl.get("bg_style") or src_sc.get("bg_style", "cream_warm"),
-            "bg_accent": tl.get("bg_accent") or src_sc.get("bg_accent", "none"),
-            "backdrop_theme": tl.get("backdrop_theme") or src_sc.get("backdrop_theme", "office_room"),
-            "top_badge": "",
-            "step_badge": "",
-            "visual_plan": tl.get("visual_plan") or src_sc.get("visual_plan", ""),
-            "actor_role": tl.get("actor_role") or src_sc.get("actor_role", "main"),
-            "active_speaker": tl.get("active_speaker") or src_sc.get("active_speaker", "main"),
-            "focus_actor": tl.get("focus_actor") or src_sc.get("focus_actor", "auto"),
-            "enter_from": tl.get("enter_from") or src_sc.get("enter_from", "none"),
-            "npc_costume": tl.get("npc_costume") or src_sc.get("npc_costume", "teman"),
-            "npc_expression": tl.get("npc_expression") or src_sc.get("npc_expression", "happy"),
-            "npc_pose": tl.get("npc_pose") or src_sc.get("npc_pose", "idle"),
-            "held_item": tl.get("held_item") or src_sc.get("held_item", "none"),
-            "camera_angle": tl.get("camera_angle") or src_sc.get("camera_angle", "medium_shot"),
-            "expression": tl.get("expression") or src_sc.get("expression", "happy"),
-            "pose": tl.get("pose") or src_sc.get("pose", "idle"),
-            "visual_effect": tl.get("visual_effect") or src_sc.get("visual_effect", "none"),
-            "prop_type": "none",
-            "prop_text": "",
-            "diagram_type": "none",
-            "diagram_data": {},
-            "sfx_cue": tl.get("sfx_cue") or src_sc.get("sfx_cue", "none"),
+            "mood": src_sc.get("mood") or tl.get("mood", "curious"),
+            "backdrop_theme": src_sc.get("backdrop_theme") or tl.get("backdrop_theme", "day_city"),
+            "visual_plan": src_sc.get("visual_plan") or tl.get("visual_plan", ""),
+            "actor_role": src_sc.get("actor_role") or tl.get("actor_role", "main"),
+            "active_speaker": src_sc.get("active_speaker") or tl.get("active_speaker", "main"),
+            "focus_actor": src_sc.get("focus_actor") or tl.get("focus_actor", "auto"),
+            "enter_from": src_sc.get("enter_from") or tl.get("enter_from", "none"),
+            "npc_costume": src_sc.get("npc_costume") or tl.get("npc_costume", "warga"),
+            "npc_expression": src_sc.get("npc_expression") or tl.get("npc_expression", "happy"),
+            "npc_pose": src_sc.get("npc_pose") or tl.get("npc_pose", "idle"),
+            "held_item": src_sc.get("held_item") or tl.get("held_item", "none"),
+            "camera_angle": src_sc.get("camera_angle") or tl.get("camera_angle", "medium_shot"),
+            "expression": src_sc.get("expression") or tl.get("expression", "happy"),
+            "pose": src_sc.get("pose") or tl.get("pose", "idle"),
+            "visual_effect": src_sc.get("visual_effect") or tl.get("visual_effect", "none"),
+            "prop_type": src_sc.get("prop_type") or tl.get("prop_type", "none"),
+            "prop_text": src_sc.get("prop_text") or tl.get("prop_text", ""),
+            "diagram_type": src_sc.get("diagram_type") or tl.get("diagram_type", "none"),
+            "diagram_data": diag_data,
+            "trigger_keyword": src_sc.get("trigger_keyword") or tl.get("trigger_keyword", ""),
+            "sfx_cue": src_sc.get("sfx_cue") or tl.get("sfx_cue", "none"),
         })
 
     if isinstance(existing, dict):
@@ -265,44 +241,35 @@ def lock_script_timings(proj_dir: Path):
         encoding="utf-8",
     )
 
-    print(f"script.json & raw_script_input.json berhasil ditimpa penuh dengan {len(shots_payload)} shot + gaya storyboard komik Chibi.")
+    print(f"script.json & raw_script_input.json berhasil ditimpa penuh dengan {len(shots_payload)} shot v4.0.")
 
 
-VISUAL_STYLE_SPEC = """
-STANDAR VISUAL WAJIB "CERITA SI CHIBI" (GAYA STORYBOARD KOMIK 2D VEKTOR BERSIH):
-1. DILARANG KERAS memakai `drawTornPaperSubtitle`, `drawCartoonBackdrop`, `paper_kit.js`, widget diagram/grafik UI (ECG, flowchart, bar chart, bullseye, gembok melayang), atau kapsul label di bagian atas layar (`top_badge` / `step_badge`)!
-2. DILARANG menulis `import ... from './core/cartoon_kit.js'` (karena `cartoon_kit.js` dimuat via tag `<script>` di `index.html`). Jika memakai helper global `window`, hanya boleh `drawChibiCharacter`, `drawProgressBar`, `drawSparkle` — dan untuk adegan `close_up` atau objek cerita spesifik wajib menggambar vektor kustom bersih sesuai `scene.visual_plan`.
-3. DESAIN KARAKTER MASKOT WAJIB KONSISTEN DI SEMUA ADEGAN:
-   - **Si Chibi (`main`)**: Kepala besar bundar chibi, kulit `#ffd9b8`, garis tepi `#2b213a` (`lineWidth = 5`), topi fedora abu-abu gelap (`#474b59`) dengan pita `#2b213a`, kumis hitam melengkung tebal, jas hitam/abu gelap (`#323542`), kemeja putih, dasi merah (`#e63946`), mata putih bulat besar dengan pupil hitam ekspresif.
-   - **Bimo (`npc`)**: Kepala chibi seukuran Si Chibi, rambut hitam rapi berponi belah samping (`#231f2e`), mata sayu khas (kelopak atas turun setengah menutup mata), jas/kemeja warna teal (`#247b7b`), dasi gelap.
-4. SKALA KAMERA & AKTING DINAMIS (SESUAI `scene.camera_angle` & `scene.visual_plan`):
-   - Jika `camera_angle === "close_up"`: Gambar wajah & bahu karakter sangat besar memenuhi 65–80% tinggi kanvas (`y: 300..1580`) agar ekspresi mata melotot, keringat dingin, atau pasrah terlihat dramatis seperti panel komik.
-   - Jika `camera_angle === "medium_shot"` atau `"wide_shot"`: Gambar interaksi fisik nyata sesuai `scene.visual_plan` (misal tangan Bimo menepuk bahu Chibi, Chibi memegang dompet terbuka dengan uang kertas berterbangan, layar HP raksasa di samping karakter, atau 3–4 karakter berdiri berjejer).
-5. LATAR BELAKANG MINIMALIS & BERSIH (ANTI-RAMAI):
-   - Gambar dinding/langit pastel sesuai `scene.bg_style`:
-     * `dark_dramatic`: latar ungu gelap `#2d2244` dengan sorotan lampu kerucut hangat dari atas.
-     * `cream_warm`: krem hangat `#f7f1e3`.
-     * `pastel_sky`: biru langit lembut `#dff1ff`.
-     * `pastel_peach`: persik lembut `#fde8dc`.
-     * `pastel_mint`: hijau mint lembut `#e0f5ec`.
-     * `pastel_lavender`: ungu muda lembut `#ece6fa`.
-     * `night_bedroom`: biru malam `#1e243b` (hanya jika latar kamar tidur).
-   - Tambahkan lantai kayu hangat (`#9e6b43`, garis tepi `#2b213a`) di bagian bawah (`y: 1560..1920`).
-   - Tambahkan MAKSIMAL 1 elemen aksen latar sederhana sesuai `scene.bg_accent` (`window`: 1 jendela biru muda di dinding; `clock`: 1 jam dinding bulat putih; `spotlight`: sorotan cahaya kerucut; `party_flags`: bendera segitiga warna-warni di atas; `none`: polos bersih).
-6. BALON DIALOG KOMIK & EFEK SUARA KOMIK (OPSIONAL PER ADEGAN):
-   - Jika `scene.speech_bubble` tidak kosong: gambar balon dialog putih bersih ber-outline `#2b213a` (`lineWidth = 4`, sudut membulat) dengan ekor segitiga menunjuk ke pembicara (`speech_speaker`), teks hitam tebal `"DejaVu Sans", sans-serif` ukuran `34px`.
-   - Jika `scene.comic_sfx` tidak kosong: gambar teks komik tebal miring sedikit (misal `"DUN!"`, `"KLIK!"`, `"!"`) warna merah/kuning cerah dengan outline `#2b213a` tebal di sudut atas karakter.
-7. KARTU HEADLINE PUNCHLINE BAWAH (PENGGANTI SUBTITLE TERPOTONG):
-   - Di bagian bawah layar (`x: 90, y: 1650, width: 900, height: 145`), gambar **1 kartu persegi panjang putih bersih** (`#ffffff`, sudut membulat `14px`, outline `#2b213a` `lineWidth = 5`, bayangan bawah tipis).
-   - Tampilkan teks `scene.bottom_headline` (kalimat utuh 3–6 kata, JANGAN memotong kalimat naskah panjang!) rata tengah di dalam kartu tersebut dengan font bold `38px "DejaVu Sans", sans-serif`:
-     * Warnai kata/frasa yang cocok dengan `scene.highlight_word` menggunakan **merah terang (`#d9383a`)**, sedangkan kata lainnya berwarna **gelap (`#1f1c2e`)**.
-   - Sisakan garis progress tipis `5px` di tepi paling bawah (`y: 1915`).
-8. Gunakan animasi halus berbasis waktu `t` (`Math.sin(t * ...)`) tanpa `Math.random()`.
+CARTOON_ENGINE_SPEC = """
+STANDAR VISUAL WAJIB "CERITA SI CHIBI" (GUNAKAN FUNGSI GLOBAL DARI `cartoon_kit.js` v4.0):
+1. Semua fungsi berikut SUDAH dimuat di `window` (JANGAN pakai `import ... from './core/cartoon_kit.js'`):
+   - `drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme)`
+   - `drawChibiCharacter(ctx, { x: 540, y: 1090, scale: 1.18, sceneIndex: idx, sceneStart: scene.start, cameraAngle: scene.camera_angle, visualEffect: scene.visual_effect, expression: scene.expression, pose: scene.pose, actorRole: scene.actor_role, activeSpeaker: scene.active_speaker, npcCostume: scene.npc_costume, npcExpression: scene.npc_expression, npcPose: scene.npc_pose, heldItem: scene.held_item, words: scene.words, focusActor: scene.focus_actor, enterFrom: scene.enter_from, t })`
+   - `getWordTriggerProgress(scene.words, scene.trigger_keyword ? [scene.trigger_keyword] : [], t, 0.35)` (gunakan untuk animasi prop/diagram; jika `trigger_keyword` kosong atau return 0 setelah 0.3s dari `scene.start`, fallback ke `Math.min(1, (t - scene.start) / 0.35)` agar tidak pernah macet)
+   - `drawRubberStamp(ctx, scene.prop_text, 560, 430, -9, prog)` (jika `scene.prop_type === 'stamp'`)
+   - `drawNameplate(ctx, scene.prop_text, 540, 440, prog)` (jika `scene.prop_type === 'nameplate'`)
+   - `drawIdeaBulb(ctx, 420, 560, t, prog)` (jika `scene.prop_type === 'idea_bulb'`)
+   - `drawQuestionMarks(ctx, 540, 520, t)` (jika `scene.prop_type === 'question'`)
+   - `drawSpotlightStat(ctx, scene.prop_text, '', prog)` (jika `scene.prop_type === 'stat'`)
+   - `drawPadlock(ctx, scene.prop_text, 540, 490, prog)` (jika `scene.prop_type === 'padlock'`)
+   - `drawGridWall(ctx, d.label, d.count, prog, d.color)` (jika `scene.diagram_type === 'grid_wall'`)
+   - `drawAnimatedCounter(ctx, d.start, d.end, d.unit, d.stack, prog)` (jika `scene.diagram_type === 'counter'`)
+   - `drawSplitScreen(ctx, d.top, d.bottom, d.top_color, d.bottom_color, prog)` (jika `scene.diagram_type === 'split_screen'`)
+   - `drawThoughtCloud(ctx, d.label, d.icon, 540, 430, t, prog)` (jika `scene.diagram_type === 'thought_cloud'`)
+   - `drawTornPaperSubtitle(ctx, scene.words, t, W, 1510)`
+   - `drawProgressBar(ctx, t, totalDuration, W, H)`
+2. DILARANG menggambar anatomi karakter atau latar secara manual pakai `ctx.arc`/`ctx.bezierCurveTo`—WAJIB panggil `drawCartoonBackdrop` dan `drawChibiCharacter` agar proporsi, lip-sync, dan kedipan mata selalu konsisten!
+3. Urutan render setiap frame:
+   (1) `drawCartoonBackdrop` -> (2) `drawChibiCharacter` -> (3) `diagram_type` ATAU `prop_type` di area atas (`y: 210..650`, jangan bertumpuk dengan wajah) -> (4) `drawTornPaperSubtitle` -> (5) `drawProgressBar`.
 """
 
 
 def generate_shots_direct_gemini(proj_dir: Path, api_key: str) -> bool:
-    """Fallback langsung ke Google Gemini API jika semua model OpenCode gagal."""
+    """Fallback langsung ke Google Gemini API jika model OpenCode gagal."""
     shots_file = proj_dir / "src" / "shots.js"
     script_file = proj_dir / "script.json"
     if not shots_file.exists() or not script_file.exists():
@@ -311,19 +278,19 @@ def generate_shots_direct_gemini(proj_dir: Path, api_key: str) -> bool:
     existing_shots = shots_file.read_text(encoding="utf-8", errors="ignore")
     script_json = script_file.read_text(encoding="utf-8", errors="ignore")
 
-    direct_prompt = f"""Kamu adalah engineer Canvas 2D JavaScript senior untuk animasi komik edukasi Chibi 2D (`1080x1920`).
-Tugasmu menulis ulang seluruh isi file `src/shots.js` di bawah ini agar sesuai dengan JSON `script.json` baru.
+    direct_prompt = f"""Kamu adalah engineer Canvas 2D JavaScript senior untuk animasi kartun 2D Chibi (`1080x1920`).
+Tulis ulang seluruh isi file `src/shots.js` di bawah ini agar merender `script.json` memakai `cartoon_kit.js` v4.0.
 
 ATURAN TEKNIS:
-1. Pertahankan persis signature fungsi/global yang dipanggil oleh engine dari file `src/shots.js` lama di bawah ini agar `node tools/capture.mjs check` lulus 100%.
-2. Ikuti seluruh standar visual berikut secara presisi untuk setiap adegan di `script.json`:
-{VISUAL_STYLE_SPEC}
-3. KELUARKAN HANYA KODE JAVASCRIPT LENGKAP UNTUK `src/shots.js` (tanpa penjelasan, tanpa blok markdown ```javascript).
+1. Pertahankan persis signature fungsi/global yang dipanggil engine dari `src/shots.js` lama agar `node tools/capture.mjs check` lulus 100%.
+2. Ikuti standar visual berikut secara presisi:
+{CARTOON_ENGINE_SPEC}
+3. KELUARKAN HANYA KODE JAVASCRIPT LENGKAP UNTUK `src/shots.js` (tanpa markdown ```javascript).
 
---- CONTOH STRUKTUR `src/shots.js` LAMA (PERTAHANKAN SIGNATURE FUNGSI UTAMANYA) ---
+--- CONTOH STRUKTUR `src/shots.js` LAMA ---
 {existing_shots[:4500]}
 
---- DATA `script.json` BARU YANG HARUS DIRENDER ---
+--- DATA `script.json` YANG HARUS DIRENDER ---
 {script_json}
 """
 
@@ -332,7 +299,7 @@ ATURAN TEKNIS:
         url = f"[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/){model_name}:generateContent?key={api_key}"
         payload = json.dumps({
             "contents": [{"parts": [{"text": direct_prompt}]}],
-            "generationConfig": {"temperature": 0.35, "maxOutputTokens": 16384},
+            "generationConfig": {"temperature": 0.2, "maxOutputTokens": 16384},
         }).encode("utf-8")
         req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
         try:
@@ -340,7 +307,7 @@ ATURAN TEKNIS:
                 body = json.loads(resp.read().decode("utf-8"))
             code_text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
             code_text = re.sub(r"^```(?:javascript|js)?\s*|\s*```$", "", code_text, flags=re.IGNORECASE).strip()
-            if len(code_text) > 500:
+            if len(code_text) > 400:
                 shots_file.write_text(code_text, encoding="utf-8")
                 chk = subprocess.run(
                     ["xvfb-run", "-a", "node", "tools/capture.mjs", "check"],
@@ -349,7 +316,6 @@ ATURAN TEKNIS:
                 if chk.returncode == 0:
                     print(f"SUKSES fallback langsung via {model_name}!")
                     return True
-                print(f"Hasil {model_name} belum lolos capture.mjs check.")
         except Exception as exc:
             print(f"Fallback {model_name} gagal: {exc}")
     return False
@@ -368,28 +334,24 @@ def run_opencode():
             check=False,
         )
 
-    ensure_utf8_html(proj_dir)
+    lock_elevenlabs_in_mix_py(proj_dir)
     lock_script_timings(proj_dir)
 
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if gemini_key:
         os.environ["GOOGLE_GENERATIVE_AI_API_KEY"] = gemini_key
 
-    prompt = f"""Baca {skill_dir}/SKILL.md, {proj_dir}/scenes_timeline.json, {proj_dir}/script.json, {proj_dir}/src/core/kit.js, {proj_dir}/src/core/cartoon_kit.js, dan {proj_dir}/tools/mix.py.
+    prompt = f"""Baca {skill_dir}/SKILL.md, {proj_dir}/VISUAL_DIRECTOR_NOTE.md, {proj_dir}/scenes_timeline.json, dan {proj_dir}/script.json.
 
-KERJAKAN 4 ATURAN WAJIB INI AGAR VISUAL VIDEO 100% SESUAI STORYBOARD KOMIK CHIBI:
+KERJAKAN 3 ATURAN WAJIB INI AGAR VISUAL VIDEO SEMPURNA DAN PRESISI:
 
 1. SINKRONISASI SCRIPT ({proj_dir}/script.json):
-  - HAPUS total sisa cerita contoh bawaan jika masih ada!
-  - Gunakan 100% shot bahasa Indonesia dari {proj_dir}/scenes_timeline.json (jumlah shot wajib sama persis dengan jumlah elemen di scenes_timeline.json).
+  - Pastikan 100% shot berasal dari {proj_dir}/scenes_timeline.json tanpa sisa cerita contoh lama.
 
-2. RAKIT VISUAL 2D CHIBI GAYA STORYBOARD KOMIK ({proj_dir}/src/shots.js):
-{VISUAL_STYLE_SPEC}
+2. RAKIT ANIMASI DI {proj_dir}/src/shots.js MENGGUNAKAN `cartoon_kit.js` v4.0:
+{CARTOON_ENGINE_SPEC}
 
-3. AUDIO NARRATION ({proj_dir}/tools/mix.py):
-  - Pastikan `mix.py` memakai `{proj_dir}/voice.mp3` sebagai audio narasi utama.
-
-4. VALIDASI:
+3. VALIDASI:
   - Jalankan `cd {proj_dir} && node tools/capture.mjs check` sampai menghasilkan `CHECK OK` tanpa error."""
 
     models = []
@@ -412,13 +374,10 @@ KERJAKAN 4 ATURAN WAJIB INI AGAR VISUAL VIDEO 100% SESUAI STORYBOARD KOMIK CHIBI
         print(f"=== Mencoba model OpenCode: {model} ===")
         res = subprocess.run(["xvfb-run", "-a", "opencode", "run", "--model", model, prompt])
         if res.returncode == 0:
-            ensure_utf8_html(proj_dir)
-            lock_script_timings(proj_dir)
             if patch_script.exists():
-                subprocess.run(
-                    [sys.executable, str(patch_script), "post", str(proj_dir)],
-                    check=False,
-                )
+                subprocess.run([sys.executable, str(patch_script), "post", str(proj_dir)], check=False)
+            lock_elevenlabs_in_mix_py(proj_dir)
+            lock_script_timings(proj_dir)
             chk = subprocess.run(
                 ["xvfb-run", "-a", "node", "tools/capture.mjs", "check"],
                 cwd=str(proj_dir),
@@ -428,16 +387,111 @@ KERJAKAN 4 ATURAN WAJIB INI AGAR VISUAL VIDEO 100% SESUAI STORYBOARD KOMIK CHIBI
                 return
             print(f"Kode hasil {model} belum lolos capture.mjs check, lanjut ke model berikutnya...")
         else:
-            print(f"Model {model} gagal (kemungkinan server error), lanjut ke model berikutnya...")
+            print(f"Model {model} gagal, lanjut ke model berikutnya...")
             time.sleep(3)
 
     if gemini_key and generate_shots_direct_gemini(proj_dir, gemini_key):
-        ensure_utf8_html(proj_dir)
+        if patch_script.exists():
+            subprocess.run([sys.executable, str(patch_script), "post", str(proj_dir)], check=False)
+        lock_elevenlabs_in_mix_py(proj_dir)
         lock_script_timings(proj_dir)
         return
 
     print("ERROR: Semua model OpenCode & Gemini fallback gagal menghasilkan kode valid.")
     sys.exit(1)
+
+
+def run_visual_qa(proj_dir_str: str, video_path_str: str):
+    """Memotret 4 frame kunci dari video & mengaudit kualitas visualnya lewat Gemini Vision."""
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    proj_dir = Path(proj_dir_str)
+    video_path = Path(video_path_str)
+    shots_file = proj_dir / "src" / "shots.js"
+    tl_file = proj_dir / "scenes_timeline.json"
+    workspace_dir = Path(os.environ.get("GITHUB_WORKSPACE", "."))
+    patch_script = workspace_dir / "scripts" / "patch_tall_tale.py"
+
+    if not api_key or not video_path.exists() or not shots_file.exists() or not tl_file.exists():
+        print("[visual-qa] Lewati audit visual (API key atau file render tidak tersedia).")
+        return
+
+    try:
+        timeline = json.loads(tl_file.read_text(encoding="utf-8"))
+        if not timeline:
+            return
+        sample_indices = sorted({0, len(timeline) // 3, (2 * len(timeline)) // 3, len(timeline) - 1})
+        parts = []
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            for idx in sample_indices:
+                sc = timeline[idx]
+                mid_t = (float(sc.get("start", 0.0)) + float(sc.get("end", 1.0))) / 2.0
+                img_out = tmp_path / f"frame_{idx}.jpg"
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-ss", f"{mid_t:.2f}",
+                        "-i", str(video_path),
+                        "-frames:v", "1", "-q:v", "4", str(img_out),
+                    ],
+                    capture_output=True,
+                )
+                if img_out.exists() and img_out.stat().st_size > 0:
+                    b64 = base64.b64encode(img_out.read_bytes()).decode("ascii")
+                    parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b64}})
+
+        if not parts:
+            return
+
+        current_shots_js = shots_file.read_text(encoding="utf-8", errors="ignore")
+        audit_prompt = f"""Kamu adalah Art Director Animasi 2D YouTube Shorts. Periksa 4 screenshot hasil render video ini.
+Cek apakah ada CACAT VISUAL NYATA berikut:
+1. Karakter kartun hilang/tidak muncul, atau anatomi/posisi karakter kacau balau (tidak memakai `drawChibiCharacter`).
+2. Elemen infografis/stempel bertumpuk menutupi wajah karakter atau terpotong keluar batas layar.
+3. Subtitle kata-per-kata (`drawTornPaperSubtitle`) tidak muncul di bawah layar.
+
+Jika semua sudah rapi dan layak tayang, balas HANYA JSON:
+{{"needs_fix": false, "reason": "Visual bersih dan layak tayang"}}
+
+Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini agar memakai `cartoon_kit.js` v4.0 secara presisi, lalu balas HANYA JSON:
+{{"needs_fix": true, "reason": "penjelasan singkat", "fixed_shots_js": "KODE JAVASCRIPT LENGKAP src/shots.js"}}
+
+--- KODE `src/shots.js` SAAT INI ---
+{current_shots_js}
+"""
+        parts.append({"text": audit_prompt})
+        url = f"[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=){api_key}"
+        payload = json.dumps({
+            "contents": [{"parts": parts}],
+            "generationConfig": {"temperature": 0.15, "maxOutputTokens": 16384},
+        }).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=75) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+
+        raw_reply = body["candidates"][0]["content"]["parts"][0]["text"].strip()
+        raw_reply = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_reply, flags=re.IGNORECASE).strip()
+        verdict = json.loads(raw_reply)
+
+        print(f"[visual-qa] Hasil audit Gemini Vision: needs_fix={verdict.get('needs_fix')} | {verdict.get('reason')}")
+        fixed_code = str(verdict.get("fixed_shots_js") or "").strip()
+        if verdict.get("needs_fix") and len(fixed_code) > 400:
+            backup_js = current_shots_js
+            shots_file.write_text(fixed_code, encoding="utf-8")
+            if patch_script.exists():
+                subprocess.run([sys.executable, str(patch_script), "post", str(proj_dir)], check=False)
+            chk = subprocess.run(
+                ["xvfb-run", "-a", "node", "tools/capture.mjs", "check"],
+                cwd=str(proj_dir),
+            )
+            if chk.returncode == 0:
+                Path("/tmp/rerender_needed").write_text("1", encoding="utf-8")
+                print("[visual-qa] Perbaikan visual lolos capture.mjs check! Siap render ulang.")
+            else:
+                shots_file.write_text(backup_js, encoding="utf-8")
+                print("[visual-qa] Kode hasil perbaikan gagal check, mempertahankan render awal.")
+    except Exception as exc:
+        print(f"[visual-qa] Audit visual dilewati karena kendala teknis: {exc}")
 
 
 def build_youtube_tags(raw_tags, title: str, max_total_chars: int = 480) -> list[str]:
@@ -590,5 +644,7 @@ if __name__ == "__main__":
         normalize_script(sys.argv[2])
     elif cmd == "run-opencode":
         run_opencode()
+    elif cmd == "visual-qa":
+        run_visual_qa(sys.argv[2], sys.argv[3])
     elif cmd == "notify-webhook":
         notify_webhook(sys.argv[2])
