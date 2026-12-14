@@ -128,6 +128,22 @@ VALID_VISUAL_EFFECTS = {
     "shock_lines",
     "smoke_puff",
 }
+VALID_PROP_TYPES = {
+    "none",
+    "stamp",
+    "nameplate",
+    "idea_bulb",
+    "question",
+    "stat",
+    "padlock",
+}
+VALID_DIAGRAM_TYPES = {
+    "none",
+    "grid_wall",
+    "counter",
+    "split_screen",
+    "thought_cloud",
+}
 VALID_STAGES = {"HOOK", "SETUP", "KONFLIK", "KLIMAKS", "ENDING"}
 
 COSTUME_ALIASES = {
@@ -294,6 +310,16 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
         if vfx not in VALID_VISUAL_EFFECTS:
             vfx = "none"
 
+        prop_type = clean_key(sc.get("prop_type"), "none")
+        if prop_type not in VALID_PROP_TYPES:
+            prop_type = "none"
+
+        diagram_type = clean_key(sc.get("diagram_type"), "none")
+        if diagram_type not in VALID_DIAGRAM_TYPES:
+            diagram_type = "none"
+
+        diagram_data = sc.get("diagram_data") if isinstance(sc.get("diagram_data"), dict) else {}
+
         raw_headline = str(sc.get("bottom_headline") or "").strip().upper()
         bottom_headline = raw_headline if raw_headline else build_default_headline(narration)
         highlight_word = str(sc.get("highlight_word") or "").strip().upper()
@@ -329,12 +355,13 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "expression": expr,
                 "pose": pose,
                 "visual_effect": vfx,
-                "prop_type": "none",
-                "prop_text": "",
-                "diagram_type": "none",
-                "diagram_data": {},
-                "top_badge": "",
-                "step_badge": "",
+                "prop_type": prop_type,
+                "prop_text": str(sc.get("prop_text") or "").strip(),
+                "diagram_type": diagram_type,
+                "diagram_data": diagram_data,
+                "trigger_keyword": str(sc.get("trigger_keyword") or "").strip(),
+                "top_badge": str(sc.get("top_badge") or "").strip(),
+                "step_badge": str(sc.get("step_badge") or "").strip(),
                 "sfx_cue": clean_key(sc.get("sfx_cue"), "none"),
             }
         )
@@ -581,6 +608,20 @@ def build_silence_mp3(duration_sec: float, out_mp3: Path) -> None:
     subprocess.run(cmd, capture_output=True, check=True)
 
 
+def _voice_settings_for_model(model_id: str) -> dict:
+    if model_id.strip().lower() == "eleven_v3":
+        return {
+            "stability": 0.50,
+            "similarity_boost": 0.75,
+        }
+    return {
+        "stability": 0.45,
+        "similarity_boost": 0.78,
+        "style": 0.55,
+        "use_speaker_boost": True,
+    }
+
+
 def _call_elevenlabs_with_timestamps(
     clean_text: str,
     voice_id: str,
@@ -588,26 +629,11 @@ def _call_elevenlabs_with_timestamps(
     model_id: str,
 ) -> dict:
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps"
-
-    if model_id.strip().lower() == "eleven_v3":
-        voice_settings = {
-            "stability": 0.50,
-            "similarity_boost": 0.75,
-        }
-    else:
-        voice_settings = {
-            "stability": 0.50,
-            "similarity_boost": 0.75,
-            "style": 0.55,
-            "use_speaker_boost": True,
-        }
-
     payload = {
         "text": clean_text,
         "model_id": model_id,
-        "voice_settings": voice_settings,
+        "voice_settings": _voice_settings_for_model(model_id),
     }
-
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -618,9 +644,40 @@ def _call_elevenlabs_with_timestamps(
         },
         method="POST",
     )
-
     with urllib.request.urlopen(req, timeout=120) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def _call_elevenlabs_standard_tts(
+    clean_text: str,
+    voice_id: str,
+    api_key: str,
+    model_id: str,
+    out_mp3: Path,
+) -> float:
+    """Endpoint standar /text-to-speech/{voice_id} untuk model seperti eleven_v3."""
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128"
+    payload = {
+        "text": clean_text,
+        "model_id": model_id,
+        "voice_settings": _voice_settings_for_model(model_id),
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Accept": "audio/mpeg",
+            "Content-Type": "application/json",
+            "xi-api-key": api_key,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        audio_bytes = resp.read()
+    if not audio_bytes:
+        raise RuntimeError(f"Respons audio kosong dari ElevenLabs untuk model {model_id}.")
+    out_mp3.write_bytes(audio_bytes)
+    return get_audio_duration(out_mp3)
 
 
 def synthesize_paragraph_elevenlabs(
@@ -629,40 +686,58 @@ def synthesize_paragraph_elevenlabs(
     api_key: str,
     model_id: str,
     out_mp3: Path,
-) -> tuple[float, list[dict]]:
+) -> tuple[float, list[dict], str]:
     clean_text = re.sub(r"\s+", " ", str(full_text or "")).strip()
     if not clean_text:
         build_silence_mp3(0.5, out_mp3)
-        return 0.5, []
+        return 0.5, [], model_id
 
-    try:
-        body = _call_elevenlabs_with_timestamps(clean_text, voice_id, api_key, model_id)
-    except urllib.error.HTTPError as e:
-        err_detail = e.read().decode("utf-8", errors="replace")
-        if model_id != "eleven_flash_v2_5" and e.code in (400, 422):
-            print(
-                f"[audio_mastering] Model {model_id} ditolak ({e.code}), beralih otomatis ke eleven_flash_v2_5..."
-            )
+    candidate_models = []
+    for m in (model_id, "eleven_multilingual_v2", "eleven_turbo_v2_5", "eleven_flash_v2_5"):
+        m_clean = str(m or "").strip()
+        if m_clean and m_clean not in candidate_models:
+            candidate_models.append(m_clean)
+
+    last_error = ""
+    for idx, cand_model in enumerate(candidate_models):
+        # Jika model adalah eleven_v3, coba endpoint standar langsung jika with-timestamps tidak mendukung
+        if cand_model.lower() == "eleven_v3":
             try:
-                body = _call_elevenlabs_with_timestamps(
-                    clean_text, voice_id, api_key, "eleven_flash_v2_5"
+                dur = _call_elevenlabs_standard_tts(
+                    clean_text, voice_id, api_key, cand_model, out_mp3
                 )
-            except urllib.error.HTTPError as e2:
-                err_detail2 = e2.read().decode("utf-8", errors="replace")
-                raise RuntimeError(f"ElevenLabs API error ({e2.code}): {err_detail2}") from e2
-        else:
-            raise RuntimeError(f"ElevenLabs API error ({e.code}): {err_detail}") from e
+                print(f"[audio_mastering] Berhasil memakai {cand_model} via endpoint standar TTS.")
+                return dur, [], cand_model
+            except urllib.error.HTTPError as e:
+                err_detail = e.read().decode("utf-8", errors="replace")
+                last_error = f"{cand_model} ({e.code}): {err_detail[:220]}"
+                print(f"[audio_mastering] {last_error}")
+                continue
 
-    audio_b64 = body.get("audio_base64")
-    if not audio_b64:
-        raise RuntimeError("Respons ElevenLabs tidak menyertakan audio_base64.")
+        try:
+            body = _call_elevenlabs_with_timestamps(clean_text, voice_id, api_key, cand_model)
+            audio_b64 = body.get("audio_base64")
+            if not audio_b64:
+                raise RuntimeError("Respons ElevenLabs tidak menyertakan audio_base64.")
+            out_mp3.write_bytes(base64.b64decode(audio_b64))
+            duration = get_audio_duration(out_mp3)
+            alignment = body.get("alignment") or body.get("normalized_alignment") or {}
+            words = characters_to_words(alignment)
+            if idx > 0:
+                print(f"[audio_mastering] Beralih sukses ke model ekspresif: {cand_model}")
+            return duration, words, cand_model
+        except urllib.error.HTTPError as e:
+            err_detail = e.read().decode("utf-8", errors="replace")
+            last_error = f"{cand_model} ({e.code}): {err_detail[:220]}"
+            if e.code in (400, 422) and idx < len(candidate_models) - 1:
+                print(
+                    f"[audio_mastering] Model {cand_model} ditolak ({e.code}) [{err_detail[:140]}], "
+                    f"mencoba {candidate_models[idx + 1]}..."
+                )
+                continue
+            raise RuntimeError(f"ElevenLabs API error: {last_error}") from e
 
-    out_mp3.write_bytes(base64.b64decode(audio_b64))
-    duration = get_audio_duration(out_mp3)
-
-    alignment = body.get("alignment") or body.get("normalized_alignment") or {}
-    words = characters_to_words(alignment)
-    return duration, words
+    raise RuntimeError(f"Semua model ElevenLabs gagal: {last_error}")
 
 
 def concat_and_master_audio(segment_files: list[Path], final_audio: Path) -> float:
@@ -744,7 +819,7 @@ def main() -> None:
         tmp_path = Path(tmpdir)
         raw_voice_mp3 = tmp_path / "paragraph_raw.mp3"
 
-        raw_duration, all_words = synthesize_paragraph_elevenlabs(
+        raw_duration, all_words, used_model = synthesize_paragraph_elevenlabs(
             full_text=full_paragraph,
             voice_id=voice_id,
             api_key=api_key,
@@ -767,7 +842,7 @@ def main() -> None:
         encoding="utf-8",
     )
     print(
-        f"[audio_mastering] Selesai (pure ElevenLabs)! Voice ID: {voice_id} | Model: {model_id} | "
+        f"[audio_mastering] Selesai (pure ElevenLabs)! Voice ID: {voice_id} | Model: {used_model} | "
         f"Durasi total: {total_duration:.2f}s ({len(scenes)} adegan)."
     )
 
