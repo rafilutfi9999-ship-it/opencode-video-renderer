@@ -145,6 +145,7 @@ jobs:
           cp -f "elevenlabs_voice.mp3" "voiceover_rvc.mp3"
 
           python3 "$GITHUB_WORKSPACE/scripts/sfx_mixer.py" .
+          python3 "$GITHUB_WORKSPACE/scripts/workflow_utils.py" ensure-voice-mix "$PROJ_DIR"
           xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
           if [ ! -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
@@ -163,7 +164,7 @@ jobs:
           fi
 
           AUDIO_SRC=""
-          for cand in "audio_mix.mp3" "audio_mix.wav" "final_audio.mp3" "mix.mp3" "elevenlabs_voice.mp3" "voice.mp3"; do
+          for cand in "audio_mix.mp3" "audio_mix.wav" "elevenlabs_voice.mp3" "voice.mp3"; do
             if [ -s "$cand" ]; then
               AUDIO_SRC="$cand"
               break
@@ -171,14 +172,11 @@ jobs:
           done
 
           if [ -n "$AUDIO_SRC" ] && [ -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
-            HAS_AUDIO=$(ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 "$GITHUB_WORKSPACE/video_final.mp4" | head -n 1)
-            if [ -z "$HAS_AUDIO" ]; then
-              echo "Menempelkan $AUDIO_SRC ke video_final.mp4..."
-              ffmpeg -y -i "$GITHUB_WORKSPACE/video_final.mp4" -i "$AUDIO_SRC" \
-                -c:v copy -c:a aac -b:a 192k -shortest \
-                "$GITHUB_WORKSPACE/video_final_muxed.mp4" && \
-                mv -f "$GITHUB_WORKSPACE/video_final_muxed.mp4" "$GITHUB_WORKSPACE/video_final.mp4"
-            fi
+            echo "Menempelkan audio terverifikasi ($AUDIO_SRC) ke video_final.mp4..."
+            ffmpeg -y -i "$GITHUB_WORKSPACE/video_final.mp4" -i "$AUDIO_SRC" \
+              -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest \
+              "$GITHUB_WORKSPACE/video_final_muxed.mp4" && \
+              mv -f "$GITHUB_WORKSPACE/video_final_muxed.mp4" "$GITHUB_WORKSPACE/video_final.mp4"
           fi
 
       - name: Kirim Video Final ke Telegram & Picu Upload YT
