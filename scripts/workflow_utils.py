@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -74,14 +75,24 @@ def patch_fairseq():
         init_file.write_text("", encoding="utf-8")
 
 
+def _get_mean_volume_db(audio_path: Path) -> float:
+    if not audio_path.exists() or audio_path.stat().st_size == 0:
+        return -99.0
+    res = subprocess.run(
+        ["ffmpeg", "-i", str(audio_path), "-af", "volumedetect", "-f", "null", "-"],
+        capture_output=True,
+        text=True,
+    )
+    m = re.search(r"mean_volume:\s*([-\d.]+)\s*dB", res.stderr or "")
+    return float(m.group(1)) if m else -99.0
+
+
 def lock_elevenlabs_in_mix_py(proj_dir: Path):
-    """Mencegah tools/mix.py menimpa suara ElevenLabs dengan edge-tts."""
+    """Kunci tools/mix.py agar selalu memakai ElevenLabs dan menulis audio_mix.wav & .mp3."""
     mix_file = proj_dir / "tools" / "mix.py"
     if not mix_file.exists():
         return
-    txt = mix_file.read_text(encoding="utf-8", errors="ignore")
-    if "edge_tts" in txt or "edge-tts" in txt or "ArdiNeural" in txt:
-        safe_mix = """#!/usr/bin/env python3
+    safe_mix = """#!/usr/bin/env python3
 import shutil
 import subprocess
 import sys
@@ -93,25 +104,102 @@ voice_mp3 = proj / "voice.mp3"
 if el_voice.exists() and el_voice.stat().st_size > 0:
     shutil.copyfile(el_voice, voice_mp3)
 
+out_mp3 = proj / "audio_mix.mp3"
+out_wav = proj / "audio_mix.wav"
 bgm_candidates = list(proj.glob("**/bgm*.mp3")) + list(proj.glob("**/music*.mp3"))
+
 if voice_mp3.exists() and bgm_candidates:
     bgm = bgm_candidates[0]
-    out_mix = proj / "audio_mix.mp3"
     cmd = [
         "ffmpeg", "-y",
         "-i", str(voice_mp3),
         "-stream_loop", "-1", "-i", str(bgm),
-        "-filter_complex", "[1:a]volume=0.11[bg];[0:a][bg]amix=inputs=2:duration=first:dropout_transition=2[out]",
-        "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(out_mix)
+        "-filter_complex", "[1:a]volume=0.11[bg];[0:a][bg]amix=inputs=2:duration=first:normalize=0[out]",
+        "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(out_mp3)
     ]
     res = subprocess.run(cmd, capture_output=True)
-    if res.returncode != 0 and voice_mp3.exists():
-        shutil.copyfile(voice_mp3, out_mix)
+    if res.returncode != 0:
+        shutil.copyfile(voice_mp3, out_mp3)
 elif voice_mp3.exists():
-    shutil.copyfile(voice_mp3, proj / "audio_mix.mp3")
+    shutil.copyfile(voice_mp3, out_mp3)
+
+if out_mp3.exists():
+    subprocess.run(["ffmpeg", "-y", "-i", str(out_mp3), str(out_wav)], capture_output=True)
 """
-        mix_file.write_text(safe_mix, encoding="utf-8")
-        print("[workflow_utils] tools/mix.py dikunci agar memakai audio ElevenLabs (edge-tts dinonaktifkan).")
+    mix_file.write_text(safe_mix, encoding="utf-8")
+    print("[workflow_utils] tools/mix.py dikunci ke ElevenLabs (.wav & .mp3).")
+
+
+def ensure_voice_mix(proj_dir_str: str):
+    """Pastikan vokal ElevenLabs tidak hilang setelah sfx_mixer.py berjalan."""
+    proj = Path(proj_dir_str)
+    el_voice = proj / "elevenlabs_voice.mp3"
+    if not el_voice.exists() or el_voice.stat().st_size == 0:
+        return
+
+    out_wav = proj / "audio_mix.wav"
+    out_mp3 = proj / "audio_mix.mp3"
+    sfx_candidate = next(
+        (
+            p
+            for p in (out_wav, out_mp3, proj / "sfx_mix.wav", proj / "sfx.wav")
+            if p.exists() and p.stat().st_size > 0
+        ),
+        None,
+    )
+
+    voice_db = _get_mean_volume_db(el_voice)
+    mix_db = _get_mean_volume_db(sfx_candidate) if sfx_candidate else -99.0
+
+    tmp_mp3 = proj / "_verified_mix.mp3"
+    tmp_wav = proj / "_verified_mix.wav"
+
+    if sfx_candidate and mix_db < (voice_db - 8.0):
+        print(
+            f"[ensure-voice-mix] Vokal hilang di {sfx_candidate.name} "
+            f"({mix_db} dB vs {voice_db} dB), menggabungkan ulang dengan ElevenLabs..."
+        )
+        bgm_candidates = list(proj.glob("**/bgm*.mp3")) + list(proj.glob("**/music*.mp3"))
+        if bgm_candidates:
+            cmd = [
+                "ffmpeg", "-y",
+                "-i", str(el_voice),
+                "-i", str(sfx_candidate),
+                "-stream_loop", "-1", "-i", str(bgm_candidates[0]),
+                "-filter_complex",
+                "[0:a]volume=1.0[v];[1:a]volume=1.0[s];[2:a]volume=0.11[bg];"
+                "[v][s][bg]amix=inputs=3:duration=first:normalize=0[out]",
+                "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3),
+            ]
+        else:
+            cmd = [
+                "ffmpeg", "-y",
+                "-i", str(el_voice),
+                "-i", str(sfx_candidate),
+                "-filter_complex",
+                "[0:a]volume=1.0[v];[1:a]volume=1.0[s];"
+                "[v][s]amix=inputs=2:duration=first:normalize=0[out]",
+                "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3),
+            ]
+        res = subprocess.run(cmd, capture_output=True)
+        if res.returncode != 0:
+            shutil.copyfile(el_voice, tmp_mp3)
+    elif sfx_candidate:
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(sfx_candidate), "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3)],
+            capture_output=True,
+        )
+    else:
+        shutil.copyfile(el_voice, tmp_mp3)
+
+    if not tmp_mp3.exists() or tmp_mp3.stat().st_size == 0:
+        shutil.copyfile(el_voice, tmp_mp3)
+
+    subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), str(tmp_wav)], capture_output=True)
+    shutil.move(str(tmp_mp3), str(out_mp3))
+    if tmp_wav.exists():
+        shutil.move(str(tmp_wav), str(out_wav))
+    print(f"[ensure-voice-mix] Audio final terverifikasi ({_get_mean_volume_db(out_mp3)} dB).")
 
 
 def normalize_script(out_path: str):
@@ -183,9 +271,17 @@ def lock_script_timings(proj_dir: Path):
 
     shots_payload = []
     for idx, tl in enumerate(timeline):
-        src_sc = clean_scenes[idx] if idx < len(clean_scenes) and isinstance(clean_scenes[idx], dict) else {}
+        src_sc = (
+            clean_scenes[idx]
+            if idx < len(clean_scenes) and isinstance(clean_scenes[idx], dict)
+            else {}
+        )
         narration = tl["narration"]
-        diag_data = src_sc.get("diagram_data") if isinstance(src_sc.get("diagram_data"), dict) else tl.get("diagram_data", {})
+        diag_data = (
+            src_sc.get("diagram_data")
+            if isinstance(src_sc.get("diagram_data"), dict)
+            else tl.get("diagram_data", {})
+        )
         shots_payload.append({
             "id": f"shot_{tl['index'] + 1}",
             "index": tl["index"],
@@ -644,6 +740,8 @@ if __name__ == "__main__":
         normalize_script(sys.argv[2])
     elif cmd == "run-opencode":
         run_opencode()
+    elif cmd == "ensure-voice-mix":
+        ensure_voice_mix(sys.argv[2])
     elif cmd == "visual-qa":
         run_visual_qa(sys.argv[2], sys.argv[3])
     elif cmd == "notify-webhook":
