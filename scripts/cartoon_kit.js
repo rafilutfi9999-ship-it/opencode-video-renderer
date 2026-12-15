@@ -1,5 +1,5 @@
 // scripts/cartoon_kit.js
-// 2D Chibi Flat-Vector Cartoon Engine v4.0
+// 2D Chibi Flat-Vector Cartoon Engine v4.1 (beats, camera_move, punch, transisi)
 // Dynamic Camera & Shake, Word-Beat Triggers, 4 Parametric Visual Generators, Eye-Blink & Lip-Sync
 
 (function () {
@@ -82,36 +82,100 @@
     return { scale: baseScale, y: baseY, rot: 0 };
   }
 
-  function getSmoothedCamera(sceneIndex, sceneStart, t, cameraAngle, baseScale, baseY) {
+  // v4.1: kamera stateless (aman saat capture seek/re-render) + camera_move + punch
+  function getSmoothedCamera(sceneIndex, sceneStart, t, cameraAngle, baseScale, baseY, prevAngle) {
     const target = getTargetCameraTransform(cameraAngle, baseScale, baseY);
-    if (typeof window === 'undefined') return target;
-
-    if (!window.__chibiCamTracker) {
-      window.__chibiCamTracker = {
-        activeIdx: sceneIndex,
-        from: target,
-        current: target,
-      };
+    let from = null;
+    if (prevAngle) {
+      from = getTargetCameraTransform(prevAngle, baseScale, baseY);
+    } else if (typeof window !== 'undefined') {
+      // fallback kompatibel untuk shots.js lama yang belum mengirim prevAngle
+      if (!window.__chibiCamTracker) window.__chibiCamTracker = { activeIdx: sceneIndex, from: target, current: target };
+      const tr = window.__chibiCamTracker;
+      if (tr.activeIdx !== sceneIndex) { tr.from = { ...tr.current }; tr.activeIdx = sceneIndex; }
+      from = tr.from;
+    } else {
       return target;
     }
-
-    const tracker = window.__chibiCamTracker;
-    if (tracker.activeIdx !== sceneIndex) {
-      tracker.from = { ...tracker.current };
-      tracker.activeIdx = sceneIndex;
-    }
-
     const elapsed = Math.max(0, t - Number(sceneStart || 0));
     const p = Math.min(1, elapsed / 0.32);
     const ease = 1 - Math.pow(1 - p, 3);
-
-    const smoothed = {
-      scale: tracker.from.scale + (target.scale - tracker.from.scale) * ease,
-      y: tracker.from.y + (target.y - tracker.from.y) * ease,
-      rot: tracker.from.rot + (target.rot - tracker.from.rot) * ease,
+    const out = {
+      scale: from.scale + (target.scale - from.scale) * ease,
+      y: from.y + (target.y - from.y) * ease,
+      rot: from.rot + (target.rot - from.rot) * ease,
     };
-    tracker.current = smoothed;
-    return smoothed;
+    if (!prevAngle && typeof window !== 'undefined') window.__chibiCamTracker.current = out;
+    return out;
+  }
+
+  // Gerak kamera sepanjang adegan: none | push_in | pull_out | drift_left | drift_right
+  function getCameraMove(move, progress) {
+    const p = Math.max(0, Math.min(1, progress));
+    const e = p * p * (3 - 2 * p);
+    if (move === 'push_in') return { scaleMul: 1 + 0.09 * e, dx: 0 };
+    if (move === 'pull_out') return { scaleMul: 1.09 - 0.09 * e, dx: 0 };
+    if (move === 'drift_left') return { scaleMul: 1.04, dx: 34 - 68 * e };
+    if (move === 'drift_right') return { scaleMul: 1.04, dx: -34 + 68 * e };
+    return { scaleMul: 1, dx: 0 };
+  }
+
+  // Punch-in singkat tepat saat kata kunci/beat (meluruh ~0.28 dtk)
+  function getPunch(t, at, strength = 0.12) {
+    if (at == null || at < 0 || t < at) return 1;
+    const d = (t - at) / 0.28;
+    if (d >= 1) return 1;
+    return 1 + strength * Math.pow(1 - d, 2);
+  }
+
+  // Beat: ganti ekspresi/pose/efek di tengah adegan.
+  // beat = { at: 0..1 (fraksi adegan) ATAU word: "kata", expression, pose, visual_effect, camera_angle, held_item }
+  function resolveBeat(scene, t) {
+    const base = {
+      expression: scene.expression, pose: scene.pose, visualEffect: scene.visual_effect,
+      cameraAngle: scene.camera_angle, heldItem: scene.held_item,
+      npcExpression: scene.npc_expression, npcPose: scene.npc_pose,
+      beatStart: Number(scene.start || 0), beatIndex: -1,
+    };
+    const beats = Array.isArray(scene.beats) ? scene.beats : [];
+    const st = Number(scene.start || 0);
+    const en = Number(scene.end != null ? scene.end : st + 4);
+    const words = Array.isArray(scene.words) ? scene.words : [];
+    beats.forEach((b, i) => {
+      let at = null;
+      if (b.word) {
+        const kw = String(b.word).toLowerCase().replace(/[^a-z0-9]/g, '');
+        const w = words.find((x) => kw && String(x.word || '').toLowerCase().replace(/[^a-z0-9]/g, '').includes(kw));
+        if (w && Number(w.start) >= 0) at = Number(w.start);
+      }
+      if (at == null && typeof b.at === 'number') at = st + b.at * (en - st);
+      if (at == null || t < at - 0.001) return;
+      if (b.expression) base.expression = b.expression;
+      if (b.pose) base.pose = b.pose;
+      if (b.visual_effect) base.visualEffect = b.visual_effect;
+      if (b.camera_angle) base.cameraAngle = b.camera_angle;
+      if (b.held_item) base.heldItem = b.held_item;
+      if (b.npc_expression) base.npcExpression = b.npc_expression;
+      if (b.npc_pose) base.npcPose = b.npc_pose;
+      base.beatStart = at;
+      base.beatIndex = i;
+    });
+    return base;
+  }
+
+  // Transisi antar adegan, gambar SETELAH semua elemen (sebelum subtitle). kind: cut | flash | whip | dip
+  function drawSceneTransition(ctx, kind, t, sceneStart, W = 1080, H = 1920) {
+    const e = t - Number(sceneStart || 0);
+    if (kind === 'flash' && e < 0.22) {
+      ctx.save(); ctx.globalAlpha = 0.85 * (1 - e / 0.22); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    } else if (kind === 'dip' && e < 0.3) {
+      ctx.save(); ctx.globalAlpha = 1 - e / 0.3; ctx.fillStyle = '#1B1426'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    } else if (kind === 'whip' && e < 0.2) {
+      const k = 1 - e / 0.2;
+      ctx.save(); ctx.globalAlpha = 0.55 * k; ctx.fillStyle = '#1B1426';
+      for (let i = 0; i < 7; i++) { ctx.fillRect(0, (i * H) / 7 + (i % 2) * 30, W * k, H / 14); }
+      ctx.restore();
+    }
   }
 
   function drawSparkle(ctx, x, y, size = 14, color = '#FFF59D') {
@@ -2400,18 +2464,31 @@
       isSpeaking = false,
       focusActor = 'auto',
       enterFrom = 'none',
+      cameraMove = 'none',
+      sceneEnd = null,
+      prevCameraAngle = null,
+      punchAt = -1,
+      shakeAt = -1,
       t = 0,
     } = opts;
 
     const elapsed = Math.max(0, t - Number(sceneStart || 0));
-    const cam = getSmoothedCamera(sceneIndex, sceneStart, t, cameraAngle, scale, y);
+    const cam0 = getSmoothedCamera(sceneIndex, sceneStart, t, cameraAngle, scale, y, prevCameraAngle);
+    const durScene = Math.max(0.5, Number(sceneEnd != null ? sceneEnd : sceneStart + 4) - Number(sceneStart || 0));
+    const mv = getCameraMove(cameraMove, elapsed / durScene);
+    const pn = getPunch(t, punchAt);
+    const cam = { scale: cam0.scale * mv.scaleMul * pn, y: cam0.y, rot: cam0.rot };
+    const camDx = mv.dx;
     const speakingNow = isCurrentlySpeaking(words, t, isSpeaking);
     const npcStyle = NPC_PRESETS[npcCostume] || NPC_PRESETS.warga;
 
     // Screen shake saat shock_lines / panic di 0.28 detik pertama
     const hasShake = (visualEffect === 'shock_lines' || expression === 'panic' || npcExpression === 'panic') && elapsed < 0.28;
-    const shakeX = hasShake ? Math.sin(elapsed * 95) * 11 * (1 - elapsed / 0.28) : 0;
-    const shakeY = hasShake ? Math.cos(elapsed * 85) * 7 * (1 - elapsed / 0.28) : 0;
+    const kShake = shakeAt >= 0 && t >= shakeAt && t - shakeAt < 0.28 ? (t - shakeAt) : -1;
+    const shakeX = hasShake ? Math.sin(elapsed * 95) * 11 * (1 - elapsed / 0.28) + camDx
+      : kShake >= 0 ? Math.sin(kShake * 95) * 11 * (1 - kShake / 0.28) + camDx : camDx;
+    const shakeY = hasShake ? Math.cos(elapsed * 85) * 7 * (1 - elapsed / 0.28)
+      : kShake >= 0 ? Math.cos(kShake * 85) * 7 * (1 - kShake / 0.28) : 0;
 
     // Animasi masuk (walk-in) opsional dari kiri/kanan
     const enterEase = 1 - Math.pow(1 - Math.min(1, elapsed / 0.38), 3);
@@ -3101,6 +3178,10 @@
     drawSplitScreen,
     drawThoughtCloud,
     drawProgressBar,
+    resolveBeat,
+    getCameraMove,
+    getPunch,
+    drawSceneTransition,
     getWordTriggerProgress,
     drawTornPaperSubtitle,
   };
