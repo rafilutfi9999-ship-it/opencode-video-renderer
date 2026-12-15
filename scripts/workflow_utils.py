@@ -229,6 +229,8 @@ def normalize_script(out_path: str):
                 )
             for sc in data["scenes"]:
                 if isinstance(sc, dict):
+                    if isinstance(sc.get("narration"), str):
+                        sc["narration"] = re.sub(r"[*_`#]", "", sc["narration"]).strip()
                     sc["layout"] = "CARTOON_SCENE"
                     if not isinstance(sc.get("diagram_data"), dict):
                         sc["diagram_data"] = {}
@@ -323,6 +325,8 @@ def lock_script_timings(proj_dir: Path):
             "camera_move": src_sc.get("camera_move") or tl.get("camera_move", "none"),
             "transition": src_sc.get("transition") or tl.get("transition", "cut"),
             "punch_keyword": src_sc.get("punch_keyword") or tl.get("punch_keyword", ""),
+            "visual_metaphor": src_sc.get("visual_metaphor") or tl.get("visual_metaphor", ""),
+            "visuals": src_sc.get("visuals") or tl.get("visuals", []),
         })
 
     if isinstance(existing, dict):
@@ -341,11 +345,11 @@ def lock_script_timings(proj_dir: Path):
         encoding="utf-8",
     )
 
-    print(f"script.json & raw_script_input.json berhasil ditimpa penuh dengan {len(shots_payload)} shot v4.1.")
+    print(f"script.json & raw_script_input.json berhasil ditimpa penuh dengan {len(shots_payload)} shot v4.2.")
 
 
 CARTOON_ENGINE_SPEC = """
-STANDAR VISUAL WAJIB "CERITA SI CHIBI" (GUNAKAN FUNGSI GLOBAL DARI `cartoon_kit.js` v4.1):
+STANDAR VISUAL WAJIB "CERITA SI CHIBI" (GUNAKAN FUNGSI GLOBAL DARI `cartoon_kit.js` v4.2):
 1. Semua fungsi berikut SUDAH dimuat di `window` (JANGAN pakai `import ... from './core/cartoon_kit.js'`):
    - `drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme)`
    - `resolveBeat(scene, t)` -> WAJIB dipanggil tiap frame. Mengembalikan { expression, pose, visualEffect, cameraAngle, heldItem, npcExpression, npcPose, beatStart }. PAKAI nilai ini (bukan scene.expression langsung) agar ekspresi/pose berganti di tengah adegan sesuai `scene.beats`.
@@ -362,12 +366,13 @@ STANDAR VISUAL WAJIB "CERITA SI CHIBI" (GUNAKAN FUNGSI GLOBAL DARI `cartoon_kit.
    - `drawAnimatedCounter(ctx, d.start, d.end, d.unit, d.stack, prog)` (jika `scene.diagram_type === 'counter'`)
    - `drawSplitScreen(ctx, d.top, d.bottom, d.top_color, d.bottom_color, prog)` (jika `scene.diagram_type === 'split_screen'`)
    - `drawThoughtCloud(ctx, d.label, d.icon, 540, 430, t, prog)` (jika `scene.diagram_type === 'thought_cloud'`)
+   - `drawSceneVisuals(ctx, scene, t)` -> menggambar `scene.visuals` (ikon kontekstual yang muncul tepat saat katanya diucapkan). WAJIB dipanggil tiap frame di area atas karakter; JANGAN menggambar ikon/emoji/bentuk sendiri.
    - `drawSceneTransition(ctx, scene.transition, t, scene.start, W, H)` (digambar setelah karakter & prop, SEBELUM subtitle)
    - `drawTornPaperSubtitle(ctx, scene.words, t, W, 1510)`
    - `drawProgressBar(ctx, t, totalDuration, W, H)`
 2. DILARANG menggambar anatomi karakter atau latar secara manual pakai `ctx.arc`/`ctx.bezierCurveTo`—WAJIB panggil `drawCartoonBackdrop` dan `drawChibiCharacter` agar proporsi, lip-sync, dan kedipan mata selalu konsisten!
 3. Urutan render setiap frame:
-   (1) `drawCartoonBackdrop` -> (2) `resolveBeat` + `drawChibiCharacter` -> (3) `diagram_type` ATAU `prop_type` di area atas (`y: 210..650`, jangan bertumpuk dengan wajah) -> (4) `drawSceneTransition` -> (5) `drawTornPaperSubtitle` -> (6) `drawProgressBar`.
+   (1) `drawCartoonBackdrop` -> (2) `resolveBeat` + `drawChibiCharacter` -> (3) `drawSceneVisuals` lalu (hanya jika `diagram_type`/`prop_type` bukan 'none') `diagram_type` ATAU `prop_type` -> (4) `drawSceneTransition` -> (5) `drawTornPaperSubtitle` -> (6) `drawProgressBar`.
 """
 
 
@@ -382,7 +387,7 @@ def generate_shots_direct_gemini(proj_dir: Path, api_key: str) -> bool:
     script_json = script_file.read_text(encoding="utf-8", errors="ignore")
 
     direct_prompt = f"""Kamu adalah engineer Canvas 2D JavaScript senior untuk animasi kartun 2D Chibi (`1080x1920`).
-Tulis ulang seluruh isi file `src/shots.js` di bawah ini agar merender `script.json` memakai `cartoon_kit.js` v4.1.
+Tulis ulang seluruh isi file `src/shots.js` di bawah ini agar merender `script.json` memakai `cartoon_kit.js` v4.2.
 
 ATURAN TEKNIS:
 1. Pertahankan persis signature fungsi/global yang dipanggil engine dari `src/shots.js` lama agar `node tools/capture.mjs check` lulus 100%.
@@ -451,7 +456,7 @@ KERJAKAN 3 ATURAN WAJIB INI AGAR VISUAL VIDEO SEMPURNA DAN PRESISI:
 1. SINKRONISASI SCRIPT ({proj_dir}/script.json):
   - Pastikan 100% shot berasal dari {proj_dir}/scenes_timeline.json tanpa sisa cerita contoh lama.
 
-2. RAKIT ANIMASI DI {proj_dir}/src/shots.js MENGGUNAKAN `cartoon_kit.js` v4.1:
+2. RAKIT ANIMASI DI {proj_dir}/src/shots.js MENGGUNAKAN `cartoon_kit.js` v4.2:
 {CARTOON_ENGINE_SPEC}
 
 3. VALIDASI:
@@ -556,7 +561,7 @@ Cek apakah ada CACAT VISUAL NYATA berikut:
 Jika semua sudah rapi dan layak tayang, balas HANYA JSON:
 {{"needs_fix": false, "reason": "Visual bersih dan layak tayang"}}
 
-Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini agar memakai `cartoon_kit.js` v4.1 secara presisi, lalu balas HANYA JSON:
+Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini agar memakai `cartoon_kit.js` v4.2 secara presisi, lalu balas HANYA JSON:
 {{"needs_fix": true, "reason": "penjelasan singkat", "fixed_shots_js": "KODE JAVASCRIPT LENGKAP src/shots.js"}}
 
 --- KODE `src/shots.js` SAAT INI ---
