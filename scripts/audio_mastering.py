@@ -231,7 +231,7 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
         for key in ("narration", "text", "voiceover", "audio_text", "script"):
             val = sc.get(key)
             if isinstance(val, str) and val.strip():
-                narration = re.sub(r"\s+", " ", val).strip()
+                narration = re.sub(r"\s+", " ", re.sub(r"[*_`#]", "", val)).strip()
                 break
 
         if not narration:
@@ -367,6 +367,8 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "camera_move": clean_enum(sc.get("camera_move"), ("none", "push_in", "pull_out", "drift_left", "drift_right"), "none"),
                 "transition": clean_enum(sc.get("transition"), ("cut", "flash", "whip", "dip"), "cut"),
                 "punch_keyword": re.sub(r"[^a-z0-9]", "", str(sc.get("punch_keyword") or "").lower()),
+                "visual_metaphor": str(sc.get("visual_metaphor") or "").strip(),
+                "visuals": clean_visuals(sc.get("visuals")),
             }
         )
 
@@ -392,6 +394,45 @@ def clean_beats(raw, limit=4):
             item["at"] = max(0.0, min(0.95, float(b["at"])))
         else:
             continue
+        out.append(item)
+    return out
+
+
+ICON_NAMES = (
+    "phone chat thought megaphone mail bell notif wifi battery laptop camera clock hourglass calendar target bulb "
+    "question exclaim check cross star fire bolt scale magnifier brain eye spotlight mirror mask money coin wallet "
+    "cart gift receipt chart_up chart_down trophy crown flag shield lock key heart broken_heart smile sad shock "
+    "thumbs_up thumbs_down crowd person zzz sweat coffee book pencil shirt stain es_teh motor house cloud_rain sun "
+    "moon arrow_up arrow_down arrow_right rocket bomb puzzle pin hand_point"
+).split()
+SLOT_NAMES = ("top_center", "top_left", "top_right", "mid_left", "mid_right", "high_center")
+ICON_ANIMS = ("none", "pop", "wobble", "pulse", "shake", "float", "spin")
+
+
+def clean_visuals(raw, limit=3):
+    """v4.2: visual kontekstual per adegan; ikon/slot/anim di luar daftar dibuang."""
+    out = []
+    if not isinstance(raw, list):
+        return out
+    for v in raw[:limit]:
+        if not isinstance(v, dict):
+            continue
+        icon = str(v.get("icon") or "").strip().lower()
+        if icon not in ICON_NAMES:
+            continue
+        item = {
+            "icon": icon,
+            "slot": clean_enum(v.get("slot"), SLOT_NAMES, ""),
+            "anim": clean_enum(v.get("anim"), ICON_ANIMS, "pop"),
+            "caption": re.sub(r"[*_`#]", "", str(v.get("caption") or "")).strip()[:18],
+        }
+        word = re.sub(r"[^a-z0-9]", "", str(v.get("word") or "").lower())
+        if word:
+            item["word"] = word
+        elif isinstance(v.get("at"), (int, float)):
+            item["at"] = max(0.0, min(0.95, float(v["at"])))
+        if isinstance(v.get("scale"), (int, float)):
+            item["scale"] = max(0.5, min(1.4, float(v["scale"])))
         out.append(item)
     return out
 
