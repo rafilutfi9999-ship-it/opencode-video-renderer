@@ -363,12 +363,42 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "top_badge": str(sc.get("top_badge") or "").strip(),
                 "step_badge": str(sc.get("step_badge") or "").strip(),
                 "sfx_cue": clean_key(sc.get("sfx_cue"), "none"),
+                "beats": clean_beats(sc.get("beats")),
+                "camera_move": clean_enum(sc.get("camera_move"), ("none", "push_in", "pull_out", "drift_left", "drift_right"), "none"),
+                "transition": clean_enum(sc.get("transition"), ("cut", "flash", "whip", "dip"), "cut"),
+                "punch_keyword": re.sub(r"[^a-z0-9]", "", str(sc.get("punch_keyword") or "").lower()),
             }
         )
 
     if not normalized:
         raise ValueError("Tidak ada kalimat narasi valid di dalam naskah.")
     return normalized
+
+
+def clean_beats(raw, limit=4):
+    """v4.1: ambil beat (perubahan ekspresi/pose di tengah adegan) yang valid saja."""
+    out = []
+    if not isinstance(raw, list):
+        return out
+    allowed = ("expression", "pose", "visual_effect", "camera_angle", "held_item", "npc_expression", "npc_pose")
+    for b in raw[:limit]:
+        if not isinstance(b, dict):
+            continue
+        item = {k: str(b[k]).strip() for k in allowed if b.get(k)}
+        word = re.sub(r"[^a-z0-9]", "", str(b.get("word") or "").lower())
+        if word:
+            item["word"] = word
+        elif isinstance(b.get("at"), (int, float)):
+            item["at"] = max(0.0, min(0.95, float(b["at"])))
+        else:
+            continue
+        out.append(item)
+    return out
+
+
+def clean_enum(value, valid, default):
+    v = str(value or "").strip().lower()
+    return v if v in valid else default
 
 
 def get_audio_duration(audio_path: Path) -> float:
