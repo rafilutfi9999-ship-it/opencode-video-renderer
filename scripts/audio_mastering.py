@@ -760,55 +760,34 @@ def synthesize_paragraph_elevenlabs(
 ) -> tuple[float, list[dict], str]:
     clean_text = re.sub(r"\s+", " ", str(full_text or "")).strip()
     if not clean_text:
-        build_silence_mp3(0.5, out_mp3)
-        return 0.5, [], model_id
+        raise ValueError("Teks narasi kosong: audio ElevenLabs tidak boleh diganti dengan audio hening.")
+    if not voice_id or not voice_id.strip():
+        raise EnvironmentError("ELEVENLABS_VOICE_ID wajib diatur; tidak memakai voice default diam-diam.")
+    if not model_id or not model_id.strip():
+        raise EnvironmentError("ELEVENLABS_MODEL_ID wajib diatur agar model suara yang dipakai eksplisit.")
 
-    candidate_models = []
-    for m in (model_id, "eleven_multilingual_v2", "eleven_turbo_v2_5", "eleven_flash_v2_5"):
-        m_clean = str(m or "").strip()
-        if m_clean and m_clean not in candidate_models:
-            candidate_models.append(m_clean)
+    # Jangan berpindah model secara diam-diam: karakter suara harus dapat direproduksi.
+    # eleven_v3 memakai endpoint standar karena endpoint with-timestamps tidak selalu mendukungnya.
+    if model_id.lower() == "eleven_v3":
+        duration = _call_elevenlabs_standard_tts(clean_text, voice_id, api_key, model_id, out_mp3)
+        return duration, [], model_id
 
-    last_error = ""
-    for idx, cand_model in enumerate(candidate_models):
-        # Jika model adalah eleven_v3, coba endpoint standar langsung jika with-timestamps tidak mendukung
-        if cand_model.lower() == "eleven_v3":
-            try:
-                dur = _call_elevenlabs_standard_tts(
-                    clean_text, voice_id, api_key, cand_model, out_mp3
-                )
-                print(f"[audio_mastering] Berhasil memakai {cand_model} via endpoint standar TTS.")
-                return dur, [], cand_model
-            except urllib.error.HTTPError as e:
-                err_detail = e.read().decode("utf-8", errors="replace")
-                last_error = f"{cand_model} ({e.code}): {err_detail[:220]}"
-                print(f"[audio_mastering] {last_error}")
-                continue
-
-        try:
-            body = _call_elevenlabs_with_timestamps(clean_text, voice_id, api_key, cand_model)
-            audio_b64 = body.get("audio_base64")
-            if not audio_b64:
-                raise RuntimeError("Respons ElevenLabs tidak menyertakan audio_base64.")
-            out_mp3.write_bytes(base64.b64decode(audio_b64))
-            duration = get_audio_duration(out_mp3)
-            alignment = body.get("alignment") or body.get("normalized_alignment") or {}
-            words = characters_to_words(alignment)
-            if idx > 0:
-                print(f"[audio_mastering] Beralih sukses ke model ekspresif: {cand_model}")
-            return duration, words, cand_model
-        except urllib.error.HTTPError as e:
-            err_detail = e.read().decode("utf-8", errors="replace")
-            last_error = f"{cand_model} ({e.code}): {err_detail[:220]}"
-            if e.code in (400, 422) and idx < len(candidate_models) - 1:
-                print(
-                    f"[audio_mastering] Model {cand_model} ditolak ({e.code}) [{err_detail[:140]}], "
-                    f"mencoba {candidate_models[idx + 1]}..."
-                )
-                continue
-            raise RuntimeError(f"ElevenLabs API error: {last_error}") from e
-
-    raise RuntimeError(f"Semua model ElevenLabs gagal: {last_error}")
+    body = _call_elevenlabs_with_timestamps(clean_text, voice_id, api_key, model_id)
+    audio_b64 = body.get("audio_base64")
+    if not audio_b64:
+        raise RuntimeError("Respons ElevenLabs tidak menyertakan audio_base64.")
+    try:
+        audio_bytes = base64.b64decode(audio_b64, validate=True)
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError("Payload audio ElevenLabs bukan Base64 yang valid.") from exc
+    if not audio_bytes:
+        raise RuntimeError("ElevenLabs mengembalikan audio kosong.")
+    out_mp3.write_bytes(audio_bytes)
+    duration = get_audio_duration(out_mp3)
+    if duration <= 0:
+        raise RuntimeError("Audio ElevenLabs memiliki durasi tidak valid.")
+    alignment = body.get("alignment") or body.get("normalized_alignment") or {}
+    return duration, characters_to_words(alignment), model_id
 
 
 def concat_and_master_audio(segment_files: list[Path], final_audio: Path) -> float:
@@ -870,14 +849,18 @@ def main() -> None:
     if not api_key:
         raise EnvironmentError("Environment variable ELEVENLABS_API_KEY belum diatur.")
 
-    voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "").strip() or DEFAULT_VOICE_ID
+    voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "").strip()
     model_id = (os.getenv("ELEVENLABS_MODEL_ID") or "").strip() or DEFAULT_MODEL_ID
+    if not voice_id:
+        raise EnvironmentError("Secret ELEVENLABS_VOICE_ID wajib diisi. Tidak ada fallback voice ID.")
     max_chars = int(os.getenv("MAX_ELEVENLABS_CHARS") or DEFAULT_MAX_CHARS)
 
     raw_scenes = load_raw_scenes(args.input_path)
     scenes = normalize_scene_metadata(raw_scenes)
 
-    full_paragraph = " ".join(sc["narration"] for sc in scenes)
+    full_paragraph = " ".join(sc["narration"] for sc in scenes).strip()
+    if not full_paragraph:
+        raise ValueError("Narasi kosong setelah normalisasi; render dihentikan.")
     if len(full_paragraph) > max_chars:
         raise ValueError(
             f"Pengaman kuota aktif: total {len(full_paragraph)} karakter melebihi batas {max_chars}."
@@ -913,7 +896,7 @@ def main() -> None:
         encoding="utf-8",
     )
     print(
-        f"[audio_mastering] Selesai (pure ElevenLabs)! Voice ID: {voice_id} | Model: {used_model} | "
+        f"[audio_mastering] Selesai (pure ElevenLabs)! Provider: ElevenLabs | Voice ID: {voice_id} | Model: {used_model} | "
         f"Durasi total: {total_duration:.2f}s ({len(scenes)} adegan)."
     )
 
