@@ -5,6 +5,7 @@
 # output voice.mp3 & scenes_timeline.json
 
 import argparse
+import hashlib
 import base64
 import json
 import os
@@ -893,6 +894,21 @@ def main() -> None:
     output_timeline.parent.mkdir(parents=True, exist_ok=True)
     output_timeline.write_text(
         json.dumps(scenes, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    audio_bytes = output_audio.read_bytes()
+    provenance = {
+        "provider": "ElevenLabs",
+        "voice_id": voice_id,
+        "model_id": used_model,
+        "audio_file": str(output_audio),
+        "sha256": hashlib.sha256(audio_bytes).hexdigest(),
+        "duration_seconds": round(total_duration, 4),
+    }
+    provenance_path = output_audio.with_name("audio_provenance.json")
+    provenance_path.write_text(
+        json.dumps(provenance, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     print(
