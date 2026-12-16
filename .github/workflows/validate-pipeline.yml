@@ -1,0 +1,44 @@
+name: Validate Render Pipeline
+
+on:
+  push:
+    branches:
+      - feat/elevenlabs-character-redesign
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile Python pipeline
+        run: |
+          python -m py_compile scripts/audio_mastering.py scripts/sfx_mixer.py scripts/workflow_utils.py scripts/patch_tall_tale.py
+      - name: Validate JavaScript renderer syntax
+        run: |
+          node --check scripts/cartoon_kit.js
+      - name: Validate workflow YAML syntax
+        run: |
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/render.yml"); YAML.parse_file(".github/workflows/validate-pipeline.yml"); puts "Workflow YAML syntax OK"'
+      - name: Verify audio pipeline is fail-closed
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          mixer = Path("scripts/sfx_mixer.py").read_text()
+          workflow = Path(".github/workflows/render.yml").read_text()
+          assert 'Path(proj_dir) / "elevenlabs_voice.mp3"' in mixer
+          assert 'audio_final.mp3' in mixer
+          assert 'os.replace(tmp_out, base_audio)' not in mixer
+          assert 'AUDIO_SRC="audio_final.mp3"' in workflow
+          assert 'audio_mix.wav' not in workflow
+          assert 'audio_mix.mp3' not in workflow
+          print("Audio source and output invariants OK")
+          PY
