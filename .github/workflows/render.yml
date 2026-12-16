@@ -147,6 +147,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/sfx_mixer.py" .
           test -s "audio_final.mp3"
           ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 audio_final.mp3 | grep -q audio
+          python3 -c 'import hashlib,json,pathlib,subprocess; raw=pathlib.Path("elevenlabs_voice.mp3"); final=pathlib.Path("audio_final.mp3"); src=json.loads(pathlib.Path("audio_provenance.json").read_text()); duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(final)],text=True).strip()); assert duration > 1, "Final audio duration invalid"; out={"provider":src["provider"],"voice_id":src["voice_id"],"model_id":src["model_id"],"source_file":str(raw),"source_sha256":hashlib.sha256(raw.read_bytes()).hexdigest(),"final_file":str(final),"final_sha256":hashlib.sha256(final.read_bytes()).hexdigest(),"final_duration_seconds":round(duration,4),"mix":"ElevenLabs narration + BGM/SFX"}; pathlib.Path("audio_final_provenance.json").write_text(json.dumps(out,indent=2))'
           xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
           if [ ! -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
