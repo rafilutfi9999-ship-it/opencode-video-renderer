@@ -261,11 +261,14 @@ def inject_cartoon_kit(proj_dir: Path, kit_source: Path) -> None:
 def write_director_note(proj_dir: Path) -> None:
     note_path = proj_dir / "VISUAL_DIRECTOR_NOTE.md"
     note_path.write_text(
-        "# VISUAL DIRECTOR NOTE (2D Chibi Flat-Vector Cartoon Engine v3.5)\n\n"
+        "# VISUAL DIRECTOR NOTE (2D Character Engine v4.2 — stable main identity)\n\n"
         "- Gunakan hanya fungsi global dari `window`: `drawCartoonBackdrop`, `drawChibiCharacter`, "
         "`drawRubberStamp`, `drawNameplate`, `drawIdeaBulb`, `drawQuestionMarks`, "
         "`drawSpotlightStat`, `drawPadlock`, `drawSparkle`, `drawTornPaperSubtitle`.\n"
         "- Dilarang memakai `import ... from './core/cartoon_kit.js'` karena sudah dimuat lewat `<script>` di `index.html`.\n"
+        "- Identitas karakter utama WAJIB konsisten lintas adegan dan video: fedora gelap, kumis, setelan gelap, kemeja putih, dasi merah. Jangan ubah ciri wajah, kostum inti, atau proporsi karakter utama.\n"
+        "- NPC bersifat dinamis sesuai cerita: gunakan `npc_costume`, `npc_expression`, `npc_pose`, dan `held_item`; NPC tidak boleh menggantikan identitas karakter utama.\n"
+        "- Semua karakter wajib grounded: titik kaki menempel pada baseline lantai; jangan menggeser root vertikal untuk idle/breathing. Gerak kecil hanya pada kepala, bahu, atau lengan.\n"
         "- `backdrop_theme` tersedia (19): `minimarket`, `minimarket_exterior`, `cafe_room`, `restaurant_room`, "
         "`hospital_clinic`, `bank_atm`, `bedroom`, `office_room`, `teras_kos`, `bengkel_motor`, "
         "`warung_kelontong`, `barbershop`, `classroom`, `gym_room`, `street_road`, `day_city`, "

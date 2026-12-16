@@ -404,7 +404,7 @@ ATURAN TEKNIS:
 
     for model_name in ("gemini-2.5-flash", "gemini-2.5-pro"):
         print(f"=== Mencoba fallback langsung ke Google Gemini API ({model_name}) ===")
-        url = f"[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/){model_name}:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
         payload = json.dumps({
             "contents": [{"parts": [{"text": direct_prompt}]}],
             "generationConfig": {"temperature": 0.2, "maxOutputTokens": 16384},
@@ -510,7 +510,7 @@ KERJAKAN 3 ATURAN WAJIB INI AGAR VISUAL VIDEO SEMPURNA DAN PRESISI:
 
 
 def run_visual_qa(proj_dir_str: str, video_path_str: str):
-    """Memotret 4 frame kunci dari video & mengaudit kualitas visualnya lewat Gemini Vision."""
+    """Sample the full timeline and fail the render if visual QA cannot be completed."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     proj_dir = Path(proj_dir_str)
     video_path = Path(video_path_str)
@@ -519,15 +519,17 @@ def run_visual_qa(proj_dir_str: str, video_path_str: str):
     workspace_dir = Path(os.environ.get("GITHUB_WORKSPACE", "."))
     patch_script = workspace_dir / "scripts" / "patch_tall_tale.py"
 
-    if not api_key or not video_path.exists() or not shots_file.exists() or not tl_file.exists():
-        print("[visual-qa] Lewati audit visual (API key atau file render tidak tersedia).")
-        return
+    if not api_key:
+        raise RuntimeError("[visual-qa] GEMINI_API_KEY wajib tersedia; audit tidak boleh dilewati.")
+    if not video_path.is_file() or not shots_file.is_file() or not tl_file.is_file():
+        raise RuntimeError("[visual-qa] Video, shots.js, atau scenes_timeline.json tidak ditemukan.")
 
     try:
         timeline = json.loads(tl_file.read_text(encoding="utf-8"))
         if not timeline:
-            return
-        sample_indices = sorted({0, len(timeline) // 3, (2 * len(timeline)) // 3, len(timeline) - 1})
+            raise RuntimeError("[visual-qa] Timeline kosong.")
+        sample_count = min(12, len(timeline))
+        sample_indices = sorted({round(i * (len(timeline) - 1) / max(1, sample_count - 1)) for i in range(sample_count)})
         parts = []
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -548,11 +550,11 @@ def run_visual_qa(proj_dir_str: str, video_path_str: str):
                     b64 = base64.b64encode(img_out.read_bytes()).decode("ascii")
                     parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b64}})
 
-        if not parts:
-            return
+        if len(parts) < min(4, len(sample_indices)):
+            raise RuntimeError(f"[visual-qa] Hanya berhasil mengambil {len(parts)} frame dari {len(sample_indices)} sampel.")
 
         current_shots_js = shots_file.read_text(encoding="utf-8", errors="ignore")
-        audit_prompt = f"""Kamu adalah Art Director Animasi 2D YouTube Shorts. Periksa 4 screenshot hasil render video ini.
+        audit_prompt = f"""Kamu adalah Art Director Animasi 2D YouTube Shorts. Periksa {len(parts)} screenshot yang tersebar dari awal hingga akhir video.
 Cek apakah ada CACAT VISUAL NYATA berikut:
 1. Karakter kartun hilang/tidak muncul, atau anatomi/posisi karakter kacau balau (tidak memakai `drawChibiCharacter`).
 2. Elemen infografis/stempel bertumpuk menutupi wajah karakter atau terpotong keluar batas layar.
@@ -568,7 +570,7 @@ Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini a
 {current_shots_js}
 """
         parts.append({"text": audit_prompt})
-        url = f"[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=){api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
         payload = json.dumps({
             "contents": [{"parts": parts}],
             "generationConfig": {"temperature": 0.15, "maxOutputTokens": 16384},
@@ -583,7 +585,9 @@ Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini a
 
         print(f"[visual-qa] Hasil audit Gemini Vision: needs_fix={verdict.get('needs_fix')} | {verdict.get('reason')}")
         fixed_code = str(verdict.get("fixed_shots_js") or "").strip()
-        if verdict.get("needs_fix") and len(fixed_code) > 400:
+        if verdict.get("needs_fix"):
+            if len(fixed_code) <= 400:
+                raise RuntimeError(f"[visual-qa] Cacat ditemukan tetapi Gemini tidak memberikan kode perbaikan valid: {verdict.get('reason')}")
             backup_js = current_shots_js
             shots_file.write_text(fixed_code, encoding="utf-8")
             if patch_script.exists():
@@ -597,9 +601,9 @@ Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini a
                 print("[visual-qa] Perbaikan visual lolos capture.mjs check! Siap render ulang.")
             else:
                 shots_file.write_text(backup_js, encoding="utf-8")
-                print("[visual-qa] Kode hasil perbaikan gagal check, mempertahankan render awal.")
+                raise RuntimeError("[visual-qa] Kode perbaikan gagal capture.mjs check; render dihentikan.")
     except Exception as exc:
-        print(f"[visual-qa] Audit visual dilewati karena kendala teknis: {exc}")
+        raise RuntimeError(f"[visual-qa] Audit gagal; render dihentikan: {exc}") from exc
 
 
 def build_youtube_tags(raw_tags, title: str, max_total_chars: int = 480) -> list[str]:

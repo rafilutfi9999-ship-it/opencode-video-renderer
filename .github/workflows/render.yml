@@ -21,6 +21,9 @@ jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: render-${{ inputs.video_id }}
+      cancel-in-progress: false
 
     steps:
       - name: Checkout Repository
@@ -100,6 +103,8 @@ jobs:
 
           if [ -s "voice.mp3" ]; then
             cp -f "voice.mp3" "$PROJ_DIR/elevenlabs_voice.mp3"
+            cp -f "audio_provenance.json" "$PROJ_DIR/audio_provenance.json"
+            python3 -c 'import hashlib,json,pathlib,sys; p=pathlib.Path(sys.argv[1]); m=json.loads(pathlib.Path(sys.argv[2]).read_text()); h=hashlib.sha256(p.read_bytes()).hexdigest(); assert h == m["sha256"], "ElevenLabs SHA-256 mismatch"; print("ElevenLabs source hash verified:", h)' "$PROJ_DIR/elevenlabs_voice.mp3" "$PROJ_DIR/audio_provenance.json"
             cp -f "voice.mp3" "$PROJ_DIR/voice.mp3"
             cp -f "voice.mp3" "$PROJ_DIR/narration.mp3"
             cp -f "voice.mp3" "$PROJ_DIR/voiceover_rvc.mp3"
@@ -136,16 +141,14 @@ jobs:
 
           xvfb-run -a node tools/capture.mjs cues
           ls -lh cues.json 2>/dev/null || true
-          if [ -f "tools/mix.py" ]; then
-            "$HOME/.rvc-venv/bin/python" tools/mix.py . || true
-          fi
-
-          cp -f "elevenlabs_voice.mp3" "voice.mp3"
-          cp -f "elevenlabs_voice.mp3" "narration.mp3"
-          cp -f "elevenlabs_voice.mp3" "voiceover_rvc.mp3"
-
+          test -s "elevenlabs_voice.mp3"
+          test -s "audio_provenance.json"
+          python3 -c 'import hashlib,json,pathlib; p=pathlib.Path("elevenlabs_voice.mp3"); m=json.loads(pathlib.Path("audio_provenance.json").read_text()); assert hashlib.sha256(p.read_bytes()).hexdigest() == m["sha256"], "ElevenLabs source hash mismatch before mix"'
+          rm -f audio_final.mp3 audio_final_provenance.json tmp_audio_with_sfx.mp3
           python3 "$GITHUB_WORKSPACE/scripts/sfx_mixer.py" .
-          python3 "$GITHUB_WORKSPACE/scripts/workflow_utils.py" ensure-voice-mix "$PROJ_DIR"
+          test -s "audio_final.mp3"
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 audio_final.mp3 | grep -q audio
+          python3 -c 'import hashlib,json,pathlib,subprocess; raw=pathlib.Path("elevenlabs_voice.mp3"); final=pathlib.Path("audio_final.mp3"); src=json.loads(pathlib.Path("audio_provenance.json").read_text()); duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(final)],text=True).strip()); assert duration > 1, "Final audio duration invalid"; out={"provider":src["provider"],"voice_id":src["voice_id"],"model_id":src["model_id"],"source_file":str(raw),"source_sha256":hashlib.sha256(raw.read_bytes()).hexdigest(),"final_file":str(final),"final_sha256":hashlib.sha256(final.read_bytes()).hexdigest(),"final_duration_seconds":round(duration,4),"mix":"ElevenLabs narration + BGM/SFX"}; pathlib.Path("audio_final_provenance.json").write_text(json.dumps(out,indent=2))'
           xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
           if [ ! -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
@@ -156,28 +159,22 @@ jobs:
           fi
 
           # Audit visual otomatis via Gemini Vision sebelum video dikirim
-          python3 "$GITHUB_WORKSPACE/scripts/workflow_utils.py" visual-qa "$PROJ_DIR" "$GITHUB_WORKSPACE/video_final.mp4" || true
+          python3 "$GITHUB_WORKSPACE/scripts/workflow_utils.py" visual-qa "$PROJ_DIR" "$GITHUB_WORKSPACE/video_final.mp4"
           if [ -f "/tmp/rerender_needed" ]; then
             echo "Merender ulang video setelah perbaikan visual otomatis..."
             rm -f "$GITHUB_WORKSPACE/video_final.mp4" /tmp/rerender_needed
             xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
           fi
 
-          AUDIO_SRC=""
-          for cand in "audio_mix.mp3" "audio_mix.wav" "elevenlabs_voice.mp3" "voice.mp3"; do
-            if [ -s "$cand" ]; then
-              AUDIO_SRC="$cand"
-              break
-            fi
-          done
-
-          if [ -n "$AUDIO_SRC" ] && [ -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
-            echo "Menempelkan audio terverifikasi ($AUDIO_SRC) ke video_final.mp4..."
-            ffmpeg -y -i "$GITHUB_WORKSPACE/video_final.mp4" -i "$AUDIO_SRC" \
-              -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest \
-              "$GITHUB_WORKSPACE/video_final_muxed.mp4" && \
-              mv -f "$GITHUB_WORKSPACE/video_final_muxed.mp4" "$GITHUB_WORKSPACE/video_final.mp4"
-          fi
+          AUDIO_SRC="audio_final.mp3"
+          test -s "$AUDIO_SRC"
+          test -s "$GITHUB_WORKSPACE/video_final.mp4"
+          echo "Mux audio final yang provenance-nya diturunkan dari ElevenLabs..."
+          ffmpeg -y -i "$GITHUB_WORKSPACE/video_final.mp4" -i "$AUDIO_SRC" \
+            -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest \
+            "$GITHUB_WORKSPACE/video_final_muxed.mp4"
+          mv -f "$GITHUB_WORKSPACE/video_final_muxed.mp4" "$GITHUB_WORKSPACE/video_final.mp4"
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 "$GITHUB_WORKSPACE/video_final.mp4" | grep -q audio
 
       - name: Kirim Video Final ke Telegram & Picu Upload YT
         env:
