@@ -404,7 +404,7 @@ ATURAN TEKNIS:
 
     for model_name in ("gemini-2.5-flash", "gemini-2.5-pro"):
         print(f"=== Mencoba fallback langsung ke Google Gemini API ({model_name}) ===")
-        url = f"[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/){model_name}:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
         payload = json.dumps({
             "contents": [{"parts": [{"text": direct_prompt}]}],
             "generationConfig": {"temperature": 0.2, "maxOutputTokens": 16384},
@@ -568,7 +568,7 @@ Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini a
 {current_shots_js}
 """
         parts.append({"text": audit_prompt})
-        url = f"[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=){api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
         payload = json.dumps({
             "contents": [{"parts": parts}],
             "generationConfig": {"temperature": 0.15, "maxOutputTokens": 16384},
