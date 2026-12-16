@@ -716,8 +716,24 @@ def _call_elevenlabs_with_timestamps(
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        # ElevenLabs mengirim alasan HTTP 400/401/422 di response body.
+        # Tampilkan detail aman untuk diagnosis; jangan pernah cetak API key.
+        raw_error = exc.read().decode("utf-8", errors="replace")
+        try:
+            parsed_error = json.loads(raw_error)
+            detail = json.dumps(parsed_error, ensure_ascii=False)
+        except json.JSONDecodeError:
+            detail = raw_error[:2000]
+        raise RuntimeError(
+            f"ElevenLabs API gagal (HTTP {exc.code} {exc.reason}). "
+            f"Detail dari provider: {detail[:2000]}"
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Gagal menghubungi ElevenLabs API: {exc.reason}") from exc
 
 
 def _call_elevenlabs_standard_tts(
