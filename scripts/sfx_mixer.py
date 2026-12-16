@@ -121,15 +121,11 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
 
 
 def find_project_audio(proj_dir: str) -> str:
-    candidates = ("audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3", "voice.mp3")
-    for candidate in candidates:
-        p = os.path.join(proj_dir, candidate)
-        if os.path.exists(p) and os.path.getsize(p) > 1024:
-            return p
-    for fn in os.listdir(proj_dir):
-        if fn.endswith((".mp3", ".wav")) and "sfx" not in fn:
-            return os.path.join(proj_dir, fn)
-    return ""
+    """Only accept the immutable ElevenLabs master as narration input."""
+    p = Path(proj_dir) / "elevenlabs_voice.mp3"
+    if not p.is_file() or p.stat().st_size <= 1024:
+        raise RuntimeError("elevenlabs_voice.mp3 missing/empty; refusing ambiguous audio fallback")
+    return str(p)
 
 
 def infer_scene_sfx(sc: dict) -> str:
@@ -260,7 +256,7 @@ def main():
         f"alimiter=limit=0.95[out]"
     )
 
-    tmp_out = os.path.join(proj_dir, "tmp_audio_with_sfx.mp3")
+    tmp_out = os.path.join(proj_dir, "audio_final.mp3")
     cmd.extend([
         "-filter_complex", ";".join(filter_parts),
         "-map", "[out]",
@@ -268,8 +264,9 @@ def main():
     ])
 
     run_cmd(cmd)
-    os.replace(tmp_out, base_audio)
-    print(f"[SFX Mixer] Berhasil mencampur BGM harmonik + {len(events)} SFX ke {os.path.basename(base_audio)}")
+    if not os.path.isfile(tmp_out) or os.path.getsize(tmp_out) <= 1024:
+        raise RuntimeError("Audio mix output missing/empty")
+    print(f"[SFX Mixer] Berhasil membuat audio_final.mp3 dari ElevenLabs + BGM + {len(events)} SFX; sumber asli tidak diubah.")
 
 
 if __name__ == "__main__":
