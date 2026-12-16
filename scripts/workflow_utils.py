@@ -602,6 +602,8 @@ Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini a
             else:
                 shots_file.write_text(backup_js, encoding="utf-8")
                 raise RuntimeError("[visual-qa] Kode perbaikan gagal capture.mjs check; render dihentikan.")
+    except Exception as exc:
+        raise RuntimeError(f"[visual-qa] Audit gagal; render dihentikan: {exc}") from exc
 
 
 def build_youtube_tags(raw_tags, title: str, max_total_chars: int = 480) -> list[str]:
