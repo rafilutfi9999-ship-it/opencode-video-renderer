@@ -144,6 +144,7 @@ jobs:
           test -s "elevenlabs_voice.mp3"
           test -s "audio_provenance.json"
           python3 -c 'import hashlib,json,pathlib; p=pathlib.Path("elevenlabs_voice.mp3"); m=json.loads(pathlib.Path("audio_provenance.json").read_text()); assert hashlib.sha256(p.read_bytes()).hexdigest() == m["sha256"], "ElevenLabs source hash mismatch before mix"'
+          rm -f audio_final.mp3 audio_final_provenance.json tmp_audio_with_sfx.mp3
           python3 "$GITHUB_WORKSPACE/scripts/sfx_mixer.py" .
           test -s "audio_final.mp3"
           ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 audio_final.mp3 | grep -q audio
