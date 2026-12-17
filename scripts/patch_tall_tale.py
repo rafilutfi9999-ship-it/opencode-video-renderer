@@ -258,6 +258,17 @@ def inject_cartoon_kit(proj_dir: Path, kit_source: Path) -> None:
         print(f"[patch_tall_tale] Tag cartoon_kit.js disuntikkan ke: {html_file}")
 
 
+def install_chibi_main(proj_dir: Path, main_source: Path) -> None:
+    """v4.3: render deterministik 2D. src/main.js digantikan chibi_main.js (shots.js buatan LLM diabaikan)."""
+    if not main_source.exists():
+        print(f"[patch_tall_tale] chibi_main.js tidak ditemukan di {main_source}, pakai main.js bawaan.")
+        return
+    dst = proj_dir / "src" / "main.js"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(main_source, dst)
+    print(f"[patch_tall_tale] src/main.js digantikan chibi_main.js (renderer 2D deterministik): {dst}")
+
+
 def write_director_note(proj_dir: Path) -> None:
     note_path = proj_dir / "VISUAL_DIRECTOR_NOTE.md"
     note_path.write_text(
@@ -303,6 +314,7 @@ def sanitize_shots_js(proj_dir: Path) -> None:
 def main() -> None:
     script_dir = Path(__file__).resolve().parent
     kit_source = script_dir / "cartoon_kit.js"
+    main_source = script_dir / "chibi_main.js"
 
     mode = sys.argv[1] if len(sys.argv) > 1 else "pre"
     proj_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(".")
@@ -311,10 +323,12 @@ def main() -> None:
         sanitize_json_file(proj_dir / "scenes_timeline.json")
         sanitize_json_file(proj_dir / "script.json")
         inject_cartoon_kit(proj_dir, kit_source)
+        install_chibi_main(proj_dir, main_source)
         write_director_note(proj_dir)
         print(f"[patch_tall_tale] Pre-patch selesai untuk {proj_dir}")
     elif mode == "post":
         inject_cartoon_kit(proj_dir, kit_source)
+        install_chibi_main(proj_dir, main_source)
         sanitize_shots_js(proj_dir)
         sanitize_json_file(proj_dir / "scenes_timeline.json")
         sanitize_json_file(proj_dir / "script.json")
