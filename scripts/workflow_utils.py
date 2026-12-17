@@ -445,6 +445,13 @@ def run_opencode():
     lock_elevenlabs_in_mix_py(proj_dir)
     lock_script_timings(proj_dir)
 
+    # v4.3: renderer 2D deterministik. Tidak ada kode buatan LLM, jadi OpenCode/Gemini dilewati.
+    if (workspace_dir / "scripts" / "chibi_main.js").exists():
+        print("[run-opencode] chibi_main.js terdeteksi: renderer deterministik aktif, langkah LLM dilewati.")
+        if patch_script.exists():
+            subprocess.run([sys.executable, str(patch_script), "post", str(proj_dir)], check=False)
+        return
+
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if gemini_key:
         os.environ["GOOGLE_GENERATIVE_AI_API_KEY"] = gemini_key
@@ -518,6 +525,10 @@ def run_visual_qa(proj_dir_str: str, video_path_str: str):
     tl_file = proj_dir / "scenes_timeline.json"
     workspace_dir = Path(os.environ.get("GITHUB_WORKSPACE", "."))
     patch_script = workspace_dir / "scripts" / "patch_tall_tale.py"
+
+    if (workspace_dir / "scripts" / "chibi_main.js").exists():
+        print("[visual-qa] Renderer deterministik aktif: tidak ada kode LLM untuk diperbaiki, audit dilewati.")
+        return
 
     if not api_key or not video_path.exists() or not shots_file.exists() or not tl_file.exists():
         print("[visual-qa] Lewati audit visual (API key atau file render tidak tersedia).")
