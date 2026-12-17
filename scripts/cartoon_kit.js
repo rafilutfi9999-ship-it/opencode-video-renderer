@@ -1,5 +1,5 @@
 // scripts/cartoon_kit.js
-// 2D Chibi Flat-Vector Cartoon Engine v4.2 (beats, camera_move, punch, transisi, 74 ikon kontekstual via scene.visuals)
+// 2D Chibi Flat-Vector Cartoon Engine v4.3 (beats, camera_move, punch, transisi, 74 ikon kontekstual via scene.visuals)
 // Dynamic Camera & Shake, Word-Beat Triggers, 4 Parametric Visual Generators, Eye-Blink & Lip-Sync
 
 (function () {
@@ -3616,9 +3616,9 @@
   // ---- Visual kontekstual per adegan (v4.2) ----
   // scene.visuals = [{ icon, slot, anim, word | at, caption }]  (maks 3)
   const SLOTS = {
-    top_center: { x: 540, y: 420, size: 330 },
-    top_left: { x: 270, y: 430, size: 260 },
-    top_right: { x: 810, y: 430, size: 260 },
+    top_center: { x: 540, y: 420, size: 280 },
+    top_left: { x: 200, y: 430, size: 230 },
+    top_right: { x: 880, y: 430, size: 230 },
     mid_left: { x: 200, y: 760, size: 230 },
     mid_right: { x: 880, y: 760, size: 230 },
     high_center: { x: 540, y: 250, size: 250 },
@@ -3660,7 +3660,13 @@
       if (t < at) return;
       const p = Math.min(1, (t - at) / 0.35);
       const size = slot.size * (Number(v.scale) > 0 ? Math.min(1.4, Number(v.scale)) : 1);
-      drawIconAnim(ctx, v.icon, slot.x, slot.y, size, ICON_ANIMS.includes(v.anim) ? v.anim : 'pop', t - at, p);
+      // stiker putih di belakang ikon supaya jelas terbaca di atas dekorasi latar apa pun
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, p * 3) * 0.94;
+      circ(ctx, slot.x, slot.y, size * 0.5 * Math.max(0.2, Math.min(1.1, p)));
+      ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.restore();
+      drawIconAnim(ctx, v.icon, slot.x, slot.y, size * 0.74, ICON_ANIMS.includes(v.anim) ? v.anim : 'pop', t - at, p);
       if (v.caption) drawCaptionPill(ctx, v.caption, slot.x, slot.y + size * 0.62, p);
     });
   }
