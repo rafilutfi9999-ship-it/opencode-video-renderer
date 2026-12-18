@@ -3616,9 +3616,9 @@
   // ---- Visual kontekstual per adegan (v4.2) ----
   // scene.visuals = [{ icon, slot, anim, word | at, caption }]  (maks 3)
   const SLOTS = {
-    top_center: { x: 540, y: 420, size: 280 },
-    top_left: { x: 200, y: 430, size: 230 },
-    top_right: { x: 880, y: 430, size: 230 },
+    top_center: { x: 540, y: 430, size: 300 },
+    top_left: { x: 200, y: 440, size: 250 },
+    top_right: { x: 880, y: 440, size: 250 },
     mid_left: { x: 200, y: 760, size: 230 },
     mid_right: { x: 880, y: 760, size: 230 },
     high_center: { x: 540, y: 250, size: 250 },
@@ -3643,9 +3643,12 @@
     if (!label) return;
     ctx.save();
     ctx.globalAlpha = Math.min(1, p * 3);
-    ctx.font = '900 40px "Arial Black", Arial, sans-serif';
-    const w = Math.min(520, ctx.measureText(label).width + 56), h = 66;
-    ctx.translate(x, y + (1 - Math.min(1, p)) * 24);
+    let fsz = 40;
+    ctx.font = `900 ${fsz}px "Arial Black", Arial, sans-serif`;
+    while (fsz > 24 && ctx.measureText(label).width > 400) { fsz -= 2; ctx.font = `900 ${fsz}px "Arial Black", Arial, sans-serif`; }
+    const w = ctx.measureText(label).width + 56, h = 66;
+    const cx = Math.max(58 + w / 2 + 10, Math.min(1022 - w / 2 - 10, x));
+    ctx.translate(cx, y + (1 - Math.min(1, p)) * 24);
     rr(ctx, -w / 2, -h / 2, w, h, 20); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
     ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 0, 3);
     ctx.restore();
