@@ -3661,7 +3661,7 @@
     ctx.font = `900 ${fsz}px "Arial Black", Arial, sans-serif`;
     while (fsz > 24 && ctx.measureText(label).width > 400) { fsz -= 2; ctx.font = `900 ${fsz}px "Arial Black", Arial, sans-serif`; }
     const w = ctx.measureText(label).width + 56, h = 66;
-    const cx = Math.max(58 + w / 2 + 10, Math.min(1022 - w / 2 - 10, x));
+    const cx = Math.max(58 + w / 2 + 34, Math.min(1022 - w / 2 - 34, x));
     ctx.translate(cx, y + (1 - Math.min(1, p)) * 24);
     rr(ctx, -w / 2, -h / 2, w, h, 20); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
     ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 0, 3);
