@@ -2629,7 +2629,12 @@
     ctx.globalAlpha = Math.min(1, p * 5);
 
     const label = String(text || 'TERBUKTI').toUpperCase();
-    ctx.font = '900 94px "Arial Black", Impact, sans-serif';
+    let stampSize = 94;
+    ctx.font = `900 ${stampSize}px "Arial Black", Impact, sans-serif`;
+    while (stampSize > 40 && ctx.measureText(label).width > 740) {
+      stampSize -= 4;
+      ctx.font = `900 ${stampSize}px "Arial Black", Impact, sans-serif`;
+    }
     const tw = Math.max(320, Math.min(840, ctx.measureText(label).width + 86));
     const th = 148;
 
@@ -3076,14 +3081,23 @@
     if (wordList.length === 0) return;
 
     // Kelompokkan per 4 kata, tapi gabungkan sisa 1 kata yatim ke halaman sebelumnya
-    const CHUNK_SIZE = 4;
+    const CHUNK_SIZE = 4, MAX_CHARS = 26;
     const chunks = [];
-    for (let i = 0; i < wordList.length; i += CHUNK_SIZE) {
-      chunks.push(wordList.slice(i, i + CHUNK_SIZE));
+    let cur = [], curLen = 0;
+    for (const w of wordList) {
+      const l = String(w.word).length;
+      if (cur.length && (cur.length >= CHUNK_SIZE || curLen + 1 + l > MAX_CHARS)) {
+        chunks.push(cur); cur = []; curLen = 0;
+      }
+      curLen += (cur.length ? 1 : 0) + l;
+      cur.push(w);
     }
+    if (cur.length) chunks.push(cur);
     if (chunks.length > 1 && chunks[chunks.length - 1].length === 1) {
-      const orphan = chunks.pop()[0];
-      chunks[chunks.length - 1].push(orphan);
+      const last = chunks[chunks.length - 2];
+      const orphan = chunks[chunks.length - 1][0];
+      const total = last.reduce((a, w) => a + String(w.word).length + 1, 0) + String(orphan.word).length;
+      if (total <= 30) { chunks.pop(); last.push(orphan); }
     }
 
     let activePage = 0;
