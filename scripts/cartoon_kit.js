@@ -3080,24 +3080,16 @@
       .filter((w) => w.word.length > 0);
     if (wordList.length === 0) return;
 
-    // Kelompokkan per 4 kata, tapi gabungkan sisa 1 kata yatim ke halaman sebelumnya
+    // Bagi kata secara merata ke beberapa halaman (maks 4 kata / 26 huruf per halaman), tanpa halaman yatim
     const CHUNK_SIZE = 4, MAX_CHARS = 26;
+    const nW = wordList.length;
+    const totalChars = wordList.reduce((a, w) => a + String(w.word).length, 0) + (nW - 1);
+    let pages = Math.max(Math.ceil(nW / CHUNK_SIZE), Math.ceil(totalChars / MAX_CHARS));
+    pages = Math.max(1, Math.min(pages, Math.max(1, Math.floor(nW / 2))));
     const chunks = [];
-    let cur = [], curLen = 0;
-    for (const w of wordList) {
-      const l = String(w.word).length;
-      if (cur.length && (cur.length >= CHUNK_SIZE || curLen + 1 + l > MAX_CHARS)) {
-        chunks.push(cur); cur = []; curLen = 0;
-      }
-      curLen += (cur.length ? 1 : 0) + l;
-      cur.push(w);
-    }
-    if (cur.length) chunks.push(cur);
-    if (chunks.length > 1 && chunks[chunks.length - 1].length === 1) {
-      const last = chunks[chunks.length - 2];
-      const orphan = chunks[chunks.length - 1][0];
-      const total = last.reduce((a, w) => a + String(w.word).length + 1, 0) + String(orphan.word).length;
-      if (total <= 30) { chunks.pop(); last.push(orphan); }
+    for (let k = 0; k < pages; k++) {
+      const from = Math.round((k * nW) / pages), to = Math.round(((k + 1) * nW) / pages);
+      if (to > from) chunks.push(wordList.slice(from, to));
     }
 
     let activePage = 0;
