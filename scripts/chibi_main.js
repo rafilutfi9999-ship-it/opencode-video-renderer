@@ -141,6 +141,40 @@ function drawLegacyProp(ctx, scene, t) {
     if (!scenes.length) throw new Error('script.json tidak punya shots/scenes');
     const dur = Number(script.totalDuration || scenes[scenes.length - 1].end || 30);
 
+
+    // ---- variasi otomatis: backdrop tidak boleh sama 3x berturut-turut, ikon tidak boleh diulang ----
+    const GROUPS = [
+      ['bedroom', 'cafe_room', 'office_room', 'classroom', 'restaurant_room'],
+      ['street_road', 'day_city', 'sunset_city', 'night_city', 'teras_kos'],
+      ['spotlight_stage'],
+    ];
+    const groupOf = (th) => GROUPS.find((g) => g.includes(th)) || GROUPS[0];
+    const usedIcons = {};
+    scenes.forEach((sc, i) => {
+      // backdrop
+      let th = sc.backdrop_theme || 'day_city';
+      const p1 = i > 0 ? scenes[i - 1].backdrop_theme : null, p2 = i > 1 ? scenes[i - 2].backdrop_theme : null;
+      if (i > 1 && th === p1 && th === p2) {
+        const cands = groupOf(th).filter((x) => x !== th && x !== p1 && x !== p2);
+        const pool = cands.length ? cands : GROUPS.flat().filter((x) => x !== th && x !== 'spotlight_stage');
+        th = pool[i % pool.length];
+        sc.backdrop_theme = th;
+        if (!sc.transition || sc.transition === 'cut') sc.transition = 'whip';
+      }
+      if (sc.action === 'door_pass' && (sc.backdrop_theme === 'door')) sc.backdrop_theme = 'street_road';
+      // ikon
+      if (Array.isArray(sc.visuals)) {
+        const prevIcons = i > 0 && Array.isArray(scenes[i - 1].visuals) ? scenes[i - 1].visuals.map((v) => v.icon) : [];
+        sc.visuals = sc.visuals.filter((v) => {
+          if (!v || !v.icon) return false;
+          if (prevIcons.includes(v.icon)) return false;
+          if ((usedIcons[v.icon] || 0) >= 2) return false;
+          usedIcons[v.icon] = (usedIcons[v.icon] || 0) + 1;
+          return true;
+        });
+      }
+    });
+
     const sceneAt = (t) => { let i = scenes.length - 1; while (i > 0 && Number(scenes[i].start) > t) i--; return i; };
 
     function draw(t) {
@@ -180,13 +214,13 @@ function drawLegacyProp(ctx, scene, t) {
       drawTornPaperSubtitle(ctx, sc.words || [], t, W, 1560);
       drawProgressBar(ctx, t, dur, W, H);
 
-      const fade = Math.min(clamp(t / 0.2), clamp((dur - t) / 0.3));
-      if (fade < 1) { ctx.fillStyle = '#000'; ctx.globalAlpha = 1 - fade; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+      // tanpa fade hitam di awal/akhir: video lebih enak di-loop
     }
 
     OP.script = script;
     OP.duration = () => dur;
     OP.draw = draw;
+    OP.debug = () => scenes.map((sc, i) => ({ i, theme: sc.backdrop_theme, transition: sc.transition || 'cut', icons: (sc.visuals || []).map((v) => v.icon) }));
     OP.frame = (t, q = 0.92) => { draw(t); return cv.toDataURL('image/jpeg', q); };
     OP.shots = () => scenes.map((s, i) => ({ id: s.id || `shot_${i + 1}`, at: +Number(s.start).toFixed(3), end: +Number(s.end).toFixed(3), note: s.visual_plan || '' }));
     OP.captions = () => scenes.map((s) => ({ s: +Number(s.start).toFixed(3), e: +Number(s.end).toFixed(3), text: String(s.narration || '') }));
