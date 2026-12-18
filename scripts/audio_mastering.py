@@ -367,6 +367,9 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "camera_move": clean_enum(sc.get("camera_move"), ("none", "push_in", "pull_out", "drift_left", "drift_right"), "none"),
                 "transition": clean_enum(sc.get("transition"), ("cut", "flash", "whip", "dip"), "cut"),
                 "punch_keyword": re.sub(r"[^a-z0-9]", "", str(sc.get("punch_keyword") or "").lower()),
+                "action": clean_enum(sc.get("action"), ("none", "walk_right", "walk_left", "bounce", "jump_scare", "door_pass"), "none"),
+                "hook_text": re.sub(r"[*_`#]", "", str(sc.get("hook_text") or "")).strip()[:40],
+                "hook_icon": clean_enum(sc.get("hook_icon"), ICON_NAMES, "question"),
                 "visual_metaphor": str(sc.get("visual_metaphor") or "").strip(),
                 "visuals": clean_visuals(sc.get("visuals")),
             }
