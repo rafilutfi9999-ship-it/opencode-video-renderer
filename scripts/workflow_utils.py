@@ -326,6 +326,9 @@ def lock_script_timings(proj_dir: Path):
             "transition": src_sc.get("transition") or tl.get("transition", "cut"),
             "punch_keyword": src_sc.get("punch_keyword") or tl.get("punch_keyword", ""),
             "visual_metaphor": src_sc.get("visual_metaphor") or tl.get("visual_metaphor", ""),
+            "action": src_sc.get("action") or tl.get("action", "none"),
+            "hook_text": src_sc.get("hook_text") or tl.get("hook_text", ""),
+            "hook_icon": src_sc.get("hook_icon") or tl.get("hook_icon", "question"),
             "visuals": src_sc.get("visuals") or tl.get("visuals", []),
         })
 
