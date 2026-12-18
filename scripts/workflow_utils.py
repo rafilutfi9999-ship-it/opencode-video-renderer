@@ -202,6 +202,39 @@ def ensure_voice_mix(proj_dir_str: str):
     print(f"[ensure-voice-mix] Audio final terverifikasi ({_get_mean_volume_db(out_mp3)} dB).")
 
 
+def repair_truncated_json(raw: str):
+    """Coba menutup JSON yang terpotong (string/kurung belum tertutup). Kembalikan (data, berhasil)."""
+    stack, in_str, esc = [], False, False
+    for ch in raw:
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "{[":
+            stack.append("}" if ch == "{" else "]")
+        elif ch in "}]" and stack:
+            stack.pop()
+    fixed = raw
+    if in_str:
+        fixed += '"'
+    fixed = fixed.rstrip()
+    while fixed.endswith(","):
+        fixed = fixed[:-1].rstrip()
+    if fixed.endswith(":"):
+        fixed += " null"
+    fixed += "".join(reversed(stack))
+    try:
+        return json.loads(fixed), True
+    except Exception:
+        return None, False
+
+
 def normalize_script(out_path: str):
     raw = os.environ.get("RAW_SCRIPT_TEXT", "").strip()
     try:
@@ -217,10 +250,19 @@ def normalize_script(out_path: str):
         try:
             data = json.loads(raw)
         except Exception as exc:
-            raise ValueError(
-                f"ERROR: JSON Storyboard terpotong di tengah jalan ({exc})! "
-                "Pastikan Thinking Budget = 0 dan Maximum Number of Tokens = 8192 di node Sutradara Storyboard."
-            ) from exc
+            data, ok = repair_truncated_json(raw)
+            scenes_ok = ok and isinstance(data, dict) and isinstance(data.get("scenes"), list) and len(data["scenes"]) >= 7
+            if not scenes_ok:
+                raise ValueError(
+                    f"ERROR: JSON Storyboard terpotong di tengah jalan ({exc})! "
+                    "Pastikan Thinking Budget = 0 dan Maximum Number of Tokens = 16384 di node Sutradara Storyboard."
+                ) from exc
+            dropped = data["scenes"].pop()  # adegan terakhir hampir pasti tidak utuh
+            print(
+                "PERINGATAN: JSON Storyboard terpotong, berhasil diperbaiki otomatis dan adegan terakhir "
+                f"yang tidak utuh dibuang ({str(dropped.get('narration', ''))[:40]!r}). "
+                "Naikkan Maximum Number of Tokens di node Sutradara agar naskah utuh."
+            )
 
         if isinstance(data, dict) and isinstance(data.get("scenes"), list):
             if len(data["scenes"]) < 6:
