@@ -29,7 +29,7 @@ function propProgress(scene, t) {
 function drawLegacyProp(ctx, scene, t) {
   const p = propProgress(scene, t);
   const d = scene.diagram_data || {};
-  const dt = scene.diagram_type, pt = scene.prop_type, txt = String(scene.prop_text || '').replace(/[*_`#]/g, '').slice(0, 12);
+  const dt = scene.diagram_type, pt = scene.prop_type, txt = String(scene.prop_text || '').replace(/[*_`#]/g, '').slice(0, 16);
   if (dt && dt !== 'none') {
     if (dt === 'grid_wall') drawGridWall(ctx, d.label, d.count, p, d.color);
     else if (dt === 'counter') drawAnimatedCounter(ctx, d.start, d.end, d.unit, d.stack, p);
@@ -80,7 +80,7 @@ function drawLegacyProp(ctx, scene, t) {
         heldItem: B.heldItem || 'none', words: sc.words || [], focusActor: sc.focus_actor || 'auto', enterFrom: sc.enter_from || 'none',
       });
       drawSceneVisuals(ctx, sc, t);
-      drawLegacyProp(ctx, sc, t);
+      if (!Array.isArray(sc.visuals) || sc.visuals.length === 0) drawLegacyProp(ctx, sc, t);
       drawSceneTransition(ctx, sc.transition || 'cut', t, Number(sc.start || 0), W, H);
       ctx.restore();
 
