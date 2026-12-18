@@ -11,6 +11,93 @@ const OP = (window.OP = { ready: false });
 // peta sfx_cue -> tipe cue yang dikenal tools/mix.py
 const CUE_MAP = { whoosh: 'whoosh', pop: 'pop', boom: 'slam', tick: 'tock', stamp: 'stamp', ding: 'ding', coin: 'sparkle', lock: 'tock' };
 
+
+const lerp = (a, b, k) => a + (b - a) * k;
+const easeIO = (k) => k * k * (3 - 2 * k);
+const ACTIONS = ['none', 'walk_right', 'walk_left', 'bounce', 'jump_scare', 'door_pass'];
+
+// Gerak tubuh Si Chibi (hanya saat actor_role = "main"). Mengembalikan offset posisi x dan y.
+function actionPose(sc, t, punchAt) {
+  const act = ACTIONS.includes(sc.action) ? sc.action : 'none';
+  if (act === 'none' || (sc.actor_role && sc.actor_role !== 'main')) return { x: 540, y: 1090, door: null };
+  const st = Number(sc.start || 0), en = Number(sc.end || st + 4);
+  const p = clamp((t - st) / Math.max(0.5, en - st));
+  let x = 540, y = 1090, door = null;
+  if (act === 'walk_right' || act === 'walk_left') {
+    const a = act === 'walk_right' ? 250 : 830, b = act === 'walk_right' ? 830 : 250;
+    x = lerp(a, b, easeIO(clamp(p / 0.9)));
+    y -= p < 0.9 ? Math.abs(Math.sin(t * 9)) * 16 : 0;
+  } else if (act === 'bounce') {
+    y -= Math.abs(Math.sin(t * 6)) * 34;
+  } else if (act === 'jump_scare') {
+    if (punchAt >= 0 && t >= punchAt) { const d = Math.min(0.55, t - punchAt) / 0.55; y -= Math.sin(d * Math.PI) * 150; }
+  } else if (act === 'door_pass') {
+    // jalan dari kiri, berhenti sebentar di depan pintu, lalu lanjut ke kanan
+    let k;
+    if (p < 0.35) k = lerp(0, 0.45, easeIO(p / 0.35));
+    else if (p < 0.55) k = 0.45 + (p - 0.35) * 0.1;
+    else k = 0.47 + 0.53 * easeIO((p - 0.55) / 0.45);
+    x = lerp(230, 850, k);
+    const walking = p < 0.35 || p > 0.55;
+    y -= walking ? Math.abs(Math.sin(t * 9)) * 14 : 0;
+    door = { x: 540, open: Math.abs(x - 540) < 120 ? 1 : 0, pause: p >= 0.35 && p <= 0.55 };
+  }
+  return { x, y, door };
+}
+
+function drawDoor(ctx, d, t) {
+  const w = 200, h = 430, bottom = 1290, top = bottom - h, x0 = d.x - w / 2;
+  ctx.save();
+  rr(ctx, x0 - 14, top - 14, w + 28, h + 14, 10); ctx.fillStyle = '#5D4037'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+  if (d.open) {
+    ctx.fillStyle = '#1B1426'; ctx.fillRect(x0, top, w, h);
+    ctx.fillStyle = '#FFE082'; ctx.globalAlpha = 0.35; ctx.fillRect(x0 + 10, top + 10, w - 20, h - 20); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.moveTo(x0, top); ctx.lineTo(x0 + 46, top + 22); ctx.lineTo(x0 + 46, bottom - 22); ctx.lineTo(x0, bottom); ctx.closePath();
+    ctx.fillStyle = '#8D6E63'; ctx.fill(); ctx.lineWidth = 6; ctx.stroke();
+  } else {
+    rr(ctx, x0, top, w, h, 6); ctx.fillStyle = '#8D6E63'; ctx.fill(); ctx.lineWidth = 6; ctx.stroke();
+    rr(ctx, x0 + 22, top + 28, w - 44, 150, 6); ctx.fillStyle = '#A1887F'; ctx.fill(); ctx.lineWidth = 5; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x0 + w - 28, top + h * 0.55, 11, 0, Math.PI * 2); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 5; ctx.stroke();
+  }
+  ctx.restore();
+}
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+}
+
+// Kartu HOOK di 2,3 detik pertama: pertanyaan besar + ikon besar, menimpa adegan pertama.
+const HOOK_DUR = 2.3;
+function drawHookCard(ctx, sc, t) {
+  const text = String(sc.hook_text || '').replace(/[*_`#]/g, '').trim().toUpperCase().slice(0, 40);
+  if (!text || t >= HOOK_DUR) return;
+  const p = clamp(t / 0.35), fadeOut = clamp((HOOK_DUR - t) / 0.3);
+  ctx.save();
+  ctx.globalAlpha = 0.62 * fadeOut; ctx.fillStyle = '#1B1426'; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = fadeOut;
+  const icon = (typeof ICON_NAMES !== 'undefined' && ICON_NAMES.includes(sc.hook_icon)) ? sc.hook_icon : 'question';
+  const pulse = 1 + Math.sin(t * 7) * 0.03;
+  ctx.beginPath(); ctx.arc(540, 640, 270 * Math.max(0.2, Math.min(1.05, p)) * pulse, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 12; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+  drawIconAnim(ctx, icon, 540, 640, 400 * pulse, 'pop', t, p, { shadow: false });
+  // teks: dibungkus maksimal 2 baris, font menyesuaikan lebar
+  const words = text.split(/\s+/); let lines = [text];
+  if (text.length > 18 && words.length > 1) {
+    let best = 0, diff = 1e9, acc = 0; const tot = text.length;
+    words.forEach((w, i) => { acc += w.length + 1; if (i < words.length - 1 && Math.abs(tot / 2 - acc) < diff) { diff = Math.abs(tot / 2 - acc); best = i; } });
+    lines = [words.slice(0, best + 1).join(' '), words.slice(best + 1).join(' ')];
+  }
+  let fsz = 84; ctx.font = `900 ${fsz}px "Arial Black", Arial, sans-serif`;
+  while (fsz > 44 && Math.max(...lines.map((l) => ctx.measureText(l).width)) > 900) { fsz -= 4; ctx.font = `900 ${fsz}px "Arial Black", Arial, sans-serif`; }
+  const lh = fsz * 1.2, boxH = lines.length * lh + 50, boxW = Math.min(1000, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 80);
+  const by = 1010 + (1 - p) * 60;
+  rr(ctx, 540 - boxW / 2, by, boxW, boxH, 28); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 9; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+  ctx.fillStyle = '#1B1426'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => ctx.fillText(l, 540, by + 25 + lh * (i + 0.5)));
+  ctx.restore();
+}
+
 function wordStart(scene, keyword) {
   const kw = norm(keyword);
   if (!kw) return -1;
@@ -61,6 +148,7 @@ function drawLegacyProp(ctx, scene, t) {
       const i = sceneAt(t), sc = scenes[i];
       const B = resolveBeat(sc, t);
       const P = wordStart(sc, sc.punch_keyword);
+      const AP = actionPose(sc, t, P);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, W, H);
 
@@ -68,8 +156,9 @@ function drawLegacyProp(ctx, scene, t) {
       ctx.save();
       ctx.translate(540, 0); ctx.scale(1.12, 1.12); ctx.translate(-540, 0);
       drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
+      if (AP.door) drawDoor(ctx, AP.door, t);
       drawChibiCharacter(ctx, {
-        x: 540, y: 1090, scale: 1.18, t,
+        x: AP.x, y: AP.y, scale: 1.18, t,
         sceneIndex: i, sceneStart: Number(sc.start || 0), sceneEnd: Number(sc.end || (Number(sc.start || 0) + 4)),
         prevCameraAngle: i > 0 ? (scenes[i - 1].camera_angle || 'medium_shot') : null,
         cameraAngle: B.cameraAngle || 'medium_shot', cameraMove: sc.camera_move || 'none',
@@ -84,7 +173,9 @@ function drawLegacyProp(ctx, scene, t) {
       drawSceneTransition(ctx, sc.transition || 'cut', t, Number(sc.start || 0), W, H);
       ctx.restore();
 
-      // lapisan UI: subtitle + progress (tidak ikut diperbesar)
+      // lapisan UI: kartu hook + subtitle + progress (tidak ikut diperbesar)
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+      if (i === 0) drawHookCard(ctx, sc, t);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       drawTornPaperSubtitle(ctx, sc.words || [], t, W, 1560);
       drawProgressBar(ctx, t, dur, W, H);
@@ -103,6 +194,9 @@ function drawLegacyProp(ctx, scene, t) {
       const out = [];
       scenes.forEach((s, i) => {
         const st = Number(s.start || 0);
+        if (i === 0 && s.hook_text) out.push({ t: 0.05, type: 'slam', gain: 0.7 });
+        if (s.action === 'walk_right' || s.action === 'walk_left' || s.action === 'door_pass') out.push({ t: +(st + 0.1).toFixed(3), type: 'whoosh', gain: 0.4 });
+        if (s.action === 'jump_scare') { const j = wordStart(s, s.punch_keyword); if (j >= 0) out.push({ t: +j.toFixed(3), type: 'boing', gain: 0.65 }); }
         if (i > 0 && s.transition && s.transition !== 'cut') out.push({ t: +(st + 0.02).toFixed(3), type: s.transition === 'flash' ? 'sparkle' : 'whoosh', gain: 0.55 });
         const type = CUE_MAP[String(s.sfx_cue || 'none').toLowerCase()];
         if (type) {
