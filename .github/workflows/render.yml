@@ -174,7 +174,7 @@ jobs:
           if [ -n "$AUDIO_SRC" ] && [ -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
             echo "Menempelkan audio terverifikasi ($AUDIO_SRC) ke video_final.mp4..."
             ffmpeg -y -i "$GITHUB_WORKSPACE/video_final.mp4" -i "$AUDIO_SRC" \
-              -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest \
+              -map 0:v:0 -map 1:a:0 -c:v copy -af "loudnorm=I=-14:TP=-1.5:LRA=11" -c:a aac -b:a 192k -shortest \
               "$GITHUB_WORKSPACE/video_final_muxed.mp4" && \
               mv -f "$GITHUB_WORKSPACE/video_final_muxed.mp4" "$GITHUB_WORKSPACE/video_final.mp4"
           fi
