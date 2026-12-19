@@ -29,7 +29,7 @@ function actionPose(sc, t, punchAt) {
     y -= p < 0.9 ? Math.abs(Math.sin(t * 9)) * 16 : 0;
   } else if (act === 'run_right' || act === 'run_left') {
     const dir = act === 'run_right' ? 1 : -1;
-    x = lerp(dir > 0 ? 160 : 920, dir > 0 ? 920 : 160, easeIO(clamp(p / 0.85)));
+    x = lerp(dir > 0 ? 230 : 850, dir > 0 ? 850 : 230, easeIO(clamp(p / 0.85)));
     y -= p < 0.85 ? Math.abs(Math.sin(t * 15)) * 30 : 0;
     rot = p < 0.85 ? 0.16 * dir : 0;
   } else if (act === 'fall') {
@@ -86,7 +86,7 @@ function drawHookCard(ctx, sc, t) {
   if (!text || t >= HOOK_DUR) return;
   const p = clamp(t / 0.35), fadeOut = clamp((HOOK_DUR - t) / 0.3);
   ctx.save();
-  ctx.globalAlpha = 0.45 * fadeOut; ctx.fillStyle = '#1B1426'; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 0.28 * fadeOut; ctx.fillStyle = '#1B1426'; ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = fadeOut;
   const icon = (typeof ICON_NAMES !== 'undefined' && ICON_NAMES.includes(sc.hook_icon)) ? sc.hook_icon : 'question';
   const pulse = 1 + Math.sin(t * 7) * 0.03;
