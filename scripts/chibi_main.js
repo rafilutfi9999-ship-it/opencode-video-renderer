@@ -156,8 +156,8 @@ function drawLegacyProp(ctx, scene, t) {
 
     // ---- variasi otomatis: backdrop tidak boleh sama 3x berturut-turut, ikon tidak boleh diulang ----
     const GROUPS = [
-      ['bedroom', 'cafe_room', 'office_room', 'classroom', 'restaurant_room'],
-      ['street_road', 'day_city', 'sunset_city', 'night_city', 'teras_kos'],
+      ['bedroom', 'cafe_room', 'office_room', 'classroom', 'restaurant_room', 'mall', 'bathroom', 'angkot_inside'],
+      ['street_road', 'day_city', 'sunset_city', 'night_city', 'teras_kos', 'parking_lot', 'campus'],
       ['spotlight_stage'],
     ];
     const groupOf = (th) => GROUPS.find((g) => g.includes(th)) || GROUPS[0];
