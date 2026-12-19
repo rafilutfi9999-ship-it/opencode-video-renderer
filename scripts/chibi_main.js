@@ -14,19 +14,31 @@ const CUE_MAP = { whoosh: 'whoosh', pop: 'pop', boom: 'slam', tick: 'tock', stam
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const easeIO = (k) => k * k * (3 - 2 * k);
-const ACTIONS = ['none', 'walk_right', 'walk_left', 'bounce', 'jump_scare', 'door_pass'];
+const ACTIONS = ['none', 'walk_right', 'walk_left', 'bounce', 'jump_scare', 'door_pass', 'run_right', 'run_left', 'fall', 'shake_head'];
 
 // Gerak tubuh Si Chibi (hanya saat actor_role = "main"). Mengembalikan offset posisi x dan y.
 function actionPose(sc, t, punchAt) {
   const act = ACTIONS.includes(sc.action) ? sc.action : 'none';
-  if (act === 'none' || (sc.actor_role && sc.actor_role !== 'main')) return { x: 540, y: 1090, door: null };
+  if (act === 'none' || (sc.actor_role && sc.actor_role !== 'main')) return { x: 540, y: 1090, door: null, rot: 0 };
   const st = Number(sc.start || 0), en = Number(sc.end || st + 4);
   const p = clamp((t - st) / Math.max(0.5, en - st));
-  let x = 540, y = 1090, door = null;
+  let x = 540, y = 1090, door = null, rot = 0;
   if (act === 'walk_right' || act === 'walk_left') {
     const a = act === 'walk_right' ? 250 : 830, b = act === 'walk_right' ? 830 : 250;
     x = lerp(a, b, easeIO(clamp(p / 0.9)));
     y -= p < 0.9 ? Math.abs(Math.sin(t * 9)) * 16 : 0;
+  } else if (act === 'run_right' || act === 'run_left') {
+    const dir = act === 'run_right' ? 1 : -1;
+    x = lerp(dir > 0 ? 160 : 920, dir > 0 ? 920 : 160, easeIO(clamp(p / 0.85)));
+    y -= p < 0.85 ? Math.abs(Math.sin(t * 15)) * 30 : 0;
+    rot = p < 0.85 ? 0.16 * dir : 0;
+  } else if (act === 'fall') {
+    const f = punchAt >= 0 ? clamp((t - punchAt) / 0.4) : clamp((p - 0.4) / 0.3);
+    const bounce = f >= 1 ? Math.max(0, Math.sin((t - (punchAt >= 0 ? punchAt + 0.4 : st + (en - st) * 0.7)) * 14)) * 14 * Math.exp(-(t - (punchAt >= 0 ? punchAt + 0.4 : st + (en - st) * 0.7)) * 4) : 0;
+    rot = f * 1.45; x += f * 70; y += f * 120 - bounce;
+  } else if (act === 'shake_head') {
+    x += Math.sin(t * 16) * 14 * (p < 0.6 ? 1 : Math.max(0, 1 - (p - 0.6) / 0.2));
+    rot = Math.sin(t * 16) * 0.05;
   } else if (act === 'bounce') {
     y -= Math.abs(Math.sin(t * 6)) * 34;
   } else if (act === 'jump_scare') {
@@ -42,7 +54,7 @@ function actionPose(sc, t, punchAt) {
     y -= walking ? Math.abs(Math.sin(t * 9)) * 14 : 0;
     door = { x: 540, open: Math.abs(x - 540) < 120 ? 1 : 0, pause: p >= 0.35 && p <= 0.55 };
   }
-  return { x, y, door };
+  return { x, y, door, rot };
 }
 
 function drawDoor(ctx, d, t) {
@@ -194,7 +206,7 @@ function drawLegacyProp(ctx, scene, t) {
       drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
       if (AP.door) drawDoor(ctx, AP.door, t);
       drawChibiCharacter(ctx, {
-        x: AP.x, y: AP.y, scale: 1.18, t,
+        x: AP.x, y: AP.y, rot: AP.rot || 0, scale: 1.18, t,
         sceneIndex: i, sceneStart: Number(sc.start || 0), sceneEnd: Number(sc.end || (Number(sc.start || 0) + 4)),
         prevCameraAngle: i > 0 ? (scenes[i - 1].camera_angle || 'medium_shot') : null,
         cameraAngle: B.cameraAngle || 'medium_shot', cameraMove: sc.camera_move || 'none',
@@ -207,7 +219,7 @@ function drawLegacyProp(ctx, scene, t) {
       // selama kartu hook tampil, visual adegan 1 disembunyikan agar layar tidak menumpuk
       const hookOn = i === 0 && sc.hook_text && t < HOOK_DUR;
       if (!hookOn) drawSceneVisuals(ctx, sc, t);
-      if (!Array.isArray(sc.visuals) || sc.visuals.length === 0) drawLegacyProp(ctx, sc, t);
+      if ((!Array.isArray(sc.visuals) || sc.visuals.length === 0) && !(Array.isArray(sc.chat) && sc.chat.length)) drawLegacyProp(ctx, sc, t);
       drawSceneTransition(ctx, sc.transition || 'cut', t, Number(sc.start || 0), W, H);
       ctx.restore();
 
@@ -234,6 +246,10 @@ function drawLegacyProp(ctx, scene, t) {
         const st = Number(s.start || 0);
         if (i === 0 && s.hook_text) out.push({ t: 0.05, type: 'slam', gain: 0.7 });
         if (s.action === 'walk_right' || s.action === 'walk_left' || s.action === 'door_pass') out.push({ t: +(st + 0.1).toFixed(3), type: 'whoosh', gain: 0.4 });
+        if (s.action === 'run_right' || s.action === 'run_left') out.push({ t: +(st + 0.05).toFixed(3), type: 'zip', gain: 0.5 });
+        if (s.action === 'fall') { const j = wordStart(s, s.punch_keyword); const ft = j >= 0 ? j + 0.4 : st + (Number(s.end || st + 4) - st) * 0.7; out.push({ t: +ft.toFixed(3), type: 'thud', gain: 0.75 }); }
+        if (Array.isArray(s.chat)) s.chat.forEach((m, mi) => { if (m && m.from !== 'me') out.push({ t: +(st + 0.15 + mi * 0.5).toFixed(3), type: 'pop', gain: 0.35 }); });
+        (s.visuals || []).forEach((v) => { if (v && v.anim === 'slam') out.push({ t: +(st + 0.3).toFixed(3), type: 'slam', gain: 0.5 }); });
         if (s.action === 'jump_scare') { const j = wordStart(s, s.punch_keyword); if (j >= 0) out.push({ t: +j.toFixed(3), type: 'boing', gain: 0.65 }); }
         if (i > 0 && s.transition && s.transition !== 'cut') out.push({ t: +(st + 0.02).toFixed(3), type: s.transition === 'flash' ? 'sparkle' : 'whoosh', gain: 0.55 });
         const type = CUE_MAP[String(s.sfx_cue || 'none').toLowerCase()];
