@@ -421,7 +421,7 @@ ICON_NAMES = (
     "question exclaim check cross star fire bolt scale magnifier brain eye spotlight mirror mask money coin wallet "
     "cart gift receipt chart_up chart_down trophy crown flag shield lock key heart broken_heart smile sad shock "
     "thumbs_up thumbs_down crowd person zzz sweat coffee book pencil shirt stain es_teh motor house cloud_rain sun "
-    "moon arrow_up arrow_down arrow_right rocket bomb puzzle pin hand_point"
+    "moon arrow_up arrow_down arrow_right rocket bomb puzzle pin hand_point helmet map spray bed shower car bus traffic"
 ).split()
 SLOT_NAMES = ("top_center", "top_left", "top_right", "mid_left", "mid_right", "high_center", "above_head", "near_left", "near_right")
 ICON_ANIMS = ("none", "pop", "wobble", "pulse", "shake", "float", "spin", "drop", "slide_in", "slam", "fly_away", "heartbeat", "orbit")
