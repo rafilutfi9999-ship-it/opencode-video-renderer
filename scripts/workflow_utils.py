@@ -250,12 +250,21 @@ def normalize_script(out_path: str):
         try:
             data = json.loads(raw)
         except Exception as exc:
+            head = raw.lstrip()[:300].replace("\n", " ")
+            if "[SCENE_" in raw[:400] or raw.lstrip().startswith("[VISUAL_"):
+                raise ValueError(
+                    "ERROR: Yang diterima GitHub adalah naskah Penulis Skenario ([SCENE_X]), BUKAN JSON dari Sutradara Storyboard. "
+                    "Cek di n8n: (1) node Sutradara Storyboard harus berisi prompt Sutradara v4.4 (bukan prompt Penulis), "
+                    "(2) node HTTP Request ke GitHub harus mengirim output node Sutradara, bukan output Penulis. "
+                    f"Awal teks yang diterima: {head!r}"
+                ) from exc
             data, ok = repair_truncated_json(raw)
             scenes_ok = ok and isinstance(data, dict) and isinstance(data.get("scenes"), list) and len(data["scenes"]) >= 7
             if not scenes_ok:
                 raise ValueError(
                     f"ERROR: JSON Storyboard terpotong di tengah jalan ({exc})! "
-                    "Pastikan Thinking Budget = 0 dan Maximum Number of Tokens = 16384 di node Sutradara Storyboard."
+                    "Pastikan Thinking Budget = 0 dan Maximum Number of Tokens = 16384 di node Sutradara Storyboard. "
+                    f"Awal teks yang diterima: {head!r}"
                 ) from exc
             dropped = data["scenes"].pop()  # adegan terakhir hampir pasti tidak utuh
             print(
