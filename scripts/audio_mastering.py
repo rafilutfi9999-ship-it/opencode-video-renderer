@@ -108,6 +108,13 @@ VALID_EXPRESSIONS = {
     "dollar",
     "eyes_closed",
     "sweat_smile",
+    "confused",
+    "sleepy",
+    "shy",
+    "relieved",
+    "cry",
+    "laugh",
+    "smug",
 }
 VALID_POSES = {
     "idle",
@@ -119,6 +126,12 @@ VALID_POSES = {
     "celebrate",
     "pray",
     "offer",
+    "facepalm",
+    "cover_face",
+    "shrug",
+    "slump",
+    "laugh_hold",
+    "typing",
 }
 VALID_VISUAL_EFFECTS = {
     "none",
@@ -367,11 +380,13 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "camera_move": clean_enum(sc.get("camera_move"), ("none", "push_in", "pull_out", "drift_left", "drift_right"), "none"),
                 "transition": clean_enum(sc.get("transition"), ("cut", "flash", "whip", "dip"), "cut"),
                 "punch_keyword": re.sub(r"[^a-z0-9]", "", str(sc.get("punch_keyword") or "").lower()),
-                "action": clean_enum(sc.get("action"), ("none", "walk_right", "walk_left", "bounce", "jump_scare", "door_pass"), "none"),
+                "action": clean_enum(sc.get("action"), ("none", "walk_right", "walk_left", "bounce", "jump_scare", "door_pass", "run_right", "run_left", "fall", "shake_head"), "none"),
                 "hook_text": re.sub(r"[*_`#]", "", str(sc.get("hook_text") or "")).strip()[:40],
                 "hook_icon": clean_enum(sc.get("hook_icon"), ICON_NAMES, "question"),
                 "visual_metaphor": str(sc.get("visual_metaphor") or "").strip(),
                 "visuals": clean_visuals(sc.get("visuals")),
+                "chat": clean_chat(sc.get("chat")),
+                "chat_title": re.sub(r"[*_`#]", "", str(sc.get("chat_title") or "")).strip()[:24],
             }
         )
 
@@ -408,8 +423,8 @@ ICON_NAMES = (
     "thumbs_up thumbs_down crowd person zzz sweat coffee book pencil shirt stain es_teh motor house cloud_rain sun "
     "moon arrow_up arrow_down arrow_right rocket bomb puzzle pin hand_point"
 ).split()
-SLOT_NAMES = ("top_center", "top_left", "top_right", "mid_left", "mid_right", "high_center")
-ICON_ANIMS = ("none", "pop", "wobble", "pulse", "shake", "float", "spin")
+SLOT_NAMES = ("top_center", "top_left", "top_right", "mid_left", "mid_right", "high_center", "above_head", "near_left", "near_right")
+ICON_ANIMS = ("none", "pop", "wobble", "pulse", "shake", "float", "spin", "drop", "slide_in", "slam", "fly_away", "heartbeat", "orbit")
 
 
 def clean_visuals(raw, limit=3):
@@ -436,6 +451,31 @@ def clean_visuals(raw, limit=3):
             item["at"] = max(0.0, min(0.95, float(v["at"])))
         if isinstance(v.get("scale"), (int, float)):
             item["scale"] = max(0.5, min(1.4, float(v["scale"])))
+        out.append(item)
+    return out
+
+
+def clean_chat(raw, limit=4):
+    """v5: pesan chat bergaya WhatsApp per adegan."""
+    out = []
+    if not isinstance(raw, list):
+        return out
+    for m in raw[:limit]:
+        if not isinstance(m, dict):
+            continue
+        text = re.sub(r"[*_`#]", "", str(m.get("text") or "")).strip()[:70]
+        if not text:
+            continue
+        item = {
+            "from": "me" if str(m.get("from") or "").lower() == "me" else "other",
+            "name": re.sub(r"[*_`#]", "", str(m.get("name") or "")).strip()[:14],
+            "text": text,
+        }
+        word = re.sub(r"[^a-z0-9]", "", str(m.get("word") or "").lower())
+        if word:
+            item["word"] = word
+        elif isinstance(m.get("at"), (int, float)):
+            item["at"] = max(0.0, min(0.95, float(m["at"])))
         out.append(item)
     return out
 
