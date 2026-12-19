@@ -2052,9 +2052,15 @@
     const talkNod = speakingNow ? Math.sin(t * 18) * 3.5 : Math.sin(t * 3 + blinkPhase) * 1.2;
     const bodyLean = expression === 'panic' || expression === 'shock'
       ? Math.sin(t * 16) * 0.03
-      : pose === 'pray'
-        ? 0.04 * facing
-        : 0;
+      : (expression === 'laugh' || pose === 'laugh_hold')
+        ? Math.sin(t * 22) * 0.035
+        : expression === 'cry'
+          ? Math.sin(t * 14) * 0.02
+          : pose === 'slump'
+            ? 0.09 * facing
+            : pose === 'pray'
+              ? 0.04 * facing
+              : 0;
 
     // Kedip mata otomatis deterministik setiap ~3.2 detik
     const blinkCycle = (t + blinkPhase) % 3.2;
@@ -2179,6 +2185,29 @@
     } else if (effectivePose === 'crossed') {
       drawArm(-1, -0.85, -0.9);
       drawArm(1, 0.85, 0.9);
+    } else if (effectivePose === 'facepalm') {
+      drawArm(-1, 0.32, 0.15);
+      drawArm(1, -2.1, -0.5);
+    } else if (effectivePose === 'cover_face') {
+      drawArm(-1, 2.2, 0.5);
+      drawArm(1, -2.2, -0.5);
+    } else if (effectivePose === 'shrug') {
+      drawArm(-1, 1.25, 0.8);
+      drawArm(1, -1.25 + Math.sin(t * 5) * 0.05, -0.8);
+    } else if (effectivePose === 'slump') {
+      drawArm(-1, 0.06, 0);
+      drawArm(1, -0.06, 0);
+    } else if (effectivePose === 'laugh_hold') {
+      drawArm(-1, -0.55, -0.85);
+      drawArm(1, 0.55, 0.85);
+    } else if (effectivePose === 'typing') {
+      drawArm(-1, -0.62 + Math.sin(t * 12) * 0.03, -1.0);
+      drawArm(1, 0.62 - Math.sin(t * 12 + 1) * 0.03, 1.0);
+      ctx.save(); ctx.translate(0, 88); ctx.rotate(-0.08);
+      ctx.fillStyle = '#263238'; ctx.lineWidth = 5; roundRectPath(ctx, -30, -46, 60, 92, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4FC3F7'; roundRectPath(ctx, -23, -36, 46, 68, 6); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(-16, -26 + (t * 20) % 8, 32, 5); ctx.fillRect(-16, -10 + (t * 20) % 8, 24, 5);
+      ctx.restore();
     } else {
       drawArm(-1, 0.32 + Math.sin(t * 3) * 0.05, 0.15);
       drawArm(1, -0.32 - Math.sin(t * 3) * 0.05, -0.15, heldItem);
@@ -2223,11 +2252,17 @@
     const drawEye = (ex) => {
       ctx.save();
       ctx.translate(ex, -8);
-      if (expression === 'eyes_closed' || isBlinking) {
+      if (expression === 'eyes_closed' || expression === 'relieved' || isBlinking) {
         ctx.strokeStyle = INK;
         ctx.lineWidth = 6;
         ctx.beginPath();
         ctx.arc(0, 4, 22, Math.PI * 0.12, Math.PI * 0.88);
+        ctx.stroke();
+      } else if (expression === 'laugh') {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 8, 22, Math.PI * 1.12, Math.PI * 1.88);
         ctx.stroke();
       } else if (expression === 'dollar') {
         ctx.fillStyle = '#2E7D32';
@@ -2253,13 +2288,13 @@
         const pupilR = expression === 'shock' ? 8 : 11;
         ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.arc(localGaze, expression === 'scheming' ? 3 : 0, pupilR, 0, Math.PI * 2);
+        ctx.arc(expression === 'shy' ? -facing * 9 : expression === 'confused' ? facing * 8 : localGaze, (expression === 'scheming' || expression === 'smug' || expression === 'sleepy') ? 3 : expression === 'confused' ? -6 : 0, pupilR, 0, Math.PI * 2);
         ctx.fill();
 
-        if (expression === 'scheming' || expression === 'sweat_smile') {
+        if (expression === 'scheming' || expression === 'sweat_smile' || expression === 'smug' || expression === 'sleepy') {
           ctx.fillStyle = skinColor;
           ctx.beginPath();
-          ctx.arc(0, 0, eyeR, Math.PI, 0);
+          ctx.arc(0, expression === 'sleepy' ? 12 : 0, eyeR, Math.PI, 0);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
@@ -2271,7 +2306,7 @@
     drawEye(-38);
     drawEye(38);
 
-    if (glasses && expression !== 'eyes_closed') {
+    if (glasses && expression !== 'eyes_closed' && expression !== 'relieved' && expression !== 'laugh') {
       ctx.strokeStyle = INK;
       ctx.lineWidth = 4.5;
       ctx.beginPath();
@@ -2291,7 +2326,22 @@
       ctx.moveTo(60, -44);
       ctx.lineTo(20, -32);
       ctx.stroke();
-    } else if (expression === 'sad' || expression === 'panic' || expression === 'sweat_smile' || expression === 'eyes_closed') {
+    } else if (expression === 'confused') {
+      ctx.beginPath();
+      ctx.moveTo(-60, -52); ctx.lineTo(-20, -44);
+      ctx.moveTo(60, -34); ctx.lineTo(20, -46);
+      ctx.stroke();
+    } else if (expression === 'smug') {
+      ctx.beginPath();
+      ctx.moveTo(-58, -34); ctx.lineTo(-20, -36);
+      ctx.moveTo(22, -54); ctx.lineTo(60, -62);
+      ctx.stroke();
+    } else if (expression === 'sleepy') {
+      ctx.beginPath();
+      ctx.moveTo(-58, -30); ctx.lineTo(-20, -32);
+      ctx.moveTo(58, -30); ctx.lineTo(20, -32);
+      ctx.stroke();
+    } else if (expression === 'sad' || expression === 'cry' || expression === 'shy' || expression === 'panic' || expression === 'sweat_smile' || expression === 'eyes_closed') {
       ctx.beginPath();
       ctx.moveTo(-60, -32);
       ctx.lineTo(-22, -45);
@@ -2329,7 +2379,39 @@
 
     const speakOpen = speakingNow ? Math.abs(Math.sin(t * 20)) : 0;
     ctx.lineWidth = 4.5;
-    if (expression === 'shock' || expression === 'panic') {
+    if (expression === 'laugh') {
+      ctx.fillStyle = '#B71C1C';
+      ctx.beginPath();
+      ctx.ellipse(0, 50, 30, 20 + Math.abs(Math.sin(t * 22)) * 10, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FF8A80';
+      ctx.beginPath(); ctx.ellipse(0, 62, 15, 8, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (expression === 'cry') {
+      ctx.fillStyle = '#8E2430';
+      ctx.beginPath();
+      ctx.ellipse(0, 56, 20, 12 + Math.abs(Math.sin(t * 9)) * 6, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (expression === 'confused') {
+      ctx.beginPath();
+      ctx.moveTo(-22, 56);
+      ctx.bezierCurveTo(-10, 46, 2, 66, 14, 54);
+      ctx.bezierCurveTo(20, 50, 24, 56, 26, 58);
+      ctx.stroke();
+    } else if (expression === 'smug') {
+      ctx.beginPath();
+      ctx.moveTo(-14, 54);
+      ctx.quadraticCurveTo(10, 62, 30, 44);
+      ctx.stroke();
+    } else if (expression === 'shy') {
+      ctx.beginPath();
+      ctx.arc(0, 50, 13, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+    } else if (expression === 'sleepy') {
+      ctx.fillStyle = '#8E2430';
+      ctx.beginPath();
+      ctx.ellipse(0, 54, 11 + Math.abs(Math.sin(t * 2)) * 5, 8 + Math.abs(Math.sin(t * 2)) * 9, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (expression === 'shock' || expression === 'panic') {
       ctx.fillStyle = '#8E2430';
       ctx.beginPath();
       ctx.ellipse(0, 52, 17, 18 + speakOpen * 8, 0, 0, Math.PI * 2);
@@ -2369,7 +2451,7 @@
       ctx.stroke();
     }
 
-    if (expression === 'panic' || expression === 'shock' || expression === 'sweat_smile') {
+    if (expression === 'panic' || expression === 'shock' || expression === 'sweat_smile' || expression === 'relieved') {
       ctx.fillStyle = '#4FC3F7';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
@@ -2378,6 +2460,47 @@
       ctx.quadraticCurveTo(68, -34, 82, -55);
       ctx.fill();
       ctx.stroke();
+    }
+
+    // ---- ekspresi/pose tambahan (v5): air mata, tanda tanya, zzz, blush, tangan di wajah ----
+    if (expression === 'cry') {
+      ctx.fillStyle = '#4FC3F7'; ctx.lineWidth = 3.5;
+      [-38, 38].forEach((ex, i) => {
+        const k = ((t * 1.6 + i * 0.4) % 1), ty = 10 + k * 70;
+        ctx.globalAlpha = 1 - k * 0.6;
+        ctx.beginPath(); ctx.moveTo(ex, ty); ctx.quadraticCurveTo(ex + 11, ty + 16, ex, ty + 22); ctx.quadraticCurveTo(ex - 11, ty + 16, ex, ty); ctx.fill(); ctx.stroke();
+        ctx.fillRect(ex - 3, 14, 6, Math.max(0, k * 70 - 2));
+        ctx.globalAlpha = 1;
+      });
+    }
+    if (expression === 'shy') {
+      ctx.fillStyle = 'rgba(239, 83, 80, 0.45)';
+      ctx.beginPath(); ctx.ellipse(-56, 24, 28, 17, 0, 0, Math.PI * 2); ctx.ellipse(56, 24, 28, 17, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    if (expression === 'confused') {
+      ctx.save(); ctx.translate(82, -100 + Math.sin(t * 4) * 5); ctx.rotate(0.2);
+      ctx.fillStyle = INK; ctx.font = '900 70px Arial Black, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 8; ctx.strokeStyle = '#FFFFFF'; ctx.strokeText('?', 0, 0); ctx.fillText('?', 0, 0);
+      ctx.restore(); ctx.strokeStyle = INK;
+    }
+    if (expression === 'sleepy') {
+      ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = '#FFFFFF';
+      [0, 1, 2].forEach((i) => {
+        const k = ((t * 0.7 + i / 3) % 1);
+        ctx.globalAlpha = 1 - k; ctx.font = `900 ${26 + i * 10}px Arial Black, Arial, sans-serif`;
+        ctx.lineWidth = 6; ctx.strokeText('Z', 80 + k * 30, -70 - k * 70); ctx.fillText('Z', 80 + k * 30, -70 - k * 70);
+      });
+      ctx.globalAlpha = 1; ctx.strokeStyle = INK;
+    }
+    if (effectivePose === 'facepalm' || effectivePose === 'cover_face') {
+      const hand = (hx, hy, r) => {
+        ctx.fillStyle = skinColor; ctx.lineWidth = 5; ctx.strokeStyle = INK;
+        ctx.beginPath(); ctx.ellipse(hx, hy, r, r * 1.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 3.5; ctx.beginPath();
+        for (let f = -1; f <= 1; f++) { ctx.moveTo(hx + f * r * 0.45, hy - r * 0.2); ctx.lineTo(hx + f * r * 0.45, hy - r * 0.95); }
+        ctx.stroke();
+      };
+      if (effectivePose === 'facepalm') hand(0, -12, 46); else { hand(-48, 6, 34); hand(48, 6, 34); }
     }
 
     if (hat === 'fedora') {
@@ -2469,6 +2592,7 @@
       prevCameraAngle = null,
       punchAt = -1,
       shakeAt = -1,
+      rot: actRot = 0,
       t = 0,
     } = opts;
 
@@ -2477,7 +2601,7 @@
     const durScene = Math.max(0.5, Number(sceneEnd != null ? sceneEnd : sceneStart + 4) - Number(sceneStart || 0));
     const mv = getCameraMove(cameraMove, elapsed / durScene);
     const pn = getPunch(t, punchAt);
-    const cam = { scale: cam0.scale * mv.scaleMul * pn, y: cam0.y, rot: cam0.rot };
+    const cam = { scale: cam0.scale * mv.scaleMul * pn, y: cam0.y, rot: cam0.rot + actRot };
     const camDx = mv.dx;
     const speakingNow = isCurrentlySpeaking(words, t, isSpeaking);
     const npcStyle = NPC_PRESETS[npcCostume] || NPC_PRESETS.warga;
@@ -3588,7 +3712,7 @@
   };
 
   const ICON_NAMES = Object.keys(ICONS);
-  const ICON_ANIMS = ['none', 'pop', 'wobble', 'pulse', 'shake', 'float', 'spin'];
+  const ICON_ANIMS = ['none', 'pop', 'wobble', 'pulse', 'shake', 'float', 'spin', 'drop', 'slide_in', 'slam', 'fly_away', 'heartbeat', 'orbit'];
 
   function drawIcon(ctx, name, x, y, size = 200, opts = {}) {
     const fn = ICONS[name];
@@ -3628,6 +3752,9 @@
     mid_left: { x: 200, y: 760, size: 230 },
     mid_right: { x: 880, y: 760, size: 230 },
     high_center: { x: 540, y: 250, size: 250 },
+    above_head: { x: 540, y: 760, size: 210 },
+    near_left: { x: 270, y: 960, size: 200 },
+    near_right: { x: 810, y: 960, size: 200 },
   };
   const SLOT_NAMES = Object.keys(SLOTS);
 
@@ -3660,27 +3787,178 @@
     ctx.restore();
   }
 
+  function easeOutBounce(x) {
+    const n1 = 7.5625, d1 = 2.75;
+    if (x < 1 / d1) return n1 * x * x;
+    if (x < 2 / d1) return n1 * (x -= 1.5 / d1) * x + 0.75;
+    if (x < 2.5 / d1) return n1 * (x -= 2.25 / d1) * x + 0.9375;
+    return n1 * (x -= 2.625 / d1) * x + 0.984375;
+  }
+  const easeOutCubic = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+
+  // gerak ikon: kembalikan offset, skala, rotasi, alpha, dan penanda pop
+  function iconMotion(anim, tl, p, slotX) {
+    const m = { dx: 0, dy: 0, s: 1, rot: 0, a: 1, alive: true };
+    const pop = Math.max(0.001, easeOutBack(Math.min(1, p)));
+    switch (anim) {
+      case 'none': m.s = 1; break;
+      case 'wobble': m.s = pop; m.rot = Math.sin(tl * 7) * 0.12; break;
+      case 'pulse': m.s = pop * (1 + Math.sin(tl * 6) * 0.07); break;
+      case 'shake': m.s = pop; m.dx = Math.sin(tl * 38) * 7; break;
+      case 'float': m.s = pop; m.dy = Math.sin(tl * 3) * 10; break;
+      case 'spin': m.s = pop; m.rot = tl * 2.4; break;
+      case 'heartbeat': m.s = pop * (1 + 0.13 * Math.pow(Math.max(0, Math.sin(tl * 9)), 3)); break;
+      case 'orbit': m.s = pop; m.dx = Math.cos(tl * 3) * 18; m.dy = Math.sin(tl * 3) * 18; break;
+      case 'drop': {
+        const k = Math.min(1, tl / 0.75);
+        m.dy = -(1 - easeOutBounce(k)) * 760; m.s = 1; m.rot = (1 - k) * 0.35;
+        if (k >= 1) m.dy += Math.sin((tl - 0.75) * 3) * 6;
+        break;
+      }
+      case 'slide_in': {
+        const k = easeOutCubic(tl / 0.45), dir = slotX > 540 ? 1 : -1;
+        m.dx = dir * (1 - k) * 720; m.s = 1; m.rot = dir * (1 - k) * 0.4;
+        if (tl > 0.45) m.rot = Math.sin((tl - 0.45) * 6) * 0.05;
+        break;
+      }
+      case 'slam': {
+        const k = Math.min(1, tl / 0.18);
+        m.s = 1 + (1 - k) * 1.5;
+        m.dx = tl > 0.18 ? Math.sin(tl * 55) * 16 * Math.exp(-(tl - 0.18) * 9) : 0;
+        m.dy = tl > 0.18 ? Math.cos(tl * 47) * 8 * Math.exp(-(tl - 0.18) * 9) : 0;
+        m.a = Math.min(1, tl / 0.06);
+        break;
+      }
+      case 'fly_away': {
+        m.s = pop;
+        const t2 = tl - 1.5;
+        if (t2 > 0) {
+          const e = t2 * t2;
+          m.dx = (slotX > 540 ? 1 : -1) * (t2 * 260 + e * 300); m.dy = -(t2 * 420 + e * 500);
+          m.s = Math.max(0.05, 1 - t2 * 0.9); m.rot = t2 * 2.2; m.a = Math.max(0, 1 - t2 * 1.6);
+          if (m.a <= 0) m.alive = false;
+        }
+        break;
+      }
+      default: m.s = pop;
+    }
+    return m;
+  }
+
+  // ledakan garis kecil saat ikon muncul
+  function drawBurst(ctx, x, y, r, tl) {
+    if (tl < 0 || tl > 0.45) return;
+    const k = tl / 0.45;
+    ctx.save();
+    ctx.globalAlpha = 1 - k; ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 + 0.2, r0 = r * (1.05 + k * 0.35), r1 = r0 + 26 * (1 - k) + 8;
+      ctx.beginPath(); ctx.moveTo(x + Math.cos(ang) * r0, y + Math.sin(ang) * r0); ctx.lineTo(x + Math.cos(ang) * r1, y + Math.sin(ang) * r1); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ---- Chat gaya WhatsApp: scene.chat = [{from:'me'|'other', name, text, at | word}] (maks 4 pesan) ----
+  function wrapText(ctx, text, maxW) {
+    const words = String(text).split(/\s+/), lines = []; let cur = '';
+    words.forEach((w) => {
+      const test = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; } else cur = test;
+    });
+    if (cur) lines.push(cur);
+    return lines.slice(0, 3);
+  }
+
+  function drawChat(ctx, scene, t) {
+    const msgs = (Array.isArray(scene.chat) ? scene.chat : []).filter((m) => m && m.text).slice(0, 4);
+    if (!msgs.length) return false;
+    const timed = msgs.map((m, i) => ({ m, at: visualStartTime(m.word || typeof m.at === 'number' ? m : { at: i / Math.max(1, msgs.length) * 0.8 }, scene) }));
+    const first = Math.min(...timed.map((x) => x.at));
+    if (t < first - 0.5) return true;
+    const PX = 80, PW = 920, top = 120;
+    // hitung tinggi tiap pesan
+    ctx.font = '700 38px Arial, sans-serif';
+    const items = timed.map(({ m, at }) => {
+      const lines = wrapText(ctx, String(m.text).replace(/[*_`#]/g, '').slice(0, 70), 560);
+      const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 56;
+      const hasName = m.from !== 'me' && m.name;
+      return { m, at, lines, w, h: lines.length * 48 + 30 + (hasName ? 34 : 0), hasName };
+    });
+    const total = items.reduce((a, it) => a + it.h + 22, 0) + 150;
+    const panelH = Math.min(660, total);
+    ctx.save();
+    const pIn = Math.min(1, Math.max(0, (t - (first - 0.5)) / 0.3));
+    ctx.globalAlpha = pIn; ctx.translate(0, (1 - pIn) * -40);
+    // panel
+    rr(ctx, PX, top, PW, panelH, 40); ctx.fillStyle = '#ECE5DD'; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.save(); ctx.beginPath(); rr(ctx, PX, top, PW, panelH, 40); ctx.clip();
+    ctx.fillStyle = '#075E54'; ctx.fillRect(PX, top, PW, 96);
+    ctx.restore();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = '900 40px Arial, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(scene.chat_title || 'Grup Chat').slice(0, 24), PX + 40, top + 50);
+    // pesan
+    let y = top + 120;
+    items.forEach((it) => {
+      const age = t - it.at;
+      const typingStart = it.at - 0.55;
+      if (t >= typingStart && age < 0 && it.m.from !== 'me') {
+        // indikator mengetik "..."
+        rr(ctx, PX + 30, y, 120, 64, 30); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.stroke();
+        for (let d = 0; d < 3; d++) { circ(ctx, PX + 70 + d * 28, y + 32 + Math.sin(t * 9 + d) * 5, 7); ctx.fillStyle = INK; ctx.fill(); }
+        return;
+      }
+      if (age < 0) return;
+      const k = Math.min(1, age / 0.28), sc2 = easeOutBack(k);
+      const mine = it.m.from === 'me';
+      const bx = mine ? PX + PW - 30 - it.w : PX + 30;
+      ctx.save();
+      ctx.translate(bx + (mine ? it.w : 0), y + it.h); ctx.scale(Math.max(0.01, sc2), Math.max(0.01, sc2)); ctx.translate(-(bx + (mine ? it.w : 0)), -(y + it.h));
+      rr(ctx, bx, y, it.w, it.h, 26); ctx.fillStyle = mine ? '#DCF8C6' : '#FFFFFF'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.stroke();
+      let ty = y + 15;
+      if (it.hasName) { ctx.font = '900 28px Arial, sans-serif'; ctx.fillStyle = '#C2185B'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(String(it.m.name).slice(0, 14), bx + 28, ty + 15); ty += 34; }
+      ctx.font = '700 38px Arial, sans-serif'; ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      it.lines.forEach((l, li) => ctx.fillText(l, bx + 28, ty + 24 + li * 48));
+      ctx.restore();
+      y += it.h + 22;
+    });
+    ctx.restore();
+    return true;
+  }
+
   function drawSceneVisuals(ctx, scene, t) {
+    if (drawChat(ctx, scene, t)) return;
     const list = Array.isArray(scene.visuals) ? scene.visuals.slice(0, 3) : [];
     list.forEach((v, i) => {
       if (!v || !ICONS[v.icon]) return;
       const slot = SLOTS[v.slot] || SLOTS[['top_center', 'top_left', 'top_right'][i]];
       const at = visualStartTime(v, scene);
       if (t < at) return;
-      const p = Math.min(1, (t - at) / 0.35);
+      const tl = t - at;
+      const p = Math.min(1, tl / 0.35);
+      const anim = ICON_ANIMS.includes(v.anim) ? v.anim : 'pop';
+      const m = iconMotion(anim, tl, p, slot.x);
+      if (!m.alive) return;
       const size = slot.size * (Number(v.scale) > 0 ? Math.min(1.4, Number(v.scale)) : 1);
-      // stiker putih di belakang ikon supaya jelas terbaca di atas dekorasi latar apa pun
+      const cx = slot.x + m.dx, cy = slot.y + m.dy;
+      const discR = size * 0.5 * (anim === 'pop' || anim === 'wobble' || anim === 'pulse' ? Math.max(0.2, Math.min(1.1, p)) : m.s);
+      drawBurst(ctx, slot.x, slot.y, size * 0.5, tl);
+      if (anim === 'slam' && tl > 0.16 && tl < 0.6) {
+        ctx.save(); ctx.globalAlpha = 1 - (tl - 0.16) / 0.44; ctx.strokeStyle = INK; ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.arc(slot.x, slot.y, size * 0.5 + (tl - 0.16) * 520, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
       ctx.save();
-      ctx.globalAlpha = Math.min(1, p * 3) * 0.94;
-      circ(ctx, slot.x, slot.y, size * 0.5 * Math.max(0.2, Math.min(1.1, p)));
+      ctx.globalAlpha = Math.min(1, p * 3) * 0.94 * m.a;
+      circ(ctx, cx, cy, discR);
       ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.stroke();
       ctx.restore();
-      drawIconAnim(ctx, v.icon, slot.x, slot.y, size * 0.74, ICON_ANIMS.includes(v.anim) ? v.anim : 'pop', t - at, p);
-      if (v.caption) drawCaptionPill(ctx, v.caption, slot.x, slot.y + size * 0.62, p);
+      ctx.save(); ctx.globalAlpha = m.a;
+      drawIcon(ctx, v.icon, cx, cy, size * 0.74 * (anim === 'pop' || anim === 'wobble' || anim === 'pulse' ? Math.max(0.001, easeOutBack(Math.min(1, p))) : m.s) * (anim === 'pop' || anim === 'wobble' || anim === 'pulse' ? 1 : 1), { rot: m.rot, alpha: Math.min(1, p * 4) });
+      ctx.restore();
+      if (v.caption && m.a > 0.5) drawCaptionPill(ctx, v.caption, cx, cy + size * 0.62, p);
     });
   }
 
-  const api = { drawIcon, drawIconAnim, drawSceneVisuals, ICON_NAMES, ICON_ANIMS, SLOT_NAMES };
+  const api = { drawIcon, drawIconAnim, drawSceneVisuals, drawChat, ICON_NAMES, ICON_ANIMS, SLOT_NAMES };
   if (typeof window !== 'undefined') Object.assign(window, api);
   if (typeof globalThis !== 'undefined') Object.assign(globalThis, api);
 })();
