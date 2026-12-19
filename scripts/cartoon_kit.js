@@ -1321,6 +1321,117 @@
       return;
     }
 
+    // ---- Latar baru v5: parkiran, angkot, kampus, mall, kamar mandi ----
+    if (theme === 'parking_lot') {
+      ctx.strokeStyle = INK; ctx.lineWidth = 5;
+      ctx.fillStyle = '#B0BEC5'; ctx.fillRect(0, 0, W, 830);
+      ctx.fillStyle = '#90A4AE'; ctx.fillRect(0, 0, W, 140);
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = '#FFF59D'; roundRectPath(ctx, 90 + i * 280, 40, 150, 26, 10); ctx.fill(); ctx.stroke(); }
+      [[150, 'P1'], [900, 'P2']].forEach(([x, label]) => {
+        ctx.fillStyle = '#78909C'; ctx.fillRect(x - 60, 140, 120, 690); ctx.strokeRect(x - 60, 140, 120, 690);
+        for (let k = 0; k < 6; k++) { ctx.fillStyle = k % 2 ? '#212121' : '#FDD835'; ctx.fillRect(x - 60, 610 + k * 36, 120, 36); }
+        ctx.fillStyle = '#FFFFFF'; ctx.font = '900 56px "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, x, 290);
+      });
+      ctx.fillStyle = '#1565C0'; roundRectPath(ctx, 380, 190, 320, 120, 16); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '900 64px "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('PARKIR', 540, 272);
+      const carBody = (x, y, c) => {
+        ctx.fillStyle = c; roundRectPath(ctx, x, y + 60, 250, 90, 22); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x + 40, y + 62); ctx.lineTo(x + 75, y + 8); ctx.lineTo(x + 175, y + 8); ctx.lineTo(x + 215, y + 62); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#BBDEFB'; ctx.fillRect(x + 82, y + 18, 40, 40); ctx.fillRect(x + 130, y + 18, 40, 40);
+        ctx.fillStyle = '#263238'; ctx.beginPath(); ctx.arc(x + 62, y + 150, 24, 0, Math.PI * 2); ctx.arc(x + 188, y + 150, 24, 0, Math.PI * 2); ctx.fill();
+      };
+      carBody(250, 500, '#E53935'); carBody(600, 500, '#43A047');
+      ctx.fillStyle = '#78909C'; ctx.fillRect(-5, 830, W + 10, 490); ctx.strokeRect(-5, 830, W + 10, 14);
+      ctx.fillStyle = '#FFFFFF';
+      for (let i = 0; i < 7; i++) { ctx.fillRect(40 + i * 160, 960, 90, 12); ctx.fillRect(40 + i * 160, 1130, 90, 12); }
+      ctx.fillStyle = '#607D8B'; ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10); ctx.strokeRect(-5, 1320, W + 10, 26);
+      ctx.restore(); return;
+    }
+
+    if (theme === 'angkot_inside') {
+      ctx.strokeStyle = INK; ctx.lineWidth = 5;
+      ctx.fillStyle = '#FFB74D'; ctx.fillRect(0, 0, W, 840);
+      ctx.fillStyle = '#E65100'; ctx.fillRect(0, 0, W, 90); ctx.strokeRect(-5, 0, W + 10, 90);
+      const off = (t * 140) % 360;
+      ctx.save(); ctx.beginPath(); ctx.rect(110, 190, 860, 400); ctx.clip();
+      ctx.fillStyle = '#81D4FA'; ctx.fillRect(110, 190, 860, 400);
+      for (let i = -1; i < 4; i++) { const bx = 110 + i * 360 - off + 360; ctx.fillStyle = i % 2 ? '#B0BEC5' : '#CFD8DC'; ctx.fillRect(bx, 300 - (i % 2) * 40, 250, 290); ctx.strokeRect(bx, 300 - (i % 2) * 40, 250, 290); }
+      ctx.restore();
+      ctx.lineWidth = 9; roundRectPath(ctx, 110, 190, 860, 400, 16); ctx.stroke(); ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(540, 190); ctx.lineTo(540, 590); ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; roundRectPath(ctx, 380, 108, 320, 56, 14); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = INK; ctx.font = '900 34px "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('KIRI BANG!', 540, 148);
+      ctx.fillStyle = '#B0BEC5'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(60, 100); ctx.lineTo(1020, 100); ctx.stroke(); ctx.lineWidth = 5;
+      [150, 450, 750].forEach((x) => { ctx.beginPath(); ctx.moveTo(x, 100); ctx.lineTo(x, 190); ctx.stroke(); ctx.strokeStyle = INK; ctx.beginPath(); ctx.arc(x, 214, 22, 0, Math.PI * 2); ctx.stroke(); });
+      ctx.fillStyle = '#1976D2'; roundRectPath(ctx, -20, 760, 330, 200, 24); ctx.fill(); ctx.stroke(); roundRectPath(ctx, 770, 760, 330, 200, 24); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#546E7A'; ctx.fillRect(-5, 840, W + 10, 480); ctx.strokeRect(-5, 840, W + 10, 14);
+      ctx.fillStyle = '#455A64'; for (let i = 0; i < 12; i++) ctx.fillRect(i * 100, 900, 12, 420);
+      ctx.fillStyle = '#6D4C41'; ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10); ctx.strokeRect(-5, 1320, W + 10, 26);
+      ctx.restore(); return;
+    }
+
+    if (theme === 'campus') {
+      ctx.strokeStyle = INK; ctx.lineWidth = 5;
+      ctx.fillStyle = '#81D4FA'; ctx.fillRect(0, 0, W, 840);
+      ctx.fillStyle = '#FFF176'; ctx.beginPath(); ctx.arc(900, 140, 52, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; [[170, 130], [560, 90]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.arc(x + 40, y + 6, 28, 0, Math.PI * 2); ctx.arc(x - 38, y + 8, 26, 0, Math.PI * 2); ctx.fill(); });
+      ctx.fillStyle = '#EFEBE9'; roundRectPath(ctx, 140, 260, 800, 570, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#6D4C41'; ctx.beginPath(); ctx.moveTo(110, 270); ctx.lineTo(540, 160); ctx.lineTo(970, 270); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '900 48px "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('KAMPUS', 540, 262);
+      [190, 340, 640, 790].forEach((x) => { ctx.fillStyle = '#B3E5FC'; roundRectPath(ctx, x, 340, 100, 150, 8); ctx.fill(); ctx.stroke(); roundRectPath(ctx, x, 560, 100, 150, 8); ctx.fill(); ctx.stroke(); });
+      ctx.fillStyle = '#8D6E63'; roundRectPath(ctx, 440, 560, 200, 270, 10); ctx.fill(); ctx.stroke();
+      [[70, 640], [1010, 660]].forEach(([x, y]) => { ctx.fillStyle = '#6D4C41'; ctx.fillRect(x - 16, y, 32, 190); ctx.strokeRect(x - 16, y, 32, 190); ctx.fillStyle = '#2E7D32'; ctx.beginPath(); ctx.arc(x, y - 20, 90, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+      ctx.fillStyle = '#66BB6A'; ctx.fillRect(-5, 830, W + 10, 490); ctx.strokeRect(-5, 830, W + 10, 14);
+      ctx.fillStyle = '#D7CCC8'; ctx.beginPath(); ctx.moveTo(430, 830); ctx.lineTo(650, 830); ctx.lineTo(900, 1320); ctx.lineTo(180, 1320); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4CAF50'; ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10); ctx.strokeRect(-5, 1320, W + 10, 26);
+      ctx.restore(); return;
+    }
+
+    if (theme === 'mall') {
+      ctx.strokeStyle = INK; ctx.lineWidth = 5;
+      ctx.fillStyle = '#F3E5F5'; ctx.fillRect(0, 0, W, 840);
+      ctx.fillStyle = '#CE93D8'; ctx.fillRect(0, 0, W, 110); ctx.strokeRect(-5, 0, W + 10, 110);
+      for (let i = 0; i < 5; i++) { ctx.fillStyle = '#FFF59D'; ctx.beginPath(); ctx.arc(110 + i * 215, 60, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      const shops = [[40, '#EF5350', 'SALE'], [400, '#42A5F5', 'CAFE'], [760, '#FFA726', 'FASHION']];
+      shops.forEach(([x, c, label]) => {
+        ctx.fillStyle = c; roundRectPath(ctx, x, 180, 300, 80, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#FFFFFF'; ctx.font = '900 44px "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, x + 150, 238);
+        ctx.fillStyle = '#E1F5FE'; roundRectPath(ctx, x, 280, 300, 540, 10); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.moveTo(x + 30, 280); ctx.lineTo(x + 90, 280); ctx.lineTo(x + 20, 820); ctx.lineTo(x - 10, 820); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = c; ctx.fillRect(x + 90, 560, 120, 260); ctx.strokeRect(x + 90, 560, 120, 260);
+      });
+      ctx.fillStyle = '#E1BEE7'; ctx.fillRect(-5, 840, W + 10, 480); ctx.strokeRect(-5, 840, W + 10, 14);
+      ctx.strokeStyle = 'rgba(27,20,38,0.22)'; ctx.lineWidth = 3;
+      for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.moveTo(i * 150, 850); ctx.lineTo(i * 150 - 220 + 110, 1320); ctx.stroke(); }
+      for (let j = 0; j < 4; j++) { ctx.beginPath(); ctx.moveTo(0, 940 + j * 100); ctx.lineTo(W, 940 + j * 100); ctx.stroke(); }
+      ctx.strokeStyle = INK; ctx.lineWidth = 5;
+      ctx.fillStyle = '#CE93D8'; ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10); ctx.strokeRect(-5, 1320, W + 10, 26);
+      ctx.restore(); return;
+    }
+
+    if (theme === 'bathroom') {
+      ctx.strokeStyle = INK; ctx.lineWidth = 5;
+      ctx.fillStyle = '#E1F5FE'; ctx.fillRect(0, 0, W, 840);
+      ctx.strokeStyle = 'rgba(27,20,38,0.18)'; ctx.lineWidth = 3;
+      for (let i = 1; i < 9; i++) { ctx.beginPath(); ctx.moveTo(i * 120, 0); ctx.lineTo(i * 120, 840); ctx.stroke(); }
+      for (let j = 1; j < 8; j++) { ctx.beginPath(); ctx.moveTo(0, j * 105); ctx.lineTo(W, j * 105); ctx.stroke(); }
+      ctx.strokeStyle = INK; ctx.lineWidth = 5;
+      ctx.fillStyle = '#FFFFFF'; roundRectPath(ctx, 130, 190, 300, 380, 150); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#B3E5FC'; roundRectPath(ctx, 150, 210, 260, 340, 135); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.moveTo(190, 260); ctx.lineTo(240, 250); ctx.lineTo(190, 400); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#B0BEC5'; ctx.beginPath(); ctx.arc(760, 220, 60, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(760, 280); ctx.lineTo(760, 330); ctx.stroke();
+      ctx.fillStyle = '#4FC3F7'; for (let k = 0; k < 6; k++) { const dy = ((t * 1.2 + k * 0.17) % 1) * 400; ctx.fillRect(700 + k * 24, 300 + dy, 6, 22); }
+      ctx.fillStyle = '#FFFFFF'; roundRectPath(ctx, 640, 640, 260, 120, 22); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#B0BEC5'; ctx.fillRect(748, 600, 24, 40); ctx.strokeRect(748, 600, 24, 40);
+      ctx.fillStyle = '#EC407A'; roundRectPath(ctx, 70, 650, 40, 110, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#CFD8DC'; ctx.fillRect(-5, 840, W + 10, 480); ctx.strokeRect(-5, 840, W + 10, 14);
+      ctx.fillStyle = 'rgba(27,20,38,0.12)';
+      for (let r = 0; r < 6; r++) for (let c = 0; c < 10; c++) if ((r + c) % 2 === 0) ctx.fillRect(c * 110, 860 + r * 80, 110, 80);
+      ctx.fillStyle = '#90A4AE'; ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10); ctx.strokeStyle = INK; ctx.strokeRect(-5, 1320, W + 10, 26);
+      ctx.restore(); return;
+    }
+
     if (theme === 'classroom') {
       ctx.strokeStyle = INK;
       ctx.fillStyle = '#FFFDE7';
@@ -3970,7 +4081,11 @@
     const list = Array.isArray(scene.visuals) ? scene.visuals.slice(0, 3) : [];
     list.forEach((v, i) => {
       if (!v || !ICONS[v.icon]) return;
-      const slot = SLOTS[v.slot] || SLOTS[['top_center', 'top_left', 'top_right'][i]];
+      // saat close_up karakter membesar, jadi slot dekat karakter dipindah ke atas agar tidak menutupi wajah
+      const closeUp = scene.camera_angle === 'close_up';
+      const remap = { above_head: 'top_center', near_left: 'top_left', near_right: 'top_right' };
+      const slotName = closeUp && remap[v.slot] ? remap[v.slot] : v.slot;
+      const slot = SLOTS[slotName] || SLOTS[['top_center', 'top_left', 'top_right'][i]];
       const at = visualStartTime(v, scene);
       if (t < at) return;
       const tl = t - at;
