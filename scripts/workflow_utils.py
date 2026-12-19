@@ -381,6 +381,8 @@ def lock_script_timings(proj_dir: Path):
             "hook_text": src_sc.get("hook_text") or tl.get("hook_text", ""),
             "hook_icon": src_sc.get("hook_icon") or tl.get("hook_icon", "question"),
             "visuals": src_sc.get("visuals") or tl.get("visuals", []),
+            "chat": src_sc.get("chat") or tl.get("chat", []),
+            "chat_title": src_sc.get("chat_title") or tl.get("chat_title", ""),
         })
 
     if isinstance(existing, dict):
