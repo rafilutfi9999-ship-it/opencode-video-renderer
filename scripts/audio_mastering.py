@@ -40,6 +40,11 @@ VALID_THEMES = {
     "sunset_city",
     "night_city",
     "spotlight_stage",
+    "parking_lot",
+    "angkot_inside",
+    "campus",
+    "mall",
+    "bathroom",
 }
 
 VALID_BG_STYLES = {
@@ -902,6 +907,72 @@ def concat_and_master_audio(segment_files: list[Path], final_audio: Path) -> flo
     return get_audio_duration(final_audio)
 
 
+def _pause_after(sc: dict, nxt: dict) -> float:
+    """Jeda (detik) setelah adegan sc sebelum adegan nxt: memberi ruang napas dan punchline."""
+    pause = 0.10
+    text = str(sc.get("narration") or "").strip()
+    if text.endswith("?"):
+        pause = max(pause, 0.25)
+    if str(sc.get("stage") or "") == "HOOK":
+        pause = max(pause, 0.22)
+    nstage = str(nxt.get("stage") or "")
+    if nstage in ("KLIMAKS", "TWIST") and str(sc.get("stage") or "") != nstage:
+        pause = max(pause, 0.45)
+    if nstage == "ENDING":
+        pause = max(pause, 0.30)
+    return pause
+
+
+def _make_wav_silence(duration_sec: float, out_wav: Path) -> None:
+    subprocess.run(
+        ["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", f"{max(0.02, duration_sec):.3f}", str(out_wav)],
+        capture_output=True, check=True,
+    )
+
+
+def insert_scene_pauses(scenes: list[dict], raw_mp3: Path, tmp_path: Path, max_total: float = 2.5) -> list[Path]:
+    """Potong audio mentah di batas adegan, sisipkan jeda, dan geser semua timestamp.
+    Mengembalikan daftar file wav untuk digabung. Jika gagal, kembalikan [raw_mp3] tanpa mengubah timing."""
+    if str(os.getenv("SCENE_PAUSES", "1")).strip() == "0" or len(scenes) < 2:
+        return [raw_mp3]
+    pauses = [_pause_after(scenes[i], scenes[i + 1]) for i in range(len(scenes) - 1)]
+    total = sum(pauses)
+    if total > max_total:
+        k = max_total / total
+        pauses = [p * k for p in pauses]
+    try:
+        raw_total = get_audio_duration(raw_mp3)
+        cuts = [0.0] + [float(sc["start"]) for sc in scenes[1:]] + [raw_total]
+        files: list[Path] = []
+        for i in range(len(scenes)):
+            seg = tmp_path / f"seg_{i:02d}.wav"
+            a, b = cuts[i], max(cuts[i] + 0.05, cuts[i + 1])
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(raw_mp3), "-ss", f"{a:.4f}", "-to", f"{b:.4f}", "-ar", "44100", "-ac", "1", str(seg)],
+                capture_output=True, check=True,
+            )
+            files.append(seg)
+            if i < len(scenes) - 1:
+                sil = tmp_path / f"pause_{i:02d}.wav"
+                _make_wav_silence(pauses[i], sil)
+                files.append(sil)
+    except Exception as exc:  # pengaman: jangan gagalkan render hanya karena jeda
+        print(f"[audio_mastering] PERINGATAN: gagal menyisipkan jeda ({exc}); memakai audio tanpa jeda.")
+        return [raw_mp3]
+    shift = 0.0
+    for i, sc in enumerate(scenes):
+        sc["start"] = round(float(sc["start"]) + shift, 4)
+        for w in sc.get("words", []):
+            w["start"] = round(float(w["start"]) + shift, 4)
+            w["end"] = round(float(w["end"]) + shift, 4)
+        if i < len(scenes) - 1:
+            shift += pauses[i]
+        sc["end"] = round(float(sc["end"]) + shift, 4)
+        sc["duration"] = round(sc["end"] - sc["start"], 4)
+    print(f"[audio_mastering] Jeda antar adegan disisipkan: total {sum(pauses):.2f}s")
+    return files
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Sintesis & mastering audio ElevenLabs")
     parser.add_argument("--input", "-i", dest="input_path", default=None)
@@ -946,7 +1017,11 @@ def main() -> None:
         tail_file = tmp_path / "tail_silence.mp3"
         build_silence_mp3(TAIL_SILENCE_SEC, tail_file)
 
-        total_duration = concat_and_master_audio([raw_voice_mp3, tail_file], output_audio)
+        voice_parts = insert_scene_pauses(scenes, raw_voice_mp3, tmp_path)
+        if voice_parts and voice_parts[0].suffix == ".wav":
+            tail_file = tmp_path / "tail_silence.wav"
+            _make_wav_silence(TAIL_SILENCE_SEC, tail_file)
+        total_duration = concat_and_master_audio(voice_parts + [tail_file], output_audio)
         scenes[-1]["end"] = round(total_duration, 4)
         scenes[-1]["duration"] = round(total_duration - scenes[-1]["start"], 4)
 
