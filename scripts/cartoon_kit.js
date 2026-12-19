@@ -3703,6 +3703,46 @@
     pin(ctx) {
       ctx.beginPath(); ctx.moveTo(0, 88); ctx.bezierCurveTo(-70, 10, -66, -80, 0, -80); ctx.bezierCurveTo(66, -80, 70, 10, 0, 88); ctx.closePath(); fs(ctx, C.red); circ(ctx, 0, -28, 22); fs(ctx, C.white, 5);
     },
+    helmet(ctx) {
+      ctx.beginPath(); ctx.moveTo(-84, 20); ctx.bezierCurveTo(-90, -70, -20, -90, 30, -76); ctx.bezierCurveTo(84, -62, 96, -10, 90, 36); ctx.lineTo(-84, 36); ctx.closePath(); fs(ctx, C.red);
+      rr(ctx, -2, -30, 86, 40, 14); fs(ctx, C.lblue, 5); rr(ctx, -92, 30, 184, 26, 12); fs(ctx, C.dark, 6);
+      line(ctx, [[-50, -60], [-20, -66]], 8, '#FFFFFF');
+    },
+    map(ctx) {
+      poly(ctx, [[-90, -50], [-30, -66], [30, -50], [90, -66], [90, 54], [30, 70], [-30, 54], [-90, 70]]); fs(ctx, C.cream);
+      line(ctx, [[-30, -66], [-30, 54]], 5); line(ctx, [[30, -50], [30, 70]], 5);
+      line(ctx, [[-70, 30], [-40, -10], [0, 10], [50, -30]], 7, C.blue);
+      ctx.save(); ctx.translate(52, -30); ctx.scale(0.42, 0.42); ctx.beginPath(); ctx.moveTo(0, 88); ctx.bezierCurveTo(-70, 10, -66, -80, 0, -80); ctx.bezierCurveTo(66, -80, 70, 10, 0, 88); ctx.closePath(); fs(ctx, C.red, 10); circ(ctx, 0, -28, 22); fs(ctx, C.white, 8); ctx.restore();
+    },
+    spray(ctx) {
+      rr(ctx, -34, -20, 68, 100, 14); fs(ctx, C.cyan); rr(ctx, -22, 8, 44, 40, 6); fs(ctx, C.white, 4);
+      rr(ctx, -20, -52, 40, 34, 8); fs(ctx, C.dark); rr(ctx, -4, -76, 70, 26, 10); fs(ctx, C.dark);
+      [[84, -70], [96, -54], [86, -40]].forEach(([x, y]) => { circ(ctx, x, y, 5); ctx.fillStyle = C.blue; ctx.fill(); });
+    },
+    bed(ctx) {
+      rr(ctx, -90, 6, 180, 48, 8); fs(ctx, C.blue); rr(ctx, -90, -50, 26, 104, 8); fs(ctx, C.brown);
+      rr(ctx, -58, -12, 52, 28, 12); fs(ctx, C.white, 5); rr(ctx, -2, -8, 88, 26, 10); fs(ctx, C.lblue, 5);
+      rr(ctx, 78, 6, 12, 64, 4); fs(ctx, C.brown, 5);
+    },
+    shower(ctx) {
+      ctx.beginPath(); ctx.arc(-10, -40, 48, Math.PI, 0); ctx.closePath(); fs(ctx, C.grey);
+      line(ctx, [[-58, -40], [-58, -66], [-90, -66]], 9, INK);
+      [[-40, 4], [-10, 14], [20, 4], [-25, 40], [5, 52], [-50, 42], [32, 38]].forEach(([x, y]) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 8, y + 14, x, y + 20); ctx.quadraticCurveTo(x - 8, y + 14, x, y); ctx.fillStyle = C.blue; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke(); });
+    },
+    car(ctx) {
+      rr(ctx, -90, -4, 180, 52, 16); fs(ctx, C.yellow); poly(ctx, [[-52, -4], [-34, -46], [34, -46], [58, -4]]); fs(ctx, C.yellow);
+      poly(ctx, [[-40, -8], [-27, -38], [-2, -38], [-2, -8]]); fs(ctx, C.lblue, 5); poly(ctx, [[6, -8], [6, -38], [30, -38], [46, -8]]); fs(ctx, C.lblue, 5);
+      circ(ctx, -50, 52, 20); fs(ctx, C.dark); circ(ctx, 50, 52, 20); fs(ctx, C.dark); circ(ctx, 88, 14, 7); ctx.fillStyle = C.white; ctx.fill();
+    },
+    bus(ctx) {
+      rr(ctx, -92, -56, 184, 108, 18); fs(ctx, C.orange); rr(ctx, -78, -42, 40, 34, 6); fs(ctx, C.lblue, 5); rr(ctx, -30, -42, 40, 34, 6); fs(ctx, C.lblue, 5); rr(ctx, 18, -42, 56, 34, 6); fs(ctx, C.lblue, 5);
+      rr(ctx, -92, 16, 184, 10, 0); ctx.fillStyle = C.yellow; ctx.fill();
+      circ(ctx, -52, 56, 20); fs(ctx, C.dark); circ(ctx, 52, 56, 20); fs(ctx, C.dark);
+    },
+    traffic(ctx) {
+      rr(ctx, -34, -86, 68, 172, 22); fs(ctx, C.dark);
+      [[-50, C.red], [0, C.yellow], [50, C.green]].forEach(([y, c], i) => { circ(ctx, 0, y, 22); fs(ctx, i === 0 ? c : '#546E7A', 5); });
+    },
     hand_point(ctx) {
       rr(ctx, -80, -18, 92, 40, 18); fs(ctx, C.skin); rr(ctx, 6, -24, 76, 22, 11); fs(ctx, C.skin);
       for (let i = 0; i < 3; i++) { rr(ctx, 6, -2 + i * 0, 0, 0, 0); }
