@@ -74,13 +74,13 @@ function drawHookCard(ctx, sc, t) {
   if (!text || t >= HOOK_DUR) return;
   const p = clamp(t / 0.35), fadeOut = clamp((HOOK_DUR - t) / 0.3);
   ctx.save();
-  ctx.globalAlpha = 0.62 * fadeOut; ctx.fillStyle = '#1B1426'; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 0.45 * fadeOut; ctx.fillStyle = '#1B1426'; ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = fadeOut;
   const icon = (typeof ICON_NAMES !== 'undefined' && ICON_NAMES.includes(sc.hook_icon)) ? sc.hook_icon : 'question';
   const pulse = 1 + Math.sin(t * 7) * 0.03;
-  ctx.beginPath(); ctx.arc(540, 640, 270 * Math.max(0.2, Math.min(1.05, p)) * pulse, 0, Math.PI * 2);
+  ctx.beginPath(); ctx.arc(540, 450, 215 * Math.max(0.2, Math.min(1.05, p)) * pulse, 0, Math.PI * 2);
   ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 12; ctx.strokeStyle = '#1B1426'; ctx.stroke();
-  drawIconAnim(ctx, icon, 540, 640, 400 * pulse, 'pop', t, p, { shadow: false });
+  drawIconAnim(ctx, icon, 540, 450, 320 * pulse, 'pop', t, p, { shadow: false });
   // teks: dibungkus maksimal 2 baris, font menyesuaikan lebar
   const words = text.split(/\s+/); let lines = [text];
   if (text.length > 18 && words.length > 1) {
@@ -91,7 +91,7 @@ function drawHookCard(ctx, sc, t) {
   let fsz = 84; ctx.font = `900 ${fsz}px "Arial Black", Arial, sans-serif`;
   while (fsz > 44 && Math.max(...lines.map((l) => ctx.measureText(l).width)) > 900) { fsz -= 4; ctx.font = `900 ${fsz}px "Arial Black", Arial, sans-serif`; }
   const lh = fsz * 1.2, boxH = lines.length * lh + 50, boxW = Math.min(1000, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 80);
-  const by = 1010 + (1 - p) * 60;
+  const by = 690 + (1 - p) * 60;
   rr(ctx, 540 - boxW / 2, by, boxW, boxH, 28); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 9; ctx.strokeStyle = '#1B1426'; ctx.stroke();
   ctx.fillStyle = '#1B1426'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   lines.forEach((l, i) => ctx.fillText(l, 540, by + 25 + lh * (i + 0.5)));
@@ -149,7 +149,7 @@ function drawLegacyProp(ctx, scene, t) {
       ['spotlight_stage'],
     ];
     const groupOf = (th) => GROUPS.find((g) => g.includes(th)) || GROUPS[0];
-    const usedIcons = {};
+    const usedIcons = {}, lastSeen = {};
     scenes.forEach((sc, i) => {
       // backdrop
       let th = sc.backdrop_theme || 'day_city';
@@ -169,7 +169,9 @@ function drawLegacyProp(ctx, scene, t) {
           if (!v || !v.icon) return false;
           if (prevIcons.includes(v.icon)) return false;
           if ((usedIcons[v.icon] || 0) >= 2) return false;
+          if (lastSeen[v.icon] !== undefined && i - lastSeen[v.icon] < 3) return false;
           usedIcons[v.icon] = (usedIcons[v.icon] || 0) + 1;
+          lastSeen[v.icon] = i;
           return true;
         });
       }
@@ -202,7 +204,9 @@ function drawLegacyProp(ctx, scene, t) {
         npcCostume: sc.npc_costume || 'warga', npcExpression: B.npcExpression || 'happy', npcPose: B.npcPose || 'idle',
         heldItem: B.heldItem || 'none', words: sc.words || [], focusActor: sc.focus_actor || 'auto', enterFrom: sc.enter_from || 'none',
       });
-      drawSceneVisuals(ctx, sc, t);
+      // selama kartu hook tampil, visual adegan 1 disembunyikan agar layar tidak menumpuk
+      const hookOn = i === 0 && sc.hook_text && t < HOOK_DUR;
+      if (!hookOn) drawSceneVisuals(ctx, sc, t);
       if (!Array.isArray(sc.visuals) || sc.visuals.length === 0) drawLegacyProp(ctx, sc, t);
       drawSceneTransition(ctx, sc.transition || 'cut', t, Number(sc.start || 0), W, H);
       ctx.restore();
