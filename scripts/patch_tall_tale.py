@@ -30,6 +30,11 @@ VALID_THEMES = {
     "sunset_city",
     "night_city",
     "spotlight_stage",
+    "parking_lot",
+    "angkot_inside",
+    "campus",
+    "mall",
+    "bathroom",
 }
 
 VALID_ACTORS = {"main", "npc", "both"}
