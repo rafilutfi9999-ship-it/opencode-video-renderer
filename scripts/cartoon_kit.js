@@ -3954,7 +3954,9 @@
       ctx.save(); ctx.globalAlpha = m.a;
       drawIcon(ctx, v.icon, cx, cy, size * 0.74 * (anim === 'pop' || anim === 'wobble' || anim === 'pulse' ? Math.max(0.001, easeOutBack(Math.min(1, p))) : m.s) * (anim === 'pop' || anim === 'wobble' || anim === 'pulse' ? 1 : 1), { rot: m.rot, alpha: Math.min(1, p * 4) });
       ctx.restore();
-      if (v.caption && m.a > 0.5) drawCaptionPill(ctx, v.caption, cx, cy + size * 0.62, p);
+      // caption baru muncul setelah ikon mendarat (cegah pill melayang saat ikon masih di luar layar)
+      const landed = Math.abs(m.dx) < 30 && m.dy > -30;
+      if (v.caption && m.a > 0.5 && landed) drawCaptionPill(ctx, v.caption, cx, cy + size * 0.62, p);
     });
   }
 
