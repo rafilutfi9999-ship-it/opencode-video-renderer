@@ -114,7 +114,7 @@ if voice_mp3.exists() and bgm_candidates:
         "ffmpeg", "-y",
         "-i", str(voice_mp3),
         "-stream_loop", "-1", "-i", str(bgm),
-        "-filter_complex", "[1:a]volume=0.11[bg];[0:a][bg]amix=inputs=2:duration=first:normalize=0[out]",
+        "-filter_complex", "[1:a]volume=0.15[bg];[0:a][bg]amix=inputs=2:duration=first:normalize=0[out]",
         "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(out_mp3)
     ]
     res = subprocess.run(cmd, capture_output=True)
@@ -167,7 +167,7 @@ def ensure_voice_mix(proj_dir_str: str):
                 "-i", str(sfx_candidate),
                 "-stream_loop", "-1", "-i", str(bgm_candidates[0]),
                 "-filter_complex",
-                "[0:a]volume=1.0[v];[1:a]volume=1.0[s];[2:a]volume=0.11[bg];"
+                "[0:a]volume=1.0[v];[1:a]volume=1.0[s];[2:a]volume=0.15[bg];"
                 "[v][s][bg]amix=inputs=3:duration=first:normalize=0[out]",
                 "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3),
             ]
@@ -259,7 +259,12 @@ def normalize_script(out_path: str):
                     f"Awal teks yang diterima: {head!r}"
                 ) from exc
             data, ok = repair_truncated_json(raw)
-            scenes_ok = ok and isinstance(data, dict) and isinstance(data.get("scenes"), list) and len(data["scenes"]) >= 7
+            scenes_ok = (
+                ok
+                and isinstance(data, dict)
+                and isinstance(data.get("scenes"), list)
+                and len(data["scenes"]) >= 7
+            )
             if not scenes_ok:
                 raise ValueError(
                     f"ERROR: JSON Storyboard terpotong di tengah jalan ({exc})! "
@@ -267,9 +272,10 @@ def normalize_script(out_path: str):
                     f"Awal teks yang diterima: {head!r}"
                 ) from exc
             dropped = data["scenes"].pop()  # adegan terakhir hampir pasti tidak utuh
+            dropped_preview = str(dropped.get("narration", ""))[:40] if isinstance(dropped, dict) else str(dropped)[:40]
             print(
                 "PERINGATAN: JSON Storyboard terpotong, berhasil diperbaiki otomatis dan adegan terakhir "
-                f"yang tidak utuh dibuang ({str(dropped.get('narration', ''))[:40]!r}). "
+                f"yang tidak utuh dibuang ({dropped_preview!r}). "
                 "Naikkan Maximum Number of Tokens di node Sutradara agar naskah utuh."
             )
 
@@ -335,6 +341,15 @@ def lock_script_timings(proj_dir: Path):
             if isinstance(src_sc.get("diagram_data"), dict)
             else tl.get("diagram_data", {})
         )
+
+        visuals_list = src_sc.get("visuals") or tl.get("visuals") or []
+        chat_list = src_sc.get("chat") or tl.get("chat") or []
+        raw_prop = src_sc.get("prop_type") or tl.get("prop_type", "none")
+        raw_diag = src_sc.get("diagram_type") or tl.get("diagram_type", "none")
+        if visuals_list or chat_list:
+            raw_prop = "none"
+            raw_diag = "none"
+
         shots_payload.append({
             "id": f"shot_{tl['index'] + 1}",
             "index": tl["index"],
@@ -366,9 +381,9 @@ def lock_script_timings(proj_dir: Path):
             "expression": src_sc.get("expression") or tl.get("expression", "happy"),
             "pose": src_sc.get("pose") or tl.get("pose", "idle"),
             "visual_effect": src_sc.get("visual_effect") or tl.get("visual_effect", "none"),
-            "prop_type": src_sc.get("prop_type") or tl.get("prop_type", "none"),
+            "prop_type": raw_prop,
             "prop_text": src_sc.get("prop_text") or tl.get("prop_text", ""),
-            "diagram_type": src_sc.get("diagram_type") or tl.get("diagram_type", "none"),
+            "diagram_type": raw_diag,
             "diagram_data": diag_data,
             "trigger_keyword": src_sc.get("trigger_keyword") or tl.get("trigger_keyword", ""),
             "sfx_cue": src_sc.get("sfx_cue") or tl.get("sfx_cue", "none"),
@@ -380,8 +395,8 @@ def lock_script_timings(proj_dir: Path):
             "action": src_sc.get("action") or tl.get("action", "none"),
             "hook_text": src_sc.get("hook_text") or tl.get("hook_text", ""),
             "hook_icon": src_sc.get("hook_icon") or tl.get("hook_icon", "question"),
-            "visuals": src_sc.get("visuals") or tl.get("visuals", []),
-            "chat": src_sc.get("chat") or tl.get("chat", []),
+            "visuals": visuals_list,
+            "chat": chat_list,
             "chat_title": src_sc.get("chat_title") or tl.get("chat_title", ""),
         })
 
@@ -401,7 +416,7 @@ def lock_script_timings(proj_dir: Path):
         encoding="utf-8",
     )
 
-    print(f"script.json & raw_script_input.json berhasil ditimpa penuh dengan {len(shots_payload)} shot v4.2.")
+    print(f"script.json & raw_script_input.json berhasil ditimpa penuh dengan {len(shots_payload)} shot v4.3.")
 
 
 CARTOON_ENGINE_SPEC = """
@@ -710,7 +725,8 @@ def notify_webhook(tg_response_path: str):
         return
 
     resp = json.loads(Path(tg_response_path).read_text(encoding="utf-8"))
-    vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
+    result_obj = resp.get("result") or {}
+    vid = result_obj.get("video") or result_obj.get("document") or {}
     fid = vid.get("file_id", "")
 
     video_id = os.environ.get("VIDEO_ID", "")
@@ -766,41 +782,38 @@ def notify_webhook(tg_response_path: str):
         cmd = [
             "curl",
             "-sS",
-            "-w",
-            "\n%{http_code}",
-            "-X",
-            "POST",
+            "--connect-timeout", "20",
+            "--max-time", "150",
+            "-w", "\n%{http_code}",
+            "-X", "POST",
             webhook_url,
-            "-H",
-            "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            "-F",
-            f"data=@{video_file.resolve()};type=video/mp4",
-            "-F",
-            f"video_id={video_id}",
-            "-F",
-            f"file_id={fid}",
-            "-F",
-            f"title={title}",
-            "-F",
-            f"description={description}",
-            "-F",
-            f"tags={tags_json}",
-            "-F",
-            f"tags_csv={tags_csv}",
-            "-F",
-            f"script={script_payload}",
+            "-H", "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "-F", f"data=@{video_file.resolve()};type=video/mp4",
+            "-F", f"video_id={video_id}",
+            "-F", f"file_id={fid}",
+            "-F", f"title={title}",
+            "-F", f"description={description}",
+            "-F", f"tags={tags_json}",
+            "-F", f"tags_csv={tags_csv}",
+            "-F", f"script={script_payload}",
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-        lines = (res.stdout or "").strip().splitlines()
-        http_code = lines[-1] if lines else "000"
-        if res.returncode == 0 and http_code.startswith("2"):
-            print(
-                f"Webhook + video binary sukses terkirim ({http_code}) | "
-                f"Title: {title} | Tags ({len(tags_list)}): {tags_csv}"
-            )
-            return
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=165)
+            lines = (res.stdout or "").strip().splitlines()
+            http_code = lines[-1] if lines else "000"
+            if res.returncode == 0 and http_code.startswith("2"):
+                print(
+                    f"Webhook + video binary sukses terkirim ({http_code}) | "
+                    f"Title: {title} | Tags ({len(tags_list)}): {tags_csv}"
+                )
+                return
+            err_msg = f"HTTP {http_code} | {(res.stderr or '').strip()}"
+        except subprocess.TimeoutExpired:
+            err_msg = "Timeout setelah 165 detik"
+        except Exception as exc:
+            err_msg = str(exc)
 
-        print(f"Percobaan {attempt} gagal (HTTP {http_code} | {res.stderr.strip()}), menunggu 15 detik...")
+        print(f"Percobaan {attempt} gagal ({err_msg}), menunggu 15 detik...")
         if attempt == 3:
             print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
         else:
