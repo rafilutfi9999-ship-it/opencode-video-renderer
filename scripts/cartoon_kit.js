@@ -2604,14 +2604,22 @@
       ctx.globalAlpha = 1; ctx.strokeStyle = INK;
     }
     if (effectivePose === 'facepalm' || effectivePose === 'cover_face') {
+      // warna tangan sedikit lebih gelap dari wajah supaya terbaca sebagai tangan, bukan wajah kosong
+      const darken = (hex, k) => {
+        const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+        if (!m) return '#E8A98B';
+        const n = parseInt(m[1], 16);
+        const c = (v) => Math.max(0, Math.round(v * (1 - k)));
+        return `rgb(${c((n >> 16) & 255)}, ${c((n >> 8) & 255)}, ${c(n & 255)})`;
+      };
       const hand = (hx, hy, r) => {
-        ctx.fillStyle = skinColor; ctx.lineWidth = 5; ctx.strokeStyle = INK;
+        ctx.fillStyle = darken(skinColor, 0.14); ctx.lineWidth = 6; ctx.strokeStyle = INK;
         ctx.beginPath(); ctx.ellipse(hx, hy, r, r * 1.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.lineWidth = 3.5; ctx.beginPath();
         for (let f = -1; f <= 1; f++) { ctx.moveTo(hx + f * r * 0.45, hy - r * 0.2); ctx.lineTo(hx + f * r * 0.45, hy - r * 0.95); }
         ctx.stroke();
       };
-      if (effectivePose === 'facepalm') hand(0, -12, 46); else { hand(-48, 6, 34); hand(48, 6, 34); }
+      if (effectivePose === 'facepalm') hand(-6, -22, 42); else { hand(-46, -4, 36); hand(46, -4, 36); }
     }
 
     if (hat === 'fedora') {
