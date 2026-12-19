@@ -84,6 +84,13 @@ VALID_EXPRESSIONS = {
     "dollar",
     "eyes_closed",
     "sweat_smile",
+    "confused",
+    "sleepy",
+    "shy",
+    "relieved",
+    "cry",
+    "laugh",
+    "smug",
 }
 VALID_POSES = {
     "idle",
@@ -95,6 +102,12 @@ VALID_POSES = {
     "celebrate",
     "pray",
     "offer",
+    "facepalm",
+    "cover_face",
+    "shrug",
+    "slump",
+    "laugh_hold",
+    "typing",
 }
 VALID_VISUAL_EFFECTS = {
     "none",
