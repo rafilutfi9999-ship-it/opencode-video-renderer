@@ -2298,7 +2298,7 @@
       drawArm(1, 0.85, 0.9);
     } else if (effectivePose === 'facepalm') {
       drawArm(-1, 0.32, 0.15);
-      drawArm(1, -2.1, -0.5);
+      // lengan kanan digambar di overlay kepala agar tangan benar-benar menyambung ke wajah
     } else if (effectivePose === 'cover_face') {
       drawArm(-1, 2.2, 0.5);
       drawArm(1, -2.2, -0.5);
@@ -2619,7 +2619,15 @@
         for (let f = -1; f <= 1; f++) { ctx.moveTo(hx + f * r * 0.45, hy - r * 0.2); ctx.lineTo(hx + f * r * 0.45, hy - r * 0.95); }
         ctx.stroke();
       };
-      if (effectivePose === 'facepalm') hand(-6, -22, 42); else { hand(-46, -4, 36); hand(46, -4, 36); }
+      if (effectivePose === 'facepalm') {
+        // lengan dari bahu (66,130 di koordinat kepala) lewat siku ke tangan di wajah
+        const sx = 66, sy = 130, ex = 112, ey = 40, hx = 14, hy = -18;
+        ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = INK; ctx.lineWidth = 38; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.lineTo(hx + 22, hy + 30); ctx.stroke();
+        ctx.strokeStyle = suitColor; ctx.lineWidth = 28; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.lineTo(hx + 22, hy + 30); ctx.stroke();
+        ctx.restore();
+        hand(hx, hy, 40);
+      } else { hand(-46, -4, 36); hand(46, -4, 36); }
     }
 
     if (hat === 'fedora') {
