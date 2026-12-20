@@ -449,6 +449,8 @@ def clean_visuals(raw, limit=3):
             "anim": clean_enum(v.get("anim"), ICON_ANIMS, "pop"),
             "caption": re.sub(r"[*_`#]", "", str(v.get("caption") or "")).strip()[:18],
         }
+        if re.search(r"sfx|audio|visual|scene|prompt|storyboard|\bcue\b", item["caption"], re.I):
+            item["caption"] = ""
         word = re.sub(r"[^a-z0-9]", "", str(v.get("word") or "").lower())
         if word:
             item["word"] = word
