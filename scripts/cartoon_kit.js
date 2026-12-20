@@ -1412,21 +1412,26 @@
     if (theme === 'bathroom') {
       ctx.strokeStyle = INK; ctx.lineWidth = 5;
       ctx.fillStyle = '#E1F5FE'; ctx.fillRect(0, 0, W, 840);
-      ctx.strokeStyle = 'rgba(27,20,38,0.18)'; ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(27,20,38,0.14)'; ctx.lineWidth = 3;
       for (let i = 1; i < 9; i++) { ctx.beginPath(); ctx.moveTo(i * 120, 0); ctx.lineTo(i * 120, 840); ctx.stroke(); }
       for (let j = 1; j < 8; j++) { ctx.beginPath(); ctx.moveTo(0, j * 105); ctx.lineTo(W, j * 105); ctx.stroke(); }
       ctx.strokeStyle = INK; ctx.lineWidth = 5;
-      ctx.fillStyle = '#FFFFFF'; roundRectPath(ctx, 130, 190, 300, 380, 150); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#B3E5FC'; roundRectPath(ctx, 150, 210, 260, 340, 135); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.moveTo(190, 260); ctx.lineTo(240, 250); ctx.lineTo(190, 400); ctx.closePath(); ctx.fill();
+      // cermin persegi berbingkai
+      ctx.fillStyle = '#FFFFFF'; roundRectPath(ctx, 120, 200, 300, 380, 26); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#B3E5FC'; roundRectPath(ctx, 142, 222, 256, 336, 16); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.moveTo(180, 250); ctx.lineTo(230, 250); ctx.lineTo(170, 400); ctx.lineTo(150, 400); ctx.closePath(); ctx.fill();
+      // shower head + air jatuh
       ctx.fillStyle = '#B0BEC5'; ctx.beginPath(); ctx.arc(760, 220, 60, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(760, 280); ctx.lineTo(760, 330); ctx.stroke();
-      ctx.fillStyle = '#4FC3F7'; for (let k = 0; k < 6; k++) { const dy = ((t * 1.2 + k * 0.17) % 1) * 400; ctx.fillRect(700 + k * 24, 300 + dy, 6, 22); }
+      ctx.beginPath(); ctx.moveTo(760, 200); ctx.lineTo(760, 120); ctx.stroke();
+      ctx.fillStyle = '#4FC3F7'; for (let k = 0; k < 6; k++) { const dy = ((t * 1.2 + k * 0.17) % 1) * 400; ctx.fillRect(722 + k * 12, 240 + dy, 5, 22); }
+      // wastafel
       ctx.fillStyle = '#FFFFFF'; roundRectPath(ctx, 640, 640, 260, 120, 22); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#B0BEC5'; ctx.fillRect(748, 600, 24, 40); ctx.strokeRect(748, 600, 24, 40);
-      ctx.fillStyle = '#EC407A'; roundRectPath(ctx, 70, 650, 40, 110, 10); ctx.fill(); ctx.stroke();
+      // handuk digantung di kait
+      ctx.fillStyle = '#B0BEC5'; ctx.beginPath(); ctx.arc(90, 600, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#EC407A'; roundRectPath(ctx, 58, 608, 64, 150, 8); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#CFD8DC'; ctx.fillRect(-5, 840, W + 10, 480); ctx.strokeRect(-5, 840, W + 10, 14);
-      ctx.fillStyle = 'rgba(27,20,38,0.12)';
+      ctx.fillStyle = 'rgba(27,20,38,0.06)';
       for (let r = 0; r < 6; r++) for (let c = 0; c < 10; c++) if ((r + c) % 2 === 0) ctx.fillRect(c * 110, 860 + r * 80, 110, 80);
       ctx.fillStyle = '#90A4AE'; ctx.fillRect(-5, 1320, W + 10, H - 1320 + 10); ctx.strokeStyle = INK; ctx.strokeRect(-5, 1320, W + 10, 26);
       ctx.restore(); return;
