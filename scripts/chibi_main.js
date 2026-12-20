@@ -162,6 +162,15 @@ function drawLegacyProp(ctx, scene, t) {
     ];
     const groupOf = (th) => GROUPS.find((g) => g.includes(th)) || GROUPS[0];
     const usedIcons = {}, lastSeen = {};
+    // ikon yang maknanya sama dianggap satu (phone ~ notif ~ chat, dst.)
+    const ALIAS = { notif: 'phone', chat: 'phone', mail: 'phone', laptop: 'phone', hourglass: 'clock', calendar: 'clock',
+      coin: 'money', wallet: 'money', cart: 'money', receipt: 'money', fire: 'bolt', bomb: 'bolt',
+      sad: 'sadface', broken_heart: 'sadface', thumbs_down: 'sadface', shock: 'shockface', exclaim: 'shockface',
+      car: 'vehicle', bus: 'vehicle', motor: 'vehicle', traffic: 'vehicle', shower: 'water', cloud_rain: 'water', es_teh: 'drink', coffee: 'drink' };
+    const canon = (n) => ALIAS[n] || n;
+    // caption teknis yang bocor dari prompt tidak boleh tampil
+    const BADCAP = /sfx|audio|visual|scene|prompt|storyboard|\bcue\b/i;
+    let run = 0;
     scenes.forEach((sc, i) => {
       // backdrop
       let th = sc.backdrop_theme || 'day_city';
@@ -174,19 +183,28 @@ function drawLegacyProp(ctx, scene, t) {
         if (!sc.transition || sc.transition === 'cut') sc.transition = 'whip';
       }
       if (sc.action === 'door_pass' && (sc.backdrop_theme === 'door')) sc.backdrop_theme = 'street_road';
+      // latar yang sama berturut-turut: selang-seling cermin kiri-kanan + warna cahaya berbeda agar tidak terasa monoton
+      run = (i > 0 && sc.backdrop_theme === scenes[i - 1].backdrop_theme) ? run + 1 : 0;
+      const NOFLIP = ['classroom', 'angkot_inside', 'spotlight_stage', 'campus', 'mall'];
+      sc._flip = run % 2 === 1 && !NOFLIP.includes(sc.backdrop_theme);
+      sc._tint = run === 0 ? null : ['rgba(255,170,80,0.10)', 'rgba(90,120,255,0.10)', 'rgba(255,120,160,0.09)'][(run - 1) % 3];
       // ikon
-      if (Array.isArray(sc.visuals)) {
-        const prevIcons = i > 0 && Array.isArray(scenes[i - 1].visuals) ? scenes[i - 1].visuals.map((v) => v.icon) : [];
-        sc.visuals = sc.visuals.filter((v) => {
-          if (!v || !v.icon) return false;
-          if (prevIcons.includes(v.icon)) return false;
-          if ((usedIcons[v.icon] || 0) >= 2) return false;
-          if (lastSeen[v.icon] !== undefined && i - lastSeen[v.icon] < 3) return false;
-          usedIcons[v.icon] = (usedIcons[v.icon] || 0) + 1;
-          lastSeen[v.icon] = i;
-          return true;
-        });
-      }
+      if (!Array.isArray(sc.visuals)) sc.visuals = [];
+      const hookIcon = i === 0 ? canon(sc.hook_icon || '') : '';
+      if (hookIcon) { usedIcons[hookIcon] = 1; lastSeen[hookIcon] = 0; }
+      const prevIcons = i > 0 && Array.isArray(scenes[i - 1].visuals) ? scenes[i - 1].visuals.map((v) => canon(v.icon)) : [];
+      sc.visuals = sc.visuals.filter((v) => {
+        if (!v || !v.icon) return false;
+        const c = canon(v.icon);
+        if (i === 0 && c === hookIcon) return false;
+        if (prevIcons.includes(c)) return false;
+        if ((usedIcons[c] || 0) >= 2) return false;
+        if (lastSeen[c] !== undefined && i - lastSeen[c] < 3) return false;
+        usedIcons[c] = (usedIcons[c] || 0) + 1;
+        lastSeen[c] = i;
+        if (v.caption && BADCAP.test(String(v.caption))) v.caption = '';
+        return true;
+      });
     });
 
     const sceneAt = (t) => { let i = scenes.length - 1; while (i > 0 && Number(scenes[i].start) > t) i--; return i; };
@@ -203,7 +221,11 @@ function drawLegacyProp(ctx, scene, t) {
       // dunia (latar + karakter + visual) diperbesar 12% dari tepi atas agar karakter lebih besar dan lantai kosong berkurang
       ctx.save();
       ctx.translate(540, 0); ctx.scale(1.12, 1.12); ctx.translate(-540, 0);
+      ctx.save();
+      if (sc._flip) { ctx.translate(540, 0); ctx.scale(-1, 1); ctx.translate(-540, 0); }
       drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
+      ctx.restore();
+      if (sc._tint) { ctx.fillStyle = sc._tint; ctx.fillRect(0, 0, W, H); }
       if (AP.door) drawDoor(ctx, AP.door, t);
       drawChibiCharacter(ctx, {
         x: AP.x, y: AP.y, rot: AP.rot || 0, scale: 1.18, t,
