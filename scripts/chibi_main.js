@@ -224,8 +224,9 @@ function drawLegacyProp(ctx, scene, t) {
       if (sc.action === 'door_pass' && (sc.backdrop_theme === 'door')) sc.backdrop_theme = 'street_road';
       // latar yang sama berturut-turut: selang-seling cermin kiri-kanan + warna cahaya berbeda agar tidak terasa monoton
       run = (i > 0 && sc.backdrop_theme === scenes[i - 1].backdrop_theme) ? run + 1 : 0;
-      const NOFLIP = ['classroom', 'angkot_inside', 'spotlight_stage', 'campus', 'mall'];
-      sc._flip = run % 2 === 1 && !NOFLIP.includes(sc.backdrop_theme);
+      // hanya latar tanpa tulisan yang boleh dicerminkan (supaya teks seperti MENU KOPI tidak terbalik)
+      const CANFLIP = ['bedroom', 'street_road', 'day_city', 'sunset_city', 'night_city', 'bathroom'];
+      sc._flip = run % 2 === 1 && CANFLIP.includes(sc.backdrop_theme);
       sc._tint = run === 0 ? null : ['rgba(255,170,80,0.10)', 'rgba(90,120,255,0.10)', 'rgba(255,120,160,0.09)'][(run - 1) % 3];
       // ikon
       if (!Array.isArray(sc.visuals)) sc.visuals = [];
