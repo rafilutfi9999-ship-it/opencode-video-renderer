@@ -226,7 +226,8 @@ function drawLegacyProp(ctx, scene, t) {
       });
     });
 
-    const TWIST_IDX = scenes.findIndex((sc, i) => i >= 3 && sc.transition === 'flash');
+    const TWIST_IDX = (() => { // adegan flash paling akhir sebelum ending = twist sebenarnya
+      let k = -1; scenes.forEach((sc, i) => { if (i >= 3 && i <= scenes.length - 2 && sc.transition === 'flash') k = i; }); return k; })();
     const sceneAt = (t) => { let i = scenes.length - 1; while (i > 0 && Number(scenes[i].start) > t) i--; return i; };
 
     function draw(t) {
