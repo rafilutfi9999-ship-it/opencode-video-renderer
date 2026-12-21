@@ -80,11 +80,11 @@ function rr(ctx, x, y, w, h, r) {
 }
 
 // Kartu HOOK di 2,3 detik pertama: pertanyaan besar + ikon besar, menimpa adegan pertama.
-const HOOK_DUR = 2.3;
+const HOOK_DUR = 1.9;
 function drawHookCard(ctx, sc, t) {
   const text = String(sc.hook_text || '').replace(/[*_`#]/g, '').trim().toUpperCase().slice(0, 40);
   if (!text || t >= HOOK_DUR) return;
-  const p = clamp(t / 0.35), fadeOut = clamp((HOOK_DUR - t) / 0.3);
+  const p = 0.55 + 0.45 * clamp(t / 0.2), fadeOut = clamp((HOOK_DUR - t) / 0.3);
   ctx.save();
   ctx.globalAlpha = 0.28 * fadeOut; ctx.fillStyle = '#1B1426'; ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = fadeOut;
@@ -92,6 +92,12 @@ function drawHookCard(ctx, sc, t) {
   const pulse = 1 + Math.sin(t * 7) * 0.03;
   ctx.beginPath(); ctx.arc(540, 450, 215 * Math.max(0.2, Math.min(1.05, p)) * pulse, 0, Math.PI * 2);
   ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 12; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+  // cincin getar yang melebar agar mata langsung tertarik di detik pertama
+  for (let k = 0; k < 2; k++) {
+    const ph = ((t * 1.6 + k * 0.5) % 1), rad = 215 + ph * 130;
+    ctx.save(); ctx.globalAlpha = fadeOut * (1 - ph) * 0.6; ctx.lineWidth = 10; ctx.strokeStyle = '#FFC83D';
+    ctx.beginPath(); ctx.arc(540, 450, rad, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  }
   drawIconAnim(ctx, icon, 540, 450, 320 * pulse, 'pop', t, p, { shadow: false });
   // teks: dibungkus maksimal 2 baris, font menyesuaikan lebar
   const words = text.split(/\s+/); let lines = [text];
@@ -126,6 +132,20 @@ function drawTwistStamp(ctx, sc, t) {
   rr(ctx, -w / 2, -h / 2, w, h, 26); ctx.fillStyle = '#E53935'; ctx.fill(); ctx.lineWidth = 10; ctx.strokeStyle = '#1B1426'; ctx.stroke();
   rr(ctx, -w / 2 + 14, -h / 2 + 14, w - 28, h - 28, 16); ctx.lineWidth = 4; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
   ctx.fillStyle = '#FFFFFF'; ctx.fillText(text, 0, 4);
+  ctx.restore();
+}
+
+// ajakan relate di 1,8 detik terakhir agar penonton tergerak membagikan / menandai teman
+const SHARE_DUR = 1.8;
+function drawShareCue(ctx, t, dur) {
+  const d = t - (dur - SHARE_DUR);
+  if (d < 0) return;
+  const p = clamp(d / 0.3), text = 'TAG TEMEN LU YANG KAYAK GINI';
+  ctx.save();
+  ctx.globalAlpha = p; ctx.font = '900 44px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 70, h = 88, y = 1700 + (1 - p) * 40;
+  rr(ctx, 540 - w / 2, y - h / 2, w, h, 44); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+  ctx.fillStyle = '#1B1426'; ctx.fillText(text, 540, y + 2);
   ctx.restore();
 }
 
@@ -272,6 +292,7 @@ function drawLegacyProp(ctx, scene, t) {
       if (i === TWIST_IDX) drawTwistStamp(ctx, sc, t);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       drawTornPaperSubtitle(ctx, sc.words || [], t, W, 1560);
+      drawShareCue(ctx, t, dur);
       drawProgressBar(ctx, t, dur, W, H);
 
       // tanpa fade hitam di awal/akhir: video lebih enak di-loop
