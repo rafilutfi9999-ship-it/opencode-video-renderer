@@ -110,6 +110,25 @@ function drawHookCard(ctx, sc, t) {
   ctx.restore();
 }
 
+// stempel "PLOT TWIST!" di adegan twist (adegan pertama dengan transisi flash, setelah adegan 3)
+const STAMP_DUR = 1.15;
+function drawTwistStamp(ctx, sc, t) {
+  const st = Number(sc.start || 0) + 0.15, d = t - st;
+  if (d < 0 || d > STAMP_DUR) return;
+  const pop = d < 0.22 ? 1.35 - 0.35 * (d / 0.22) + Math.sin(d / 0.22 * Math.PI) * 0.18 : 1;
+  const fade = clamp((STAMP_DUR - d) / 0.25);
+  const text = 'PLOT TWIST!';
+  ctx.save();
+  ctx.globalAlpha = fade; ctx.translate(540, 285); ctx.rotate(-0.1); ctx.scale(pop, pop);
+  ctx.font = '900 92px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 90, h = 150;
+  ctx.fillStyle = 'rgba(27,20,38,0.35)'; rr(ctx, -w / 2 + 10, -h / 2 + 12, w, h, 26); ctx.fill();
+  rr(ctx, -w / 2, -h / 2, w, h, 26); ctx.fillStyle = '#E53935'; ctx.fill(); ctx.lineWidth = 10; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+  rr(ctx, -w / 2 + 14, -h / 2 + 14, w - 28, h - 28, 16); ctx.lineWidth = 4; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+  ctx.fillStyle = '#FFFFFF'; ctx.fillText(text, 0, 4);
+  ctx.restore();
+}
+
 function wordStart(scene, keyword) {
   const kw = norm(keyword);
   if (!kw) return -1;
@@ -207,6 +226,7 @@ function drawLegacyProp(ctx, scene, t) {
       });
     });
 
+    const TWIST_IDX = scenes.findIndex((sc, i) => i >= 3 && sc.transition === 'flash');
     const sceneAt = (t) => { let i = scenes.length - 1; while (i > 0 && Number(scenes[i].start) > t) i--; return i; };
 
     function draw(t) {
@@ -248,6 +268,7 @@ function drawLegacyProp(ctx, scene, t) {
       // lapisan UI: kartu hook + subtitle + progress (tidak ikut diperbesar)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       if (i === 0) drawHookCard(ctx, sc, t);
+      if (i === TWIST_IDX) drawTwistStamp(ctx, sc, t);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       drawTornPaperSubtitle(ctx, sc.words || [], t, W, 1560);
       drawProgressBar(ctx, t, dur, W, H);
@@ -273,6 +294,7 @@ function drawLegacyProp(ctx, scene, t) {
         if (Array.isArray(s.chat)) s.chat.forEach((m, mi) => { if (m && m.from !== 'me') out.push({ t: +(st + 0.15 + mi * 0.5).toFixed(3), type: 'pop', gain: 0.35 }); });
         (s.visuals || []).forEach((v) => { if (v && v.anim === 'slam') out.push({ t: +(st + 0.3).toFixed(3), type: 'slam', gain: 0.5 }); });
         if (s.action === 'jump_scare') { const j = wordStart(s, s.punch_keyword); if (j >= 0) out.push({ t: +j.toFixed(3), type: 'boing', gain: 0.65 }); }
+        if (i === TWIST_IDX) out.push({ t: +(st + 0.2).toFixed(3), type: 'stamp', gain: 0.8 });
         if (i > 0 && s.transition && s.transition !== 'cut') out.push({ t: +(st + 0.02).toFixed(3), type: s.transition === 'flash' ? 'sparkle' : 'whoosh', gain: 0.55 });
         const type = CUE_MAP[String(s.sfx_cue || 'none').toLowerCase()];
         if (type) {
