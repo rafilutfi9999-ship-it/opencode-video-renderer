@@ -736,10 +736,11 @@ def _voice_settings_for_model(model_id: str) -> dict:
             "similarity_boost": 0.75,
         }
     return {
-        "stability": 0.45,
-        "similarity_boost": 0.78,
-        "style": 0.55,
+        "stability": 0.35,
+        "similarity_boost": 0.75,
+        "style": 0.70,
         "use_speaker_boost": True,
+        "speed": 1.06,
     }
 
 
@@ -910,18 +911,23 @@ def concat_and_master_audio(segment_files: list[Path], final_audio: Path) -> flo
 
 
 def _pause_after(sc: dict, nxt: dict) -> float:
-    """Jeda (detik) setelah adegan sc sebelum adegan nxt: memberi ruang napas dan punchline."""
-    pause = 0.10
+    """Jeda (detik) setelah adegan sc sebelum adegan nxt: setup rapat, punchline diberi ruang diam yang terasa."""
+    pause = 0.07
     text = str(sc.get("narration") or "").strip()
+    stage = str(sc.get("stage") or "")
     if text.endswith("?"):
-        pause = max(pause, 0.25)
-    if str(sc.get("stage") or "") == "HOOK":
-        pause = max(pause, 0.22)
-    nstage = str(nxt.get("stage") or "")
-    if nstage in ("KLIMAKS", "TWIST") and str(sc.get("stage") or "") != nstage:
-        pause = max(pause, 0.45)
-    if nstage == "ENDING":
         pause = max(pause, 0.30)
+    if text.endswith("..."):
+        pause = max(pause, 0.35)
+    if stage == "HOOK":
+        pause = max(pause, 0.25)
+    nstage = str(nxt.get("stage") or "")
+    if nstage == "TWIST" and stage != nstage:
+        pause = max(pause, 0.80)
+    elif nstage == "KLIMAKS" and stage != nstage:
+        pause = max(pause, 0.80)
+    if nstage == "ENDING":
+        pause = max(pause, 0.45)
     return pause
 
 
@@ -932,7 +938,7 @@ def _make_wav_silence(duration_sec: float, out_wav: Path) -> None:
     )
 
 
-def insert_scene_pauses(scenes: list[dict], raw_mp3: Path, tmp_path: Path, max_total: float = 2.5) -> list[Path]:
+def insert_scene_pauses(scenes: list[dict], raw_mp3: Path, tmp_path: Path, max_total: float = 3.2) -> list[Path]:
     """Potong audio mentah di batas adegan, sisipkan jeda, dan geser semua timestamp.
     Mengembalikan daftar file wav untuk digabung. Jika gagal, kembalikan [raw_mp3] tanpa mengubah timing."""
     if str(os.getenv("SCENE_PAUSES", "1")).strip() == "0" or len(scenes) < 2:
