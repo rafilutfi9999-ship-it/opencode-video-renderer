@@ -139,6 +139,77 @@ function drawTwistStamp(ctx, sc, t) {
   ctx.restore();
 }
 
+// ---------- panel info (struk / banding / angka), dipakai menggantikan ikon+chat di adegan tertentu ----------
+const fmtID = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+function panelStart(sc) {
+  const pn = sc.panel || {}, st = Number(sc.start || 0), en = Number(sc.end || st + 4);
+  let at = pn.word ? wordStart(sc, pn.word) : -1;
+  if (at < 0 && typeof pn.at === 'number') at = st + pn.at * (en - st);
+  return at >= 0 ? at : st + 0.25;
+}
+function drawPanel(ctx, sc, t) {
+  const pn = sc.panel; if (!pn || !pn.type) return;
+  const d = t - panelStart(sc); if (d < 0) return;
+  const pop = d < 0.3 ? 1.12 - 0.12 * (d / 0.3) + Math.sin(d / 0.3 * Math.PI) * 0.06 : 1, a = clamp(d / 0.18);
+  const INK_ = '#1B1426';
+  ctx.save(); ctx.globalAlpha = a; ctx.textBaseline = 'middle';
+  if (pn.type === 'struk') {
+    const rows = pn.items || [], w = 760, rowH = 62, h = 170 + rows.length * rowH + (pn.total ? 110 : 30), x = 540 - w / 2, y = 150;
+    ctx.translate(540, y + h / 2); ctx.scale(pop, pop); ctx.translate(-540, -(y + h / 2));
+    ctx.fillStyle = 'rgba(27,20,38,0.30)'; ctx.fillRect(x + 12, y + 14, w, h);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h);
+    const teeth = 19, tw = w / teeth; for (let k = teeth; k > 0; k--) { ctx.lineTo(x + (k - 0.5) * tw, y + h + 22); ctx.lineTo(x + (k - 1) * tw, y + h); }
+    ctx.closePath(); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = INK_; ctx.stroke();
+    ctx.fillStyle = INK_; ctx.textAlign = 'center'; ctx.font = '900 52px "Arial Black", Arial, sans-serif'; ctx.fillText(pn.title || 'STRUK', 540, y + 62);
+    ctx.setLineDash([14, 10]); ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x + 36, y + 112); ctx.lineTo(x + w - 36, y + 112); ctx.stroke(); ctx.setLineDash([]);
+    rows.forEach((r, k) => {
+      const rd = d - 0.35 - k * 0.38; if (rd < 0) return; ctx.globalAlpha = a * clamp(rd / 0.15);
+      const ry = y + 160 + k * rowH;
+      ctx.fillStyle = INK_; ctx.font = '800 40px Arial, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(r.name, x + 40, ry);
+      ctx.textAlign = 'right'; ctx.fillText(r.price || '', x + w - 40, ry);
+    });
+    ctx.globalAlpha = a;
+    if (pn.total) {
+      const td = d - 0.35 - rows.length * 0.38; if (td >= 0) {
+        const m = String(pn.total).match(/^(\D*)([\d.,]+)(.*)$/), ty = y + 160 + rows.length * rowH + 40;
+        ctx.setLineDash([14, 10]); ctx.lineWidth = 4; ctx.strokeStyle = INK_; ctx.beginPath(); ctx.moveTo(x + 36, ty - 44); ctx.lineTo(x + w - 36, ty - 44); ctx.stroke(); ctx.setLineDash([]);
+        let txt = pn.total;
+        if (m) { const target = Number(m[2].replace(/[.,]/g, '')); txt = (m[1] || '') + fmtID(target * clamp(td / 0.9)) + (m[3] || ''); }
+        const tp = td > 0.9 ? 1 + Math.sin((td - 0.9) * 14) * 0.05 * Math.exp(-(td - 0.9) * 5) : 1;
+        ctx.save(); ctx.translate(x + w - 40, ty); ctx.scale(tp, tp);
+        ctx.fillStyle = '#E53935'; ctx.font = '900 62px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'right'; ctx.fillText(txt, 0, 0); ctx.restore();
+        ctx.fillStyle = INK_; ctx.font = '900 34px Arial, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('TOTAL', x + 40, ty);
+      }
+    }
+  } else if (pn.type === 'banding') {
+    const cw = 440, ch = 380, y = 170, xs = [540 - cw - 14, 540 + 14];
+    [[pn.left_label, pn.left_text, '#1E88E5', 0], [pn.right_label, pn.right_text, '#E53935', 1]].forEach(([lab, txt, col, k]) => {
+      const kd = d - k * 0.45; if (kd < 0) return;
+      const kp = kd < 0.3 ? 1.1 - 0.1 * (kd / 0.3) : 1; ctx.save(); ctx.globalAlpha = a * clamp(kd / 0.15);
+      const cx = xs[k] + cw / 2, cy = y + ch / 2; ctx.translate(cx, cy); ctx.scale(kp, kp); ctx.translate(-cx, -cy);
+      rr(ctx, xs[k], y, cw, ch, 30); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = INK_; ctx.stroke();
+      rr(ctx, xs[k], y, cw, 92, 30); ctx.fillStyle = col; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '900 40px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(lab || '').toUpperCase(), cx, y + 48);
+      const words = String(txt || '').split(/\s+/), lines = []; let cur = '';
+      words.forEach((w) => { if ((cur + ' ' + w).trim().length > 11 && cur) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }); if (cur) lines.push(cur);
+      ctx.fillStyle = INK_; ctx.font = '900 46px Arial, sans-serif';
+      lines.slice(0, 4).forEach((l, i) => ctx.fillText(l, cx, y + 150 + i * 60 + (4 - Math.min(4, lines.length)) * 25));
+      ctx.restore();
+    });
+    if (d > 0.45) { ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(540, y + ch / 2, 44, 0, Math.PI * 2); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = INK_; ctx.stroke(); ctx.fillStyle = INK_; ctx.font = '900 40px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('VS', 540, y + ch / 2 + 2); }
+  } else if (pn.type === 'angka') {
+    const w = 800, h = 360, x = 540 - w / 2, y = 190;
+    ctx.translate(540, y + h / 2); ctx.scale(pop, pop); ctx.translate(-540, -(y + h / 2));
+    rr(ctx, x, y, w, h, 40); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 9; ctx.strokeStyle = INK_; ctx.stroke();
+    ctx.fillStyle = INK_; ctx.textAlign = 'center'; ctx.font = '900 44px "Arial Black", Arial, sans-serif'; ctx.fillText(String(pn.label || '').toUpperCase(), 540, y + 78);
+    const target = Number(pn.value), cur = target * (1 - Math.pow(1 - clamp((d - 0.1) / 1.3), 3));
+    const txt = (pn.prefix ? pn.prefix + ' ' : '') + fmtID(cur) + (pn.suffix ? ' ' + pn.suffix : '');
+    let fs = 120; ctx.font = `900 ${fs}px "Arial Black", Arial, sans-serif`; while (fs > 56 && ctx.measureText(txt).width > w - 70) { fs -= 6; ctx.font = `900 ${fs}px "Arial Black", Arial, sans-serif`; }
+    ctx.fillStyle = '#E53935'; ctx.fillText(txt, 540, y + 220);
+  }
+  ctx.restore();
+}
+
 // partikel bokeh melayang pelan di latar (membuat latar tidak terasa mati)
 function drawBokeh(ctx, t) {
   ctx.save();
@@ -273,6 +344,8 @@ function drawLegacyProp(ctx, scene, t) {
       sc._timeLabel = i > 0 ? timeLabelFor(sc) : '';
       // ikon
       if (!Array.isArray(sc.visuals)) sc.visuals = [];
+      if (i === 0) sc.panel = null;
+      if (sc.panel && sc.panel.type) { sc.visuals = []; sc.chat = []; }
       const hookIcon = i === 0 ? canon(sc.hook_icon || '') : '';
       if (hookIcon) { usedIcons[hookIcon] = 1; lastSeen[hookIcon] = 0; }
       const prevIcons = i > 0 && Array.isArray(scenes[i - 1].visuals) ? scenes[i - 1].visuals.map((v) => canon(v.icon)) : [];
@@ -292,6 +365,11 @@ function drawLegacyProp(ctx, scene, t) {
 
     const TWIST_IDX = (() => { // adegan flash paling akhir sebelum ending = twist sebenarnya
       let k = -1; scenes.forEach((sc, i) => { if (i >= 3 && i <= scenes.length - 2 && sc.transition === 'flash') k = i; }); return k; })();
+    // selang-seling close-up: kalau 3 adegan berturut-turut memakai sudut yang sama, adegan tengah jadi close_up
+    for (let i = 1; i < scenes.length - 1; i++) {
+      const a = scenes[i - 1].camera_angle || 'medium_shot', b = scenes[i].camera_angle || 'medium_shot', c = scenes[i + 1].camera_angle || 'medium_shot';
+      if (a === b && b === c && b !== 'close_up' && !(scenes[i].panel && scenes[i].panel.type) && !(scenes[i].chat && scenes[i].chat.length) && (!scenes[i].action || scenes[i].action === 'none')) scenes[i].camera_angle = 'close_up';
+    }
     const sceneAt = (t) => { let i = scenes.length - 1; while (i > 0 && Number(scenes[i].start) > t) i--; return i; };
 
     function draw(t) {
@@ -314,7 +392,7 @@ function drawLegacyProp(ctx, scene, t) {
       drawBokeh(ctx, t);
       if (AP.door) drawDoor(ctx, AP.door, t);
       drawChibiCharacter(ctx, {
-        x: AP.x, y: AP.y, rot: AP.rot || 0, scale: 1.18, t,
+        x: AP.x, y: AP.y + Math.sin(t * 2.3) * 3.5, rot: (AP.rot || 0) + Math.sin(t * 1.35) * 0.012, scale: 1.18 + Math.sin(t * 2.3) * 0.004, t,
         sceneIndex: i, sceneStart: Number(sc.start || 0), sceneEnd: Number(sc.end || (Number(sc.start || 0) + 4)),
         prevCameraAngle: i > 0 ? (scenes[i - 1].camera_angle || 'medium_shot') : null,
         cameraAngle: B.cameraAngle || 'medium_shot', cameraMove: sc.camera_move || 'none',
@@ -326,8 +404,8 @@ function drawLegacyProp(ctx, scene, t) {
       });
       // selama kartu hook tampil, visual adegan 1 disembunyikan agar layar tidak menumpuk
       const hookOn = i === 0 && sc.hook_text && t < HOOK_DUR;
-      if (!hookOn) drawSceneVisuals(ctx, sc, t);
-      if ((!Array.isArray(sc.visuals) || sc.visuals.length === 0) && !(Array.isArray(sc.chat) && sc.chat.length)) drawLegacyProp(ctx, sc, t);
+      if (!hookOn) { if (sc.panel && sc.panel.type) drawPanel(ctx, sc, t); else drawSceneVisuals(ctx, sc, t); }
+      if ((!Array.isArray(sc.visuals) || sc.visuals.length === 0) && !(Array.isArray(sc.chat) && sc.chat.length) && !(sc.panel && sc.panel.type)) drawLegacyProp(ctx, sc, t);
       drawSceneTransition(ctx, sc.transition || 'cut', t, Number(sc.start || 0), W, H);
       ctx.restore();
 
@@ -362,6 +440,7 @@ function drawLegacyProp(ctx, scene, t) {
         if (Array.isArray(s.chat)) s.chat.forEach((m, mi) => { if (m && m.from !== 'me') out.push({ t: +(st + 0.15 + mi * 0.5).toFixed(3), type: 'pop', gain: 0.35 }); });
         (s.visuals || []).forEach((v) => { if (v && v.anim === 'slam') out.push({ t: +(st + 0.3).toFixed(3), type: 'slam', gain: 0.5 }); });
         if (s.action === 'jump_scare') { const j = wordStart(s, s.punch_keyword); if (j >= 0) out.push({ t: +j.toFixed(3), type: 'boing', gain: 0.65 }); }
+        if (s.panel && s.panel.type) { const pt = panelStart(s); out.push({ t: +pt.toFixed(3), type: 'pop', gain: 0.5 }); if (s.panel.type === 'struk' && s.panel.total) out.push({ t: +(pt + 0.35 + (s.panel.items || []).length * 0.38 + 0.9).toFixed(3), type: 'ding', gain: 0.6 }); }
         if (i === TWIST_IDX) out.push({ t: +(st + 0.2).toFixed(3), type: 'stamp', gain: 0.8 });
         if (i > 0 && s.transition && s.transition !== 'cut') out.push({ t: +(st + 0.02).toFixed(3), type: s.transition === 'flash' ? 'sparkle' : 'whoosh', gain: 0.55 });
         const type = CUE_MAP[String(s.sfx_cue || 'none').toLowerCase()];
