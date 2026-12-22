@@ -92,6 +92,10 @@ function drawHookCard(ctx, sc, t) {
   const pulse = 1 + Math.sin(t * 7) * 0.03;
   ctx.beginPath(); ctx.arc(540, 450, 215 * Math.max(0.2, Math.min(1.05, p)) * pulse, 0, Math.PI * 2);
   ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 12; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+  // label kecil di atas kartu (hierarki: label -> ikon -> judul)
+  { const kt = 'CERITA SI CHIBI  \u00B7  POV'; ctx.font = '900 34px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const kw = ctx.measureText(kt).width + 56; rr(ctx, 540 - kw / 2, 150, kw, 62, 31); ctx.fillStyle = '#1B1426'; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = '#FFC83D'; ctx.stroke(); ctx.fillStyle = '#FFC83D'; ctx.fillText(kt, 540, 182); }
   // cincin getar yang melebar agar mata langsung tertarik di detik pertama
   for (let k = 0; k < 2; k++) {
     const ph = ((t * 1.6 + k * 0.5) % 1), rad = 215 + ph * 130;
@@ -132,6 +136,44 @@ function drawTwistStamp(ctx, sc, t) {
   rr(ctx, -w / 2, -h / 2, w, h, 26); ctx.fillStyle = '#E53935'; ctx.fill(); ctx.lineWidth = 10; ctx.strokeStyle = '#1B1426'; ctx.stroke();
   rr(ctx, -w / 2 + 14, -h / 2 + 14, w - 28, h - 28, 16); ctx.lineWidth = 4; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
   ctx.fillStyle = '#FFFFFF'; ctx.fillText(text, 0, 4);
+  ctx.restore();
+}
+
+// partikel bokeh melayang pelan di latar (membuat latar tidak terasa mati)
+function drawBokeh(ctx, t) {
+  ctx.save();
+  for (let k = 0; k < 14; k++) {
+    const sp = 10 + (k % 4) * 5, x = ((k * 173 + t * (6 + (k % 3) * 4)) % 1180) - 50;
+    const y = 1700 - ((k * 271 + t * sp) % 1700), r = 8 + (k * 7) % 19;
+    ctx.globalAlpha = 0.12 + ((k * 13) % 10) / 80 + Math.sin(t * 1.3 + k) * 0.04;
+    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// pil waktu otomatis dari kata di narasi ("kemarin", "jam 4 sore", dst.), tampil 2,2 detik di awal adegan
+const TIME_RULES = [
+  [/bulan lalu/i, 'BULAN LALU'], [/minggu (ini|lalu|depan)/i, null], [/kemarin/i, 'KEMARIN'], [/semalam|tadi malam/i, 'SEMALAM'],
+  [/tadi pagi/i, 'TADI PAGI'], [/besok/i, 'BESOK'], [/jam (\w+) (pagi|siang|sore|malam)/i, null],
+  [/malam ini/i, 'MALAM INI'], [/hari ini/i, 'HARI INI'], [/subuh/i, 'SUBUH'], [/tengah malam/i, 'TENGAH MALAM'],
+];
+function timeLabelFor(sc) {
+  const txt = String(sc.narration || '');
+  for (const [re, fixed] of TIME_RULES) {
+    const m = txt.match(re);
+    if (m) return fixed || m[0].toUpperCase();
+  }
+  return '';
+}
+function drawTimePill(ctx, sc, t, label) {
+  const d = t - Number(sc.start || 0);
+  if (!label || d < 0.05 || d > 2.3) return;
+  const p = clamp((d - 0.05) / 0.25), fade = clamp((2.3 - d) / 0.25);
+  ctx.save(); ctx.globalAlpha = Math.min(p, fade);
+  ctx.font = '900 38px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(label).width + 56, x = 50 - (1 - p) * 60, y = 118;
+  rr(ctx, x, y - 31, w, 62, 31); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+  ctx.fillStyle = '#1B1426'; ctx.fillText(label, x + 28, y + 2);
   ctx.restore();
 }
 
@@ -228,6 +270,7 @@ function drawLegacyProp(ctx, scene, t) {
       const CANFLIP = ['bedroom', 'street_road', 'day_city', 'sunset_city', 'night_city', 'bathroom'];
       sc._flip = run % 2 === 1 && CANFLIP.includes(sc.backdrop_theme);
       sc._tint = run === 0 ? null : ['rgba(255,170,80,0.10)', 'rgba(90,120,255,0.10)', 'rgba(255,120,160,0.09)'][(run - 1) % 3];
+      sc._timeLabel = i > 0 ? timeLabelFor(sc) : '';
       // ikon
       if (!Array.isArray(sc.visuals)) sc.visuals = [];
       const hookIcon = i === 0 ? canon(sc.hook_icon || '') : '';
@@ -268,6 +311,7 @@ function drawLegacyProp(ctx, scene, t) {
       drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
       ctx.restore();
       if (sc._tint) { ctx.fillStyle = sc._tint; ctx.fillRect(0, 0, W, H); }
+      drawBokeh(ctx, t);
       if (AP.door) drawDoor(ctx, AP.door, t);
       drawChibiCharacter(ctx, {
         x: AP.x, y: AP.y, rot: AP.rot || 0, scale: 1.18, t,
@@ -290,6 +334,7 @@ function drawLegacyProp(ctx, scene, t) {
       // lapisan UI: kartu hook + subtitle + progress (tidak ikut diperbesar)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       if (i === 0) drawHookCard(ctx, sc, t);
+      if (i > 0) drawTimePill(ctx, sc, t, sc._timeLabel);
       if (i === TWIST_IDX) drawTwistStamp(ctx, sc, t);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       drawTornPaperSubtitle(ctx, sc.words || [], t, W, 1560);
