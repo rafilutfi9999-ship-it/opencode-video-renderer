@@ -101,21 +101,31 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
         ])
 
     if not os.path.exists(files["bgm"]):
-        bgm_expr = (
-            "aevalsrc='"
-            "0.30*(sin(2*PI*261.63*t)+0.45*sin(2*PI*523.25*t)+0.20*sin(2*PI*784.88*t))*exp(-4.0*mod(t,0.6))+"
-            "0.26*(sin(2*PI*329.63*t)+0.40*sin(2*PI*659.25*t))*exp(-4.0*mod(t+0.3,0.6))+"
-            "0.24*(sin(2*PI*392.00*t)+0.40*sin(2*PI*784.00*t))*exp(-4.2*mod(t+0.15,0.6))+"
-            "0.22*(sin(2*PI*493.88*t)+0.35*sin(2*PI*987.77*t))*exp(-4.8*mod(t+0.45,0.6))+"
-            "0.25*(sin(2*PI*196.00*t)+0.50*sin(2*PI*392.00*t))*exp(-3.2*mod(t,1.2))"
-            "':s=44100:d=2.4"
-        )
-        run_cmd([
-            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
-            "-i", bgm_expr,
-            "-af", "highpass=f=120,lowpass=f=3200,volume=0.18",
-            files["bgm"]
-        ])
+        # v5.7: musik latar komedi ringan buatan sendiri (bgm_gen.py); jika gagal, pakai bunyi bel lama sebagai cadangan
+        gen = Path(__file__).resolve().parent / "bgm_gen.py"
+        made = False
+        if gen.exists():
+            try:
+                r = subprocess.run([sys.executable, str(gen), files["bgm"], "104", "0.15"], capture_output=True, text=True, timeout=120)
+                made = r.returncode == 0 and os.path.exists(files["bgm"])
+            except Exception:
+                made = False
+        if not made:
+            bgm_expr = (
+                "aevalsrc='"
+                "0.30*(sin(2*PI*261.63*t)+0.45*sin(2*PI*523.25*t)+0.20*sin(2*PI*784.88*t))*exp(-4.0*mod(t,0.6))+"
+                "0.26*(sin(2*PI*329.63*t)+0.40*sin(2*PI*659.25*t))*exp(-4.0*mod(t+0.3,0.6))+"
+                "0.24*(sin(2*PI*392.00*t)+0.40*sin(2*PI*784.00*t))*exp(-4.2*mod(t+0.15,0.6))+"
+                "0.22*(sin(2*PI*493.88*t)+0.35*sin(2*PI*987.77*t))*exp(-4.8*mod(t+0.45,0.6))+"
+                "0.25*(sin(2*PI*196.00*t)+0.50*sin(2*PI*392.00*t))*exp(-3.2*mod(t,1.2))"
+                "':s=44100:d=2.4"
+            )
+            run_cmd([
+                "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
+                "-i", bgm_expr,
+                "-af", "highpass=f=120,lowpass=f=3200,volume=0.18",
+                files["bgm"]
+            ])
 
     return files
 
