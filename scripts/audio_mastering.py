@@ -75,6 +75,9 @@ VALID_COSTUMES = {
     "dokter",
     "teller",
     "ibu_kos",
+    "ibu_hijab",
+    "bapak_peci",
+    "anak_kacamata",
     "montir",
     "barber",
     "dosen",
@@ -392,6 +395,7 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "visuals": clean_visuals(sc.get("visuals")),
                 "chat": clean_chat(sc.get("chat")),
                 "chat_title": re.sub(r"[*_`#]", "", str(sc.get("chat_title") or "")).strip()[:24],
+                "panel": clean_panel(sc.get("panel")),
             }
         )
 
@@ -484,6 +488,47 @@ def clean_chat(raw, limit=4):
         elif isinstance(m.get("at"), (int, float)):
             item["at"] = max(0.0, min(0.95, float(m["at"])))
         out.append(item)
+    return out
+
+
+def _t(v, n):
+    return re.sub(r"[*_`#]", "", str(v or "")).strip()[:n]
+
+
+def clean_panel(raw):
+    """v5.7: panel info (struk / banding / angka) menggantikan visual+chat di adegan itu."""
+    if not isinstance(raw, dict):
+        return {}
+    typ = str(raw.get("type") or "").strip().lower()
+    out = {}
+    if typ == "struk":
+        items = []
+        for it in (raw.get("items") or [])[:4]:
+            if isinstance(it, dict) and _t(it.get("name"), 16):
+                items.append({"name": _t(it.get("name"), 16), "price": _t(it.get("price"), 12)})
+        if not items:
+            return {}
+        out = {"type": "struk", "title": _t(raw.get("title"), 20) or "STRUK", "items": items, "total": _t(raw.get("total"), 14)}
+    elif typ == "banding":
+        out = {
+            "type": "banding",
+            "left_label": _t(raw.get("left_label"), 12) or "EKSPEKTASI", "left_text": _t(raw.get("left_text"), 22),
+            "right_label": _t(raw.get("right_label"), 12) or "REALITA", "right_text": _t(raw.get("right_text"), 22),
+        }
+        if not out["left_text"] and not out["right_text"]:
+            return {}
+    elif typ == "angka":
+        val = re.sub(r"[^0-9]", "", str(raw.get("value") or ""))[:9]
+        if not val:
+            return {}
+        out = {"type": "angka", "label": _t(raw.get("label"), 22), "value": val, "prefix": _t(raw.get("prefix"), 4), "suffix": _t(raw.get("suffix"), 10)}
+    else:
+        return {}
+    word = re.sub(r"[^a-z0-9]", "", str(raw.get("word") or "").lower())
+    if word:
+        out["word"] = word
+    elif isinstance(raw.get("at"), (int, float)):
+        out["at"] = max(0.0, min(0.95, float(raw["at"])))
     return out
 
 
