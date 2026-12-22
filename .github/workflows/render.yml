@@ -218,3 +218,12 @@ jobs:
             echo "ERROR: Gagal mengirim video ke Telegram!"
             exit 1
           }
+
+          # Thumbnail otomatis dari frame hook (0,9 dtk) dikirim ke Telegram sebagai gambar sampul cadangan
+          ffmpeg -y -ss 0.9 -i video_final.mp4 -frames:v 1 -q:v 2 thumbnail.jpg 2>/dev/null || true
+          if [ -s thumbnail.jpg ]; then
+            curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto" \
+              -F chat_id="${CHAT_ID}" \
+              -F photo=@thumbnail.jpg \
+              -F caption="Thumbnail otomatis (${VIDEO_ID})" > /tmp/tg_thumb.json || true
+          fi
