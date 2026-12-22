@@ -19,6 +19,9 @@
     montir: { suitColor: '#37474F', shirtColor: '#B0BEC5', tieColor: '#FF6F00', hat: 'cap', hatColor: '#263238', mustache: true, glasses: false, vestStripe: true },
     barber: { suitColor: '#212121', shirtColor: '#FFFFFF', tieColor: '#D32F2F', hat: 'none', hatColor: '#111111', mustache: true, glasses: false, vestStripe: false },
     dosen: { suitColor: '#6D4C41', shirtColor: '#FFE0B2', tieColor: '#4E342E', hat: 'none', hatColor: '#263238', mustache: true, glasses: true, vestStripe: false },
+    ibu_hijab: { suitColor: '#EC407A', shirtColor: '#FCE4EC', tieColor: '#F8BBD0', hat: 'hijab', hatColor: '#AD1457', mustache: false, glasses: false, vestStripe: false },
+    bapak_peci: { suitColor: '#6D4C41', shirtColor: '#FFF8E1', tieColor: '#BF360C', hat: 'peci', hatColor: '#1B1B1B', mustache: true, glasses: false, vestStripe: false },
+    anak_kacamata: { suitColor: '#42A5F5', shirtColor: '#E3F2FD', tieColor: '#1565C0', hat: 'none', hatColor: '#263238', mustache: false, glasses: true, vestStripe: false },
     warga: { suitColor: '#5C6BC0', shirtColor: '#FFFFFF', tieColor: '#3949AB', hat: 'none', hatColor: '#263238', mustache: false, glasses: false, vestStripe: false },
   };
 
@@ -2662,6 +2665,16 @@
       roundRectPath(ctx, -10, -64, 115, 18, 9);
       ctx.fill();
       ctx.stroke();
+    } else if (hat === 'peci') {
+      ctx.fillStyle = hatColor || '#1B1B1B';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-76, -56); ctx.lineTo(-68, -122); ctx.quadraticCurveTo(0, -132, 68, -122); ctx.lineTo(76, -56);
+      ctx.quadraticCurveTo(0, -46, -76, -56); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#FFC83D'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(-74, -64); ctx.quadraticCurveTo(0, -54, 74, -64); ctx.stroke();
+      ctx.strokeStyle = INK;
     } else if (hat === 'visor') {
       ctx.fillStyle = hatColor || '#01579B';
       ctx.lineWidth = 5;
