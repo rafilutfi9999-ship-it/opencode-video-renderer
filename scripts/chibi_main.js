@@ -256,6 +256,45 @@ function drawPanel(ctx, sc, t) {
       ctx.restore();
     });
     if (d > 0.45) { ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(540, y + ch / 2, 44, 0, Math.PI * 2); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = INK_; ctx.stroke(); ctx.fillStyle = INK_; ctx.font = '900 40px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('VS', 540, y + ch / 2 + 2); }
+  } else if (pn.type === 'hub') {
+    const cx = 540, cy = 450, R = 300, items = pn.items || [];
+    ctx.save(); ctx.globalAlpha = a * 0.92; rr(ctx, 60, 130, 960, 680, 44); ctx.fillStyle = '#1F6F78'; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = INK_; ctx.stroke(); ctx.restore();
+    if (pn.title) {
+      ctx.font = '900 40px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center';
+      const tw = ctx.measureText(pn.title.toUpperCase()).width + 60; rr(ctx, 540 - tw / 2, 100, tw, 62, 31); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = INK_; ctx.stroke();
+      ctx.fillStyle = INK_; ctx.fillText(pn.title.toUpperCase(), 540, 133);
+    }
+    // sorot kuning lembut di tengah
+    ctx.save(); ctx.globalAlpha = a * 0.28; ctx.fillStyle = '#FFE082'; ctx.beginPath(); ctx.arc(cx, cy, 150, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    items.forEach((it, k) => {
+      const kd = d - 0.35 - k * 0.3; if (kd < 0) return;
+      const ang = -Math.PI / 2 + (k / items.length) * Math.PI * 2, ix = cx + Math.cos(ang) * R * 1.05, iy = cy + Math.sin(ang) * R * 0.72;
+      const kp = clamp(kd / 0.3), sc2 = kp < 1 ? 0.6 + 0.5 * kp - 0.1 * Math.sin(kp * Math.PI) : 1;
+      ctx.save(); ctx.globalAlpha = a * kp; ctx.setLineDash([12, 10]); ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + (ix - cx) * kp, cy + (iy - cy) * kp); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(ix, iy, 64 * sc2, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = INK_; ctx.stroke();
+      drawIcon(ctx, it.icon, ix, iy - 2, 96 * sc2, {});
+      if (it.label) { ctx.font = '900 28px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 7; ctx.strokeStyle = INK_; ctx.strokeText(it.label.toUpperCase(), ix, iy + 92); ctx.fillStyle = '#FFFFFF'; ctx.fillText(it.label.toUpperCase(), ix, iy + 92); }
+      ctx.restore();
+    });
+    ctx.save(); ctx.globalAlpha = a; const cp = 1 + Math.sin(d * 3) * 0.02;
+    ctx.beginPath(); ctx.arc(cx, cy, 98 * cp, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = INK_; ctx.stroke();
+    drawIcon(ctx, pn.center || 'house', cx, cy - 2, 140 * cp, {});
+    if (pn.center_label) { ctx.font = '900 34px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 8; ctx.strokeStyle = INK_; ctx.strokeText(pn.center_label.toUpperCase(), cx, cy + 142); ctx.fillStyle = '#FFC83D'; ctx.fillText(pn.center_label.toUpperCase(), cx, cy + 142); }
+    ctx.restore();
+  } else if (pn.type === 'checklist') {
+    const rows = pn.items || [], w = 820, h = 170 + rows.length * 96, x = 540 - w / 2, y = 150;
+    ctx.translate(540, y + h / 2); ctx.scale(pop, pop); ctx.translate(-540, -(y + h / 2));
+    rr(ctx, x, y, w, h, 34); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 9; ctx.strokeStyle = INK_; ctx.stroke();
+    rr(ctx, x, y, w, 86, 34); ctx.fillStyle = '#1F6F78'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = '900 42px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(pn.title || '').toUpperCase(), 540, y + 46);
+    rows.forEach((r, k) => {
+      const rd = d - 0.3 - k * 0.45; if (rd < 0) return; const rp = clamp(rd / 0.2), ry = y + 138 + k * 96;
+      ctx.save(); ctx.globalAlpha = a * rp; ctx.beginPath(); ctx.arc(x + 70, ry, 28, 0, Math.PI * 2); ctx.fillStyle = r.done ? '#43A047' : '#E53935'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = INK_; ctx.stroke();
+      ctx.lineWidth = 8; ctx.strokeStyle = '#FFFFFF'; ctx.lineCap = 'round'; ctx.beginPath();
+      if (r.done) { ctx.moveTo(x + 58, ry); ctx.lineTo(x + 67, ry + 10); ctx.lineTo(x + 84, ry - 10); } else { ctx.moveTo(x + 59, ry - 11); ctx.lineTo(x + 81, ry + 11); ctx.moveTo(x + 81, ry - 11); ctx.lineTo(x + 59, ry + 11); }
+      ctx.stroke(); ctx.fillStyle = INK_; ctx.font = '800 40px Arial, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(r.text, x + 124, ry + 2); ctx.restore();
+    });
   } else if (pn.type === 'angka') {
     const w = 800, h = 360, x = 540 - w / 2, y = 190;
     ctx.translate(540, y + h / 2); ctx.scale(pop, pop); ctx.translate(-540, -(y + h / 2));
@@ -304,6 +343,31 @@ function drawTimePill(ctx, sc, t, label) {
   const w = ctx.measureText(label).width + 56, x = 50 - (1 - p) * 60, y = 118;
   rr(ctx, x, y - 31, w, 62, 31); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#1B1426'; ctx.stroke();
   ctx.fillStyle = '#1B1426'; ctx.fillText(label, x + 28, y + 2);
+  ctx.restore();
+}
+
+// subtitle besar 1-2 kata: putih tebal berkontur gelap, kata yang sedang diucapkan kuning (gaya video referensi)
+function drawBigSubtitle(ctx, words, t, W, y) {
+  let wl = (Array.isArray(words) ? words : []).map((w) => ({ word: String(w.word || '').replace(/[*_`#]/g, ''), start: Number(w.start), end: Number(w.end) })).filter((w) => w.word);
+  if (!wl.length) return;
+  const chunks = []; let cur = [];
+  wl.forEach((w) => { const len = cur.map((c) => c.word).join(' ').length + w.word.length + 1; if (cur.length && (cur.length >= 2 || len > 15)) { chunks.push(cur); cur = []; } cur.push(w); });
+  if (cur.length) chunks.push(cur);
+  let ap = 0; chunks.forEach((c, k) => { if (c[0].start >= 0 && t >= c[0].start - 0.04) ap = k; });
+  const ch = chunks[ap], since = t - (ch[0].start >= 0 ? ch[0].start : 0), pop = since < 0.12 ? 1.12 - 0.12 * (since / 0.12) : 1;
+  ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  let fs = 104; ctx.font = `900 ${fs}px "Arial Black", Impact, sans-serif`;
+  const meas = () => ch.map((w) => ctx.measureText(w.word.toUpperCase()).width); let ms = meas(), gap = 28, tot = ms.reduce((a, b) => a + b, 0) + gap * (ms.length - 1);
+  if (tot > W - 120) { fs = Math.floor(fs * (W - 120) / tot); ctx.font = `900 ${fs}px "Arial Black", Impact, sans-serif`; ms = meas(); tot = ms.reduce((a, b) => a + b, 0) + gap * (ms.length - 1); }
+  ctx.translate(540, y); ctx.scale(pop, pop);
+  let x = -tot / 2;
+  ch.forEach((w, k) => {
+    const active = t >= w.start - 0.02 && t < (w.end > 0 ? w.end + 0.05 : w.start + 0.4), txt = w.word.toUpperCase();
+    ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.2; ctx.strokeStyle = '#1B1426'; ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 6;
+    ctx.strokeText(txt, x, 0); ctx.shadowColor = 'transparent';
+    ctx.fillStyle = active ? '#FFD23F' : '#FFFFFF'; ctx.fillText(txt, x, 0);
+    x += ms[k] + gap;
+  });
   ctx.restore();
 }
 
@@ -398,8 +462,8 @@ function drawLegacyProp(ctx, scene, t) {
       run = (i > 0 && sc.backdrop_theme === scenes[i - 1].backdrop_theme) ? run + 1 : 0;
       // hanya latar tanpa tulisan yang boleh dicerminkan (supaya teks seperti MENU KOPI tidak terbalik)
       const CANFLIP = ['bedroom', 'street_road', 'day_city', 'sunset_city', 'night_city', 'bathroom'];
-      sc._flip = run % 2 === 1 && CANFLIP.includes(sc.backdrop_theme);
-      sc._tint = run === 0 ? null : ['rgba(255,170,80,0.10)', 'rgba(90,120,255,0.10)', 'rgba(255,120,160,0.09)'][(run - 1) % 3];
+      sc._flip = false; // v6: tanpa cermin; potongan keras antar-adegan berlatar sama dihilangkan agar terasa satu dunia
+      sc._tint = null;
       sc._timeLabel = i > 0 ? timeLabelFor(sc) : '';
       // ikon
       if (!Array.isArray(sc.visuals)) sc.visuals = [];
@@ -429,6 +493,14 @@ function drawLegacyProp(ctx, scene, t) {
       const a = scenes[i - 1].camera_angle || 'medium_shot', b = scenes[i].camera_angle || 'medium_shot', c = scenes[i + 1].camera_angle || 'medium_shot';
       if (a === b && b === c && b !== 'close_up' && !(scenes[i].panel && scenes[i].panel.type) && !(scenes[i].chat && scenes[i].chat.length) && (!scenes[i].action || scenes[i].action === 'none')) scenes[i].camera_angle = 'close_up';
     }
+    // kelompok adegan berlatar sama berurutan: kamera mengalir terus (dorong/tarik) sepanjang kelompok, bukan reset tiap adegan
+    scenes.forEach((sc, i) => {
+      if (i > 0 && sc.backdrop_theme === scenes[i - 1].backdrop_theme) { sc._g0 = scenes[i - 1]._g0; } else { sc._g0 = Number(sc.start || 0); }
+    });
+    for (let i = scenes.length - 1; i >= 0; i--) {
+      const nx = scenes[i + 1];
+      scenes[i]._g1 = (nx && nx.backdrop_theme === scenes[i].backdrop_theme) ? nx._g1 : Number(scenes[i].end || Number(scenes[i].start || 0) + 4);
+    }
     const sceneAt = (t) => { let i = scenes.length - 1; while (i > 0 && Number(scenes[i].start) > t) i--; return i; };
 
     function draw(t) {
@@ -443,9 +515,9 @@ function drawLegacyProp(ctx, scene, t) {
       // dunia (latar + karakter + visual) diperbesar 12% dari tepi atas agar karakter lebih besar dan lantai kosong berkurang
       ctx.save();
       {
-        const st0 = Number(sc.start || 0), en0 = Number(sc.end || st0 + 4), pr = clamp((t - st0) / Math.max(0.5, en0 - st0));
+        const st0 = Number(sc._g0 ?? sc.start ?? 0), en0 = Number(sc._g1 ?? sc.end ?? st0 + 4), pr = clamp((t - st0) / Math.max(0.5, en0 - st0));
         const dramatic = sc.stage === 'KLIMAKS' || B.cameraAngle === 'close_up' || B.expression === 'shock' || B.expression === 'panic';
-        const push = (dramatic || i % 2 === 0) ? 0.002 + 0.04 * easeIO(pr) : 0.042 - 0.04 * easeIO(pr); // genap/dramatis: dorong masuk; ganjil: tarik pelan
+        const gi = scenes.findIndex((x) => Number(x.start) === st0); const push = (dramatic || gi % 2 === 0) ? 0.002 + 0.04 * easeIO(pr) : 0.042 - 0.04 * easeIO(pr); // genap/dramatis: dorong masuk; ganjil: tarik pelan
         const em = (!sc.panel || !sc.panel.type) ? emphasisAt(sc, t).e : 0;
         const shakeAmp = (B.expression === 'panic' || B.expression === 'shock') ? 3 + 5 * em : 0;
         const zk = 1.12 + push + em * 0.022;
@@ -499,7 +571,7 @@ function drawLegacyProp(ctx, scene, t) {
       if (i > 0) drawTimePill(ctx, sc, t, sc._timeLabel);
       if (i === TWIST_IDX) drawTwistStamp(ctx, sc, t);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
-      drawTornPaperSubtitle(ctx, sc.words || [], t, W, 1560);
+      drawBigSubtitle(ctx, sc.words || [], t, W, 1575);
       drawShareCue(ctx, t, dur);
       drawProgressBar(ctx, t, dur, W, H);
 
