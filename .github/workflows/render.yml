@@ -179,6 +179,27 @@ jobs:
               mv -f "$GITHUB_WORKSPACE/video_final_muxed.mp4" "$GITHUB_WORKSPACE/video_final.mp4"
           fi
 
+      - name: QA Render (audio, frame tiap adegan, bukti ElevenLabs)
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow numpy 2>/dev/null || true
+          QA_ARGS=(--video video_final.mp4 --out qa_report.json --sheet qa_sheet.jpg)
+          [ -s scenes_timeline.json ] && QA_ARGS+=(--timeline scenes_timeline.json)
+          [ -s audio_provenance.json ] && QA_ARGS+=(--provenance audio_provenance.json)
+          # exit 1 hanya jika ada masalah KRITIS (tanpa audio, frame kosong, bukan ElevenLabs, dll.)
+          python3 scripts/qa_render.py "${QA_ARGS[@]}"
+
+      - name: Simpan Laporan QA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-render-${{ inputs.video_id }}
+          path: |
+            qa_report.json
+            qa_sheet.jpg
+            audio_provenance.json
+            scenes_timeline.json
+          if-no-files-found: ignore
+
       - name: Kirim Video Final ke Telegram & Picu Upload YT
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
