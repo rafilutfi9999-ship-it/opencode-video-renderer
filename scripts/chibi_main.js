@@ -543,11 +543,19 @@ function drawLegacyProp(ctx, scene, t) {
         const ex = B.expression || 'happy';
         poseNow = (ex === 'shock' || ex === 'panic') ? 'hands_up' : ex === 'confused' ? 'shrug' : (ex === 'angry' || ex === 'smug' || ex === 'happy') ? 'point' : 'idle';
       }
+      // bayangan di lantai: tetap di tanah, mengecil saat tubuh melompat -> karakter terasa menapak, tidak melayang
+      {
+        const lift = clamp(-(HOP.yo + (AP.y - 1090)) / 160, 0, 1.2), g = isMain ? 1 : 0;
+        const drawShadow = (sx, k) => { ctx.save(); ctx.globalAlpha = 0.30 * (1 - 0.55 * k); ctx.fillStyle = '#1B1426'; ctx.beginPath(); ctx.ellipse(sx, 1296, 108 * (1 - 0.35 * k), 20 * (1 - 0.35 * k), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); };
+        if (sc.actor_role === 'both') { drawShadow(340, lift); drawShadow(750, 0); }
+        else if (!sc.actor_role || sc.actor_role === 'main') drawShadow(AP.x, lift);
+        else drawShadow(540, 0);
+      }
       const pvx = (sc.actor_role === 'both') ? 540 : AP.x;
       ctx.save();
       ctx.translate(pvx, 1290); ctx.scale(isMain ? SX : 1, isMain ? SY : 1); ctx.translate(-pvx, -1290);
       drawChibiCharacter(ctx, {
-        x: AP.x, y: AP.y + HOP.yo + Math.sin(t * 2.3) * 3.5, rot: (AP.rot || 0) + Math.sin(t * 1.35) * 0.012 + (isMain ? EM.e * 0.05 * EM.dir : 0), scale: 1.18 + Math.sin(t * 2.3) * 0.004, t, sway,
+        x: AP.x, y: AP.y + HOP.yo + Math.sin(t * 2.3) * 1.0, rot: (AP.rot || 0) + Math.sin(t * 1.35) * 0.012 + (isMain ? EM.e * 0.05 * EM.dir : 0), scale: 1.18 + Math.sin(t * 2.3) * 0.004, t, sway,
         sceneIndex: i, sceneStart: Number(sc.start || 0), sceneEnd: Number(sc.end || (Number(sc.start || 0) + 4)),
         prevCameraAngle: i > 0 ? (scenes[i - 1].camera_angle || 'medium_shot') : null,
         cameraAngle: B.cameraAngle || 'medium_shot', cameraMove: sc.camera_move || 'none',
