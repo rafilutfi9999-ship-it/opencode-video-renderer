@@ -2165,6 +2165,7 @@
       blinkPhase = 0,
       t = 0,
       facing = 1,
+      sway = 0,
     } = opts;
 
     const bob = Math.sin(t * 6) * 4.5;
@@ -2334,6 +2335,7 @@
 
     ctx.save();
     ctx.translate(0, -108 + talkNod);
+    if (sway) { ctx.translate(0, 112); ctx.rotate(sway * 0.05); ctx.translate(0, -112); }
 
     if (hat === 'hijab') {
       ctx.fillStyle = hatColor || '#6A1B9A';
@@ -2827,6 +2829,7 @@
         tieColor: '#C62828',
         vestStripe: false,
         speakingNow: mainSpeaks,
+        sway: opts.sway || 0,
         blinkPhase: 0.2,
         t,
         facing: 1,
@@ -2876,6 +2879,7 @@
       tieColor: '#C62828',
       vestStripe: false,
       speakingNow,
+      sway: opts.sway || 0,
       blinkPhase: 0.3,
       t,
       facing: 1,
