@@ -2168,7 +2168,7 @@
       sway = 0,
     } = opts;
 
-    const bob = Math.sin(t * 6) * 4.5;
+    const bob = Math.sin(t * 6) * 1.4; // goyang badan kecil saja; kaki harus terasa menapak
     const talkNod = speakingNow ? Math.sin(t * 18) * 3.5 : Math.sin(t * 3 + blinkPhase) * 1.2;
     const bodyLean = expression === 'panic' || expression === 'shock'
       ? Math.sin(t * 16) * 0.03
