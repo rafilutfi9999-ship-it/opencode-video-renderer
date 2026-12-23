@@ -57,6 +57,65 @@ function actionPose(sc, t, punchAt) {
   return { x, y, door, rot };
 }
 
+// ---------- Animasi Hidup v6: akting berdasarkan kata, squash & stretch, gerak sekunder ----------
+const EMPH_RE = /^(tiba|ternyata|astaga|mampus|gila|kok|loh|lho|hah|eh|anjir|woi|sumpah|bayangin|mendadak|langsung|malah|padahal|jangan|stop|bohong|bohongin|gratis|mahal|habis|hilang|kebuka|terbuka|pingsan|jantungan|panik|kaget|lupa)/i;
+function emphasisHits(sc) {
+  if (sc._emph) return sc._emph;
+  const hits = [], st = Number(sc.start || 0), en = Number(sc.end || st + 4);
+  const P = wordStart(sc, sc.punch_keyword);
+  if (P >= 0) hits.push({ t: P, k: 1.0 });
+  const ws = Array.isArray(sc.words) ? sc.words : [];
+  ws.forEach((w, j) => {
+    const raw = String(w.word || ''), clean = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!clean) return;
+    const ts = Number(w.start);
+    if (!(ts >= st && ts < en)) return;
+    let k = 0;
+    if (EMPH_RE.test(clean)) k = 0.65;
+    if (/[!?]$/.test(raw)) k = Math.max(k, 0.55);
+    if (k && !hits.some((h) => Math.abs(h.t - ts) < 0.45)) hits.push({ t: ts, k });
+  });
+  hits.sort((a, b) => a.t - b.t);
+  sc._emph = hits.slice(0, 6);
+  return sc._emph;
+}
+// 0..1: tekanan akting pada waktu t (naik cepat, turun pelan)
+function emphasisAt(sc, t) {
+  let e = 0, dir = 1;
+  emphasisHits(sc).forEach((h, j) => {
+    const d = t - h.t; if (d < 0) return;
+    const v = h.k * (d < 0.07 ? d / 0.07 : Math.exp(-(d - 0.07) / 0.3));
+    if (v > e) { e = v; dir = j % 2 ? -1 : 1; }
+  });
+  return { e, dir };
+}
+// lompatan kecil + squash/stretch dari kata penekanan: antisipasi (jongkok) -> melayang (memanjang) -> mendarat (memipih)
+function hopAt(sc, t) {
+  let yo = 0, sy = 1;
+  emphasisHits(sc).forEach((h) => {
+    const d = t - h.t, H = 22 + 18 * h.k;
+    if (d >= -0.1 && d < 0) { sy *= 1 - 0.07 * Math.sin((d + 0.1) / 0.1 * Math.PI); }
+    else if (d >= 0 && d < 0.34) { const q = d / 0.34; yo -= H * Math.sin(q * Math.PI); sy *= 1 + 0.07 * Math.cos(q * Math.PI) * (q < 0.5 ? 1 : 0.4) * h.k; }
+    else if (d >= 0.34 && d < 0.5) { sy *= 1 - 0.075 * h.k * Math.sin((d - 0.34) / 0.16 * Math.PI); }
+  });
+  return { yo, sy };
+}
+// posisi badan total (aksi + lompatan kata) untuk menghitung kecepatan dan goyangan lembam
+function bodyAt(sc, t, P) {
+  const st = Number(sc.start || 0), tt = Math.max(st, t), a = actionPose(sc, tt, P), h = hopAt(sc, tt);
+  return { x: a.x, y: a.y + h.yo, a, h };
+}
+function swayAt(sc, t, P) {
+  // gabungan kecepatan masa lalu dengan peluruhan osilasi: kepala "tertinggal" lalu berayun balik
+  let acc = 0;
+  for (let k = 1; k <= 9; k++) {
+    const lag = k * 0.04, p0 = bodyAt(sc, t - lag, P), p1 = bodyAt(sc, t - lag - 0.04, P);
+    const vx = (p0.x - p1.x) / 0.04, vy = (p0.y - p1.y) / 0.04;
+    acc += (vx * 0.9 + vy * 0.5) * Math.exp(-lag / 0.2) * Math.cos(lag * 16);
+  }
+  return clamp(acc / 1600, -1.4, 1.4);
+}
+
 function drawDoor(ctx, d, t) {
   const w = 200, h = 430, bottom = 1290, top = bottom - h, x0 = d.x - w / 2;
   ctx.save();
@@ -383,7 +442,16 @@ function drawLegacyProp(ctx, scene, t) {
 
       // dunia (latar + karakter + visual) diperbesar 12% dari tepi atas agar karakter lebih besar dan lantai kosong berkurang
       ctx.save();
-      ctx.translate(540, 0); ctx.scale(1.12, 1.12); ctx.translate(-540, 0);
+      {
+        const st0 = Number(sc.start || 0), en0 = Number(sc.end || st0 + 4), pr = clamp((t - st0) / Math.max(0.5, en0 - st0));
+        const dramatic = sc.stage === 'KLIMAKS' || B.cameraAngle === 'close_up' || B.expression === 'shock' || B.expression === 'panic';
+        const push = (dramatic || i % 2 === 0) ? 0.002 + 0.04 * easeIO(pr) : 0.042 - 0.04 * easeIO(pr); // genap/dramatis: dorong masuk; ganjil: tarik pelan
+        const em = (!sc.panel || !sc.panel.type) ? emphasisAt(sc, t).e : 0;
+        const shakeAmp = (B.expression === 'panic' || B.expression === 'shock') ? 3 + 5 * em : 0;
+        const zk = 1.12 + push + em * 0.022;
+        const gx = Math.sin(t * 0.9) * 3 + Math.sin(t * 31) * shakeAmp, gy = Math.cos(t * 1.1) * 2 + Math.cos(t * 27) * shakeAmp;
+        ctx.translate(540 + gx, gy); ctx.rotate(Math.sin(t * 0.7) * 0.0035); ctx.scale(zk, zk); ctx.translate(-540, 0);
+      }
       ctx.save();
       if (sc._flip) { ctx.translate(540, 0); ctx.scale(-1, 1); ctx.translate(-540, 0); }
       drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
@@ -391,17 +459,33 @@ function drawLegacyProp(ctx, scene, t) {
       if (sc._tint) { ctx.fillStyle = sc._tint; ctx.fillRect(0, 0, W, H); }
       drawBokeh(ctx, t);
       if (AP.door) drawDoor(ctx, AP.door, t);
+      const isMain = !sc.actor_role || sc.actor_role === 'main' || sc.actor_role === 'both';
+      const EM = emphasisAt(sc, t), HOP = isMain ? hopAt(sc, t) : { yo: 0, sy: 1 };
+      const vyA = (actionPose(sc, t + 0.02, P).y - actionPose(sc, Math.max(Number(sc.start || 0), t - 0.02), P).y) / 0.04;
+      const syAct = 1 + clamp(-vyA / 1500, -0.07, 0.11);
+      const SY = HOP.sy * syAct, SX = 1 / Math.sqrt(SY);
+      const sway = isMain ? swayAt(sc, t, P) : 0;
+      // isyarat tangan otomatis saat penekanan, kalau pose-nya diam
+      let poseNow = B.pose || 'idle';
+      if (isMain && poseNow === 'idle' && EM.e > 0.35) {
+        const ex = B.expression || 'happy';
+        poseNow = (ex === 'shock' || ex === 'panic') ? 'hands_up' : ex === 'confused' ? 'shrug' : (ex === 'angry' || ex === 'smug' || ex === 'happy') ? 'point' : 'idle';
+      }
+      const pvx = (sc.actor_role === 'both') ? 540 : AP.x;
+      ctx.save();
+      ctx.translate(pvx, 1290); ctx.scale(isMain ? SX : 1, isMain ? SY : 1); ctx.translate(-pvx, -1290);
       drawChibiCharacter(ctx, {
-        x: AP.x, y: AP.y + Math.sin(t * 2.3) * 3.5, rot: (AP.rot || 0) + Math.sin(t * 1.35) * 0.012, scale: 1.18 + Math.sin(t * 2.3) * 0.004, t,
+        x: AP.x, y: AP.y + HOP.yo + Math.sin(t * 2.3) * 3.5, rot: (AP.rot || 0) + Math.sin(t * 1.35) * 0.012 + (isMain ? EM.e * 0.05 * EM.dir : 0), scale: 1.18 + Math.sin(t * 2.3) * 0.004, t, sway,
         sceneIndex: i, sceneStart: Number(sc.start || 0), sceneEnd: Number(sc.end || (Number(sc.start || 0) + 4)),
         prevCameraAngle: i > 0 ? (scenes[i - 1].camera_angle || 'medium_shot') : null,
         cameraAngle: B.cameraAngle || 'medium_shot', cameraMove: sc.camera_move || 'none',
         punchAt: P, shakeAt: P,
-        visualEffect: B.visualEffect || 'none', expression: B.expression || 'happy', pose: B.pose || 'idle',
+        visualEffect: B.visualEffect || 'none', expression: B.expression || 'happy', pose: poseNow,
         actorRole: sc.actor_role || 'main', activeSpeaker: sc.active_speaker || 'main',
         npcCostume: sc.npc_costume || 'warga', npcExpression: B.npcExpression || 'happy', npcPose: B.npcPose || 'idle',
         heldItem: B.heldItem || 'none', words: sc.words || [], focusActor: sc.focus_actor || 'auto', enterFrom: sc.enter_from || 'none',
       });
+      ctx.restore();
       // selama kartu hook tampil, visual adegan 1 disembunyikan agar layar tidak menumpuk
       const hookOn = i === 0 && sc.hook_text && t < HOOK_DUR;
       if (!hookOn) { if (sc.panel && sc.panel.type) drawPanel(ctx, sc, t); else drawSceneVisuals(ctx, sc, t); }
