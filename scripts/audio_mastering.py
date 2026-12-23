@@ -1043,6 +1043,80 @@ def insert_scene_pauses(scenes: list[dict], raw_mp3: Path, tmp_path: Path, max_t
     return files
 
 
+# ---------- v6: penjaga konsistensi lokasi (cerita <-> latar) ----------
+# latar "spesifik" hanya boleh dipakai bila narasi (adegan itu atau adegan sebelumnya yang masih satu tempat) menyebut tempat tsb.
+LOCATION_KEYWORDS = {
+    "classroom": r"kelas|sekolah|guru|dosen|murid|siswa|ujian|pelajaran|materi",
+    "campus": r"kampus|kuliah|dosen|mahasiswa|skripsi",
+    "parking_lot": r"parkir|parkiran|juru parkir",
+    "mall": r"\bmal\b|mall|eskalator",
+    "bathroom": r"kamar mandi|toilet|wc|mandi|shower|wastafel|keramas",
+    "angkot_inside": r"angkot|kernet|sopir|supir|kiri bang",
+    "hospital_clinic": r"rumah sakit|klinik|dokter|suster|obat|puskesmas",
+    "bank_atm": r"bank|atm|teller|rekening|saldo|transfer",
+    "gym_room": r"gym|nge-gym|angkat beban|treadmill|latihan",
+    "barbershop": r"cukur|barber|potong rambut",
+    "bengkel_motor": r"bengkel|montir|servis motor|oli|ban bocor",
+    "spotlight_stage": r"panggung|pidato|presentasi|sorotan|spotlight",
+    "teras_kos": r"kos|teras|ibu kos|kosan",
+    "minimarket": r"minimarket|alfamart|indomaret|kasir",
+    "warung_kelontong": r"warung|kelontong|ibu warung",
+}
+# latar pengganti yang masih satu "dunia" dengan latar asal
+HOME_FALLBACK = {"cafe_room": "cafe_room", "restaurant_room": "restaurant_room"}
+
+
+def enforce_location_consistency(scenes: list) -> list:
+    """Jika latar spesifik tidak didukung narasi, kembalikan ke latar adegan sebelumnya (atau latar adegan pertama).
+    Mengembalikan daftar perbaikan untuk log, dan menandai scene['_location_fix']."""
+    fixes = []
+    if not scenes:
+        return fixes
+    home = scenes[0].get("backdrop_theme") or "day_city"
+    prev = home
+    for i, sc in enumerate(scenes):
+        th = sc.get("backdrop_theme") or prev
+        pat = LOCATION_KEYWORDS.get(th)
+        text = str(sc.get("narration") or "").lower()
+        if pat and i > 0 and th != prev and not re.search(pat, text):
+            fixes.append((i, th, prev, str(sc.get("narration") or "")[:50]))
+            sc["backdrop_theme"] = prev
+            sc["_location_fix"] = f"{th}->{prev}"
+            th = prev
+        prev = th
+    for i, old, new, nar in fixes:
+        print(f"[audio_mastering] KONSISTENSI LOKASI adegan {i + 1}: latar '{old}' tidak disebut narasi ({nar!r}), dikembalikan ke '{new}'.")
+    return fixes
+
+
+def write_audio_provenance(path: Path, *, voice_id: str, requested_model: str, used_model: str, text: str,
+                           mp3: Path, duration: float, n_words: int) -> None:
+    """Bukti bahwa suara berasal dari ElevenLabs (tanpa menyimpan API key)."""
+    import hashlib
+    info = {
+        "provider": "elevenlabs",
+        "voice_id": voice_id,
+        "requested_model": requested_model,
+        "used_model": used_model,
+        "model_switched": requested_model != used_model,
+        "chars": len(text),
+        "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
+        "mp3_bytes": mp3.stat().st_size if mp3.exists() else 0,
+        "mp3_sha256": hashlib.sha256(mp3.read_bytes()).hexdigest()[:16] if mp3.exists() else "",
+        "duration_sec": round(duration, 3),
+        "alignment_words_from_api": n_words,
+        "timing_source": "elevenlabs_alignment" if n_words else "ESTIMATED(fallback_word_timestamps)",
+    }
+    path.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("[audio_mastering] PROVENANCE: " + json.dumps(info, ensure_ascii=False))
+    if info["model_switched"]:
+        print(f"[audio_mastering] PERINGATAN: model diminta '{requested_model}' tetapi yang dipakai '{used_model}'.")
+        if os.getenv("STRICT_MODEL", "").strip() in ("1", "true", "yes"):
+            raise RuntimeError("STRICT_MODEL aktif: model ElevenLabs tidak sesuai yang diminta.")
+    if not n_words:
+        print("[audio_mastering] PERINGATAN: timestamp kata TIDAK dari ElevenLabs (model v3 / fallback); sinkron subtitle/visual hanya perkiraan.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Sintesis & mastering audio ElevenLabs")
     parser.add_argument("--input", "-i", dest="input_path", default=None)
@@ -1060,6 +1134,7 @@ def main() -> None:
 
     raw_scenes = load_raw_scenes(args.input_path)
     scenes = normalize_scene_metadata(raw_scenes)
+    enforce_location_consistency(scenes)
 
     full_paragraph = " ".join(sc["narration"] for sc in scenes)
     if len(full_paragraph) > max_chars:
@@ -1082,6 +1157,8 @@ def main() -> None:
             out_mp3=raw_voice_mp3,
         )
 
+        write_audio_provenance(output_audio.parent / "audio_provenance.json", voice_id=voice_id, requested_model=model_id,
+                               used_model=used_model, text=full_paragraph, mp3=raw_voice_mp3, duration=raw_duration, n_words=len(all_words))
         assign_continuous_timestamps(scenes, all_words, raw_duration)
 
         tail_file = tmp_path / "tail_silence.mp3"
