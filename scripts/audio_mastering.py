@@ -522,6 +522,23 @@ def clean_panel(raw):
         if not val:
             return {}
         out = {"type": "angka", "label": _t(raw.get("label"), 22), "value": val, "prefix": _t(raw.get("prefix"), 4), "suffix": _t(raw.get("suffix"), 10)}
+    elif typ == "hub":
+        spokes = []
+        for it in (raw.get("items") or [])[:6]:
+            if isinstance(it, dict) and str(it.get("icon") or "") in ICON_NAMES:
+                spokes.append({"icon": str(it["icon"]), "label": _t(it.get("label"), 10)})
+        if len(spokes) < 3:
+            return {}
+        center = str(raw.get("center") or "")
+        out = {"type": "hub", "title": _t(raw.get("title"), 24), "center": center if center in ICON_NAMES else "house", "center_label": _t(raw.get("center_label"), 14), "items": spokes}
+    elif typ == "checklist":
+        rows = []
+        for it in (raw.get("items") or [])[:4]:
+            if isinstance(it, dict) and _t(it.get("text"), 24):
+                rows.append({"text": _t(it.get("text"), 24), "done": bool(it.get("done", True))})
+        if not rows:
+            return {}
+        out = {"type": "checklist", "title": _t(raw.get("title"), 20) or "CATATAN", "items": rows}
     else:
         return {}
     word = re.sub(r"[^a-z0-9]", "", str(raw.get("word") or "").lower())
