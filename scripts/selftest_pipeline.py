@@ -99,6 +99,9 @@ def test_story_rules():
     check("latar yang disebut narasi dipertahankan", sc2[1]["backdrop_theme"] == "bathroom")
     p = am.clean_panel({"type": "struk", "items": [{"name": "Kopi", "price": "28.000"}], "total": "28.000"})
     check("panel struk valid", p.get("type") == "struk" and len(p["items"]) == 1)
+    sc3 = [dict(base, narration="Gue di kafe.", bg_style="night_bedroom"), dict(base, narration="Lanjut.", backdrop_theme="bedroom", bg_style="night_bedroom")]
+    am.enforce_location_consistency(sc3)
+    check("night_bedroom hanya di kamar tidur", sc3[0]["bg_style"] != "night_bedroom" and sc3[1]["bg_style"] == "night_bedroom", [x["bg_style"] for x in sc3])
     check("panel tak dikenal dibuang", am.clean_panel({"type": "aneh"}) == {})
 
 
