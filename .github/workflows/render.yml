@@ -35,12 +35,20 @@ jobs:
         env:
           OPENCODE_AUTH_JSON: ${{ secrets.OPENCODE_AUTH_JSON }}
         run: |
-          npm install -g opencode-ai
+          if [ ! -f "scripts/chibi_main.js" ]; then
+            npm install -g opencode-ai
+          else
+            echo "chibi_main.js terdeteksi: skip install opencode-ai."
+          fi
           mkdir -p ~/.local/share/opencode ~/.config/opencode/skills/faceless-shorts /tmp/skill_extract
           printf '%s' "$OPENCODE_AUTH_JSON" > ~/.local/share/opencode/auth.json
           python3 scripts/workflow_utils.py setup-opencode
-          unzip -q faceless-shorts-skill.zip -d /tmp/skill_extract
+          unzip -qo faceless-shorts-skill.zip -d /tmp/skill_extract
           SKILL_MD_PATH=$(find /tmp/skill_extract -name "SKILL.md" | head -n 1)
+          if [ -z "$SKILL_MD_PATH" ]; then
+            echo "ERROR: SKILL.md tidak ditemukan di faceless-shorts-skill.zip!"
+            exit 1
+          fi
           SKILL_SRC_DIR=$(dirname "$SKILL_MD_PATH")
           cp -a "$SKILL_SRC_DIR"/. ~/.config/opencode/skills/faceless-shorts/
           chmod +x ~/.config/opencode/skills/faceless-shorts/scripts/*.sh ~/.config/opencode/skills/faceless-shorts/scripts/py 2>/dev/null || true
@@ -56,7 +64,7 @@ jobs:
           path: |
             ~/.cache/huggingface
             ~/.rvc-venv
-          key: faceless-shorts-rvc-env-v13
+          key: faceless-shorts-rvc-env-v14
 
       - name: Install FFMPEG & Xvfb untuk Headless Render
         run: |
@@ -69,19 +77,22 @@ jobs:
           if [ ! -d "$HOME/.rvc-venv" ]; then
             python3.10 -m venv ~/.rvc-venv
             ~/.rvc-venv/bin/pip install -q "pip==24.0" "wheel<0.44" "setuptools<70"
-            ~/.rvc-venv/bin/pip install -q pydub soundfile requests python-dotenv pillow
+            ~/.rvc-venv/bin/pip install -q pydub soundfile requests python-dotenv pillow numpy
             echo "PYTHON ENVIRONMENT SIAP!"
+          else
+            ~/.rvc-venv/bin/python -c "import PIL, numpy" 2>/dev/null || ~/.rvc-venv/bin/pip install -q pillow numpy
           fi
 
       - name: Normalisasi Naskah, Generate Audio ElevenLabs, & Inisialisasi Proyek
         env:
           RAW_SCRIPT_TEXT: ${{ inputs.script }}
           VIDEO_ID: ${{ inputs.video_id }}
+          INPUT_STYLE: ${{ inputs.style }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
           ELEVENLABS_MODEL_ID: ${{ secrets.ELEVENLABS_MODEL_ID }}
         run: |
-          export STYLE_NAME="tall-tale"
+          export STYLE_NAME="${INPUT_STYLE:-tall-tale}"
           python3 scripts/workflow_utils.py normalize-script /tmp/clean_script.json
           export SCRIPT_TEXT="$(cat /tmp/clean_script.json)"
 
@@ -113,12 +124,13 @@ jobs:
       - name: Susun Naskah & Shots Animasi via OpenCode
         env:
           VIDEO_ID: ${{ inputs.video_id }}
+          INPUT_STYLE: ${{ inputs.style }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -z "$GEMINI_API_KEY" ]; then
             echo "PERINGATAN: Secret GEMINI_API_KEY kosong! OpenCode hanya akan memakai model cadangan."
           fi
-          export STYLE_NAME="tall-tale"
+          export STYLE_NAME="${INPUT_STYLE:-tall-tale}"
           python3 scripts/workflow_utils.py run-opencode
 
       - name: Capture Frame, Mixing Audio, Visual QA, & Render Video Final
@@ -144,8 +156,12 @@ jobs:
           cp -f "elevenlabs_voice.mp3" "narration.mp3"
           cp -f "elevenlabs_voice.mp3" "voiceover_rvc.mp3"
 
-          python3 "$GITHUB_WORKSPACE/scripts/sfx_mixer.py" .
-          python3 "$GITHUB_WORKSPACE/scripts/workflow_utils.py" ensure-voice-mix "$PROJ_DIR"
+          if [ -f "$GITHUB_WORKSPACE/scripts/sfx_mixer.py" ]; then
+            "$HOME/.rvc-venv/bin/python" "$GITHUB_WORKSPACE/scripts/sfx_mixer.py" .
+          else
+            echo "PERINGATAN: scripts/sfx_mixer.py tidak ditemukan, melewati mixing SFX."
+          fi
+          "$HOME/.rvc-venv/bin/python" "$GITHUB_WORKSPACE/scripts/workflow_utils.py" ensure-voice-mix "$PROJ_DIR"
           xvfb-run -a node tools/capture.mjs video "$GITHUB_WORKSPACE/video_final.mp4"
 
           if [ ! -s "$GITHUB_WORKSPACE/video_final.mp4" ]; then
@@ -164,7 +180,7 @@ jobs:
           fi
 
           AUDIO_SRC=""
-          for cand in "audio_mix.mp3" "audio_mix.wav" "elevenlabs_voice.mp3" "voice.mp3"; do
+          for cand in "audio_mix.wav" "audio_mix.mp3" "elevenlabs_voice.mp3" "voice.mp3"; do
             if [ -s "$cand" ]; then
               AUDIO_SRC="$cand"
               break
@@ -181,12 +197,12 @@ jobs:
 
       - name: QA Render (audio, frame tiap adegan, bukti ElevenLabs)
         run: |
-          python3 -m pip install --quiet --break-system-packages pillow numpy 2>/dev/null || true
+          "$HOME/.rvc-venv/bin/python" -c "import PIL, numpy" 2>/dev/null || "$HOME/.rvc-venv/bin/pip" install -q pillow numpy
           QA_ARGS=(--video video_final.mp4 --out qa_report.json --sheet qa_sheet.jpg)
           [ -s scenes_timeline.json ] && QA_ARGS+=(--timeline scenes_timeline.json)
           [ -s audio_provenance.json ] && QA_ARGS+=(--provenance audio_provenance.json)
           # exit 1 hanya jika ada masalah KRITIS (tanpa audio, frame kosong, bukan ElevenLabs, dll.)
-          python3 scripts/qa_render.py "${QA_ARGS[@]}"
+          "$HOME/.rvc-venv/bin/python" scripts/qa_render.py "${QA_ARGS[@]}"
 
       - name: Simpan Laporan QA
         if: always()
@@ -212,7 +228,7 @@ jobs:
             exit 1
           fi
 
-          VID_DUR=$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 video_final.mp4 || echo "0")
+          VID_DUR=$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 video_final.mp4 | tr -d '[:space:]' || echo "0")
           echo "Durasi video_final.mp4: ${VID_DUR}s"
           python3 -c "import sys; sys.exit(0 if float('${VID_DUR:-0}') > 1.0 else 1)" || {
             echo "ERROR: Video hasil render berdurasi 0 detik (gagal capture frame di browser)!"
@@ -229,21 +245,21 @@ jobs:
 
           export SCRIPT_TEXT="$(cat /tmp/clean_script.json)"
           ls -lh video_final.mp4
-          curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
+          curl -sS -X POST "[https://api.telegram.org/bot$](https://api.telegram.org/bot$){BOT_TOKEN}/sendVideo" \
             -F chat_id="${CHAT_ID}" \
             -F video=@video_final.mp4 \
             -F caption="Video Shorts selesai dirender dari Cloud! (${VIDEO_ID})" > /tmp/tg_response.json
           cat /tmp/tg_response.json
-          python3 scripts/workflow_utils.py notify-webhook /tmp/tg_response.json
-          grep -q '"ok":true' /tmp/tg_response.json || {
+          python3 -c 'import json, sys; d = json.load(open("/tmp/tg_response.json", encoding="utf-8")); sys.exit(0 if d.get("ok") is True else 1)' || {
             echo "ERROR: Gagal mengirim video ke Telegram!"
             exit 1
           }
+          python3 scripts/workflow_utils.py notify-webhook /tmp/tg_response.json
 
           # Thumbnail otomatis dari frame hook (0,9 dtk) dikirim ke Telegram sebagai gambar sampul cadangan
           ffmpeg -y -ss 0.9 -i video_final.mp4 -frames:v 1 -q:v 2 thumbnail.jpg 2>/dev/null || true
           if [ -s thumbnail.jpg ]; then
-            curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto" \
+            curl -sS -X POST "[https://api.telegram.org/bot$](https://api.telegram.org/bot$){BOT_TOKEN}/sendPhoto" \
               -F chat_id="${CHAT_ID}" \
               -F photo=@thumbnail.jpg \
               -F caption="Thumbnail otomatis (${VIDEO_ID})" > /tmp/tg_thumb.json || true
