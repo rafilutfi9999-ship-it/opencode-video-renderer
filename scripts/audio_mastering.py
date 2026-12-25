@@ -509,6 +509,12 @@ def clean_panel(raw):
         if not items:
             return {}
         out = {"type": "struk", "title": _t(raw.get("title"), 20) or "STRUK", "items": items, "total": _t(raw.get("total"), 14)}
+        _num = lambda x: int(re.sub(r"[^0-9]", "", str(x or "")) or 0)
+        _sum = sum(_num(i["price"]) for i in items)
+        if out["total"] and all(_num(i["price"]) for i in items) and _sum != _num(out["total"]):
+            print(f"[audio_mastering] PERINGATAN STRUK: jumlah item {_sum} != total {_num(out['total'])} (data tidak diubah, perbaiki di Sutradara).")
+        if len(raw.get("items") or []) > 4:
+            print("[audio_mastering] PERINGATAN STRUK: item lebih dari 4 dipotong, total mungkin tidak cocok.")
     elif typ == "banding":
         out = {
             "type": "banding",
