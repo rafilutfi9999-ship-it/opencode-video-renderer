@@ -131,7 +131,7 @@ def ensure_sfx_assets(sfx_dir: str) -> dict:
 
 
 def find_project_audio(proj_dir: str) -> str:
-    candidates = ("audio_mix.mp3", "audio_mix.wav", "final_audio.mp3", "mix.mp3", "voiceover_rvc.mp3", "voice.mp3")
+    candidates = ("audio_mix.wav", "audio_mix.mp3", "final_audio.mp3", "mix.mp3", "elevenlabs_voice.mp3", "voice.mp3")
     for candidate in candidates:
         p = os.path.join(proj_dir, candidate)
         if os.path.exists(p) and os.path.getsize(p) > 1024:
@@ -270,16 +270,18 @@ def main():
         f"alimiter=limit=0.95[out]"
     )
 
-    tmp_out = os.path.join(proj_dir, "tmp_audio_with_sfx.mp3")
+    tmp_out = os.path.join(proj_dir, "tmp_audio_with_sfx.wav")
     cmd.extend([
         "-filter_complex", ";".join(filter_parts),
         "-map", "[out]",
-        "-ar", "44100", "-ac", "2", "-b:a", "192k", tmp_out
+        "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", tmp_out
     ])
 
     run_cmd(cmd)
-    os.replace(tmp_out, base_audio)
-    print(f"[SFX Mixer] Berhasil mencampur BGM harmonik + {len(events)} SFX ke {os.path.basename(base_audio)}")
+    # keluaran SELALU audio_mix.wav (PCM lossless); berkas sumber tidak ditimpa
+    final_wav = os.path.join(proj_dir, "audio_mix.wav")
+    os.replace(tmp_out, final_wav)
+    print(f"[SFX Mixer] Berhasil mencampur BGM + {len(events)} SFX dari {os.path.basename(base_audio)} -> audio_mix.wav (lossless)")
 
 
 if __name__ == "__main__":
