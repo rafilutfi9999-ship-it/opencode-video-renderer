@@ -31,7 +31,7 @@ def setup_opencode():
     cfg_dir.mkdir(parents=True, exist_ok=True)
     (cfg_dir / "opencode.json").write_text(
         json.dumps(
-            {"$schema": "https://opencode.ai/config.json", "permission": "allow"},
+            {"$schema": "[https://opencode.ai/config.json](https://opencode.ai/config.json)", "permission": "allow"},
             indent=2,
         ),
         encoding="utf-8",
@@ -87,6 +87,13 @@ def _get_mean_volume_db(audio_path: Path) -> float:
     return float(m.group(1)) if m else -99.0
 
 
+def _find_bgm_candidates(proj: Path) -> list[Path]:
+    found = []
+    for pattern in ("**/bgm*.wav", "**/bgm*.mp3", "**/music*.wav", "**/music*.mp3"):
+        found.extend(sorted(p for p in proj.glob(pattern) if p.is_file() and p.stat().st_size > 0))
+    return found
+
+
 def lock_elevenlabs_in_mix_py(proj_dir: Path):
     """Kunci tools/mix.py agar selalu memakai ElevenLabs dan menulis audio_mix.wav & .mp3."""
     mix_file = proj_dir / "tools" / "mix.py"
@@ -104,9 +111,13 @@ voice_mp3 = proj / "voice.mp3"
 if el_voice.exists() and el_voice.stat().st_size > 0:
     shutil.copyfile(el_voice, voice_mp3)
 
-out_mp3 = proj / "audio_mix.mp3"
 out_wav = proj / "audio_mix.wav"
-bgm_candidates = list(proj.glob("**/bgm*.mp3")) + list(proj.glob("**/music*.mp3"))
+out_mp3 = proj / "audio_mix.mp3"
+bgm_candidates = []
+for pattern in ("**/bgm*.wav", "**/bgm*.mp3", "**/music*.wav", "**/music*.mp3"):
+    bgm_candidates.extend(
+        sorted(p for p in proj.glob(pattern) if p.is_file() and p.stat().st_size > 0)
+    )
 
 if voice_mp3.exists() and bgm_candidates:
     bgm = bgm_candidates[0]
@@ -115,19 +126,20 @@ if voice_mp3.exists() and bgm_candidates:
         "-i", str(voice_mp3),
         "-stream_loop", "-1", "-i", str(bgm),
         "-filter_complex", "[1:a]volume=0.11[bg];[0:a][bg]amix=inputs=2:duration=first:normalize=0[out]",
-        "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(out_mp3)
+        "-map", "[out]", "-c:a", "pcm_s16le", str(out_wav),
     ]
     res = subprocess.run(cmd, capture_output=True)
-    if res.returncode != 0:
+    if res.returncode != 0 or not out_wav.exists() or out_wav.stat().st_size == 0:
         shutil.copyfile(voice_mp3, out_mp3)
+        subprocess.run(["ffmpeg", "-y", "-i", str(out_mp3), "-c:a", "pcm_s16le", str(out_wav)], capture_output=True)
+    else:
+        subprocess.run(["ffmpeg", "-y", "-i", str(out_wav), "-c:a", "libmp3lame", "-b:a", "192k", str(out_mp3)], capture_output=True)
 elif voice_mp3.exists():
     shutil.copyfile(voice_mp3, out_mp3)
-
-if out_mp3.exists():
-    subprocess.run(["ffmpeg", "-y", "-i", str(out_mp3), str(out_wav)], capture_output=True)
+    subprocess.run(["ffmpeg", "-y", "-i", str(voice_mp3), "-c:a", "pcm_s16le", str(out_wav)], capture_output=True)
 """
     mix_file.write_text(safe_mix, encoding="utf-8")
-    print("[workflow_utils] tools/mix.py dikunci ke ElevenLabs (.wav & .mp3).")
+    print("[workflow_utils] tools/mix.py dikunci ke ElevenLabs (.wav & .mp3, BGM .wav/.mp3).")
 
 
 def ensure_voice_mix(proj_dir_str: str):
@@ -139,27 +151,32 @@ def ensure_voice_mix(proj_dir_str: str):
 
     out_wav = proj / "audio_mix.wav"
     out_mp3 = proj / "audio_mix.mp3"
-    sfx_candidate = next(
-        (
-            p
-            for p in (out_wav, out_mp3, proj / "sfx_mix.wav", proj / "sfx.wav")
-            if p.exists() and p.stat().st_size > 0
-        ),
-        None,
+    candidates = [
+        p
+        for p in (out_wav, out_mp3, proj / "sfx_mix.wav", proj / "sfx.wav")
+        if p.exists() and p.stat().st_size > 0
+    ]
+    sfx_candidate = (
+        max(
+            candidates,
+            key=lambda p: (p.stat().st_mtime, 1 if p.suffix.lower() == ".wav" else 0),
+        )
+        if candidates
+        else None
     )
 
     voice_db = _get_mean_volume_db(el_voice)
     mix_db = _get_mean_volume_db(sfx_candidate) if sfx_candidate else -99.0
 
-    tmp_mp3 = proj / "_verified_mix.mp3"
     tmp_wav = proj / "_verified_mix.wav"
+    tmp_mp3 = proj / "_verified_mix.mp3"
 
     if sfx_candidate and mix_db < (voice_db - 8.0):
         print(
             f"[ensure-voice-mix] Vokal hilang di {sfx_candidate.name} "
             f"({mix_db} dB vs {voice_db} dB), menggabungkan ulang dengan ElevenLabs..."
         )
-        bgm_candidates = list(proj.glob("**/bgm*.mp3")) + list(proj.glob("**/music*.mp3"))
+        bgm_candidates = _find_bgm_candidates(proj)
         if bgm_candidates:
             cmd = [
                 "ffmpeg", "-y",
@@ -169,7 +186,7 @@ def ensure_voice_mix(proj_dir_str: str):
                 "-filter_complex",
                 "[0:a]volume=1.0[v];[1:a]volume=1.0[s];[2:a]volume=0.11[bg];"
                 "[v][s][bg]amix=inputs=3:duration=first:normalize=0[out]",
-                "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3),
+                "-map", "[out]", "-c:a", "pcm_s16le", str(tmp_wav),
             ]
         else:
             cmd = [
@@ -179,49 +196,87 @@ def ensure_voice_mix(proj_dir_str: str):
                 "-filter_complex",
                 "[0:a]volume=1.0[v];[1:a]volume=1.0[s];"
                 "[v][s]amix=inputs=2:duration=first:normalize=0[out]",
-                "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3),
+                "-map", "[out]", "-c:a", "pcm_s16le", str(tmp_wav),
             ]
         res = subprocess.run(cmd, capture_output=True)
-        if res.returncode != 0:
+        if res.returncode != 0 or not tmp_wav.exists() or tmp_wav.stat().st_size == 0:
             shutil.copyfile(el_voice, tmp_mp3)
+            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), "-c:a", "pcm_s16le", str(tmp_wav)], capture_output=True)
+        else:
+            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_wav), "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3)], capture_output=True)
     elif sfx_candidate:
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", str(sfx_candidate), "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3)],
-            capture_output=True,
-        )
+        if sfx_candidate.suffix.lower() == ".wav":
+            shutil.copyfile(sfx_candidate, tmp_wav)
+            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_wav), "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3)], capture_output=True)
+        else:
+            shutil.copyfile(sfx_candidate, tmp_mp3)
+            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), "-c:a", "pcm_s16le", str(tmp_wav)], capture_output=True)
     else:
         shutil.copyfile(el_voice, tmp_mp3)
+        subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), "-c:a", "pcm_s16le", str(tmp_wav)], capture_output=True)
 
     if not tmp_mp3.exists() or tmp_mp3.stat().st_size == 0:
         shutil.copyfile(el_voice, tmp_mp3)
+    if not tmp_wav.exists() or tmp_wav.stat().st_size == 0:
+        subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), "-c:a", "pcm_s16le", str(tmp_wav)], capture_output=True)
 
-    subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), str(tmp_wav)], capture_output=True)
     shutil.move(str(tmp_mp3), str(out_mp3))
-    if tmp_wav.exists():
+    if tmp_wav.exists() and tmp_wav.stat().st_size > 0:
         shutil.move(str(tmp_wav), str(out_wav))
-    print(f"[ensure-voice-mix] Audio final terverifikasi ({_get_mean_volume_db(out_mp3)} dB).")
+    print(f"[ensure-voice-mix] Audio final terverifikasi ({_get_mean_volume_db(out_wav if out_wav.exists() else out_mp3)} dB).")
 
 
 def repair_truncated_json(raw: str):
-    """Coba menutup JSON yang terpotong (string/kurung belum tertutup). Kembalikan (data, berhasil)."""
+    """Coba menutup JSON yang terpotong (string/kurung belum tertutup). Kembalikan (data, berhasil, terpotong_di_scenes)."""
     stack, in_str, esc = [], False, False
+    cur_str = []
+    last_key = None
+    expect_scenes_array = False
+    scenes_depth = None
+    scenes_closed = False
+
     for ch in raw:
         if in_str:
             if esc:
+                cur_str.append(ch)
                 esc = False
             elif ch == "\\":
                 esc = True
             elif ch == '"':
                 in_str = False
+                last_key = "".join(cur_str)
+                cur_str = []
+            else:
+                cur_str.append(ch)
+            continue
+
+        if ch.isspace():
             continue
         if ch == '"':
             in_str = True
+            cur_str = []
+            expect_scenes_array = False
+        elif ch == ":":
+            if last_key == "scenes" and scenes_depth is None:
+                expect_scenes_array = True
         elif ch in "{[":
             stack.append("}" if ch == "{" else "]")
-        elif ch in "}]" and stack:
-            stack.pop()
+            if ch == "[" and expect_scenes_array:
+                scenes_depth = len(stack)
+            expect_scenes_array = False
+        elif ch in "}]":
+            expect_scenes_array = False
+            if stack and stack[-1] == ch:
+                stack.pop()
+                if scenes_depth is not None and not scenes_closed and len(stack) < scenes_depth:
+                    scenes_closed = True
+        else:
+            expect_scenes_array = False
+
     fixed = raw
     if in_str:
+        if esc and fixed.endswith("\\"):
+            fixed = fixed[:-1]
         fixed += '"'
     fixed = fixed.rstrip()
     while fixed.endswith(","):
@@ -229,10 +284,12 @@ def repair_truncated_json(raw: str):
     if fixed.endswith(":"):
         fixed += " null"
     fixed += "".join(reversed(stack))
+
+    in_scenes = scenes_depth is not None and not scenes_closed
     try:
-        return json.loads(fixed), True
+        return json.loads(fixed), True, in_scenes
     except Exception:
-        return None, False
+        return None, False, in_scenes
 
 
 def normalize_script(out_path: str):
@@ -258,20 +315,32 @@ def normalize_script(out_path: str):
                     "(2) node HTTP Request ke GitHub harus mengirim output node Sutradara, bukan output Penulis. "
                     f"Awal teks yang diterima: {head!r}"
                 ) from exc
-            data, ok = repair_truncated_json(raw)
-            scenes_ok = ok and isinstance(data, dict) and isinstance(data.get("scenes"), list) and len(data["scenes"]) >= 7
+            data, ok, in_scenes = repair_truncated_json(raw)
+            min_needed = 7 if in_scenes else 6
+            scenes_ok = (
+                ok
+                and isinstance(data, dict)
+                and isinstance(data.get("scenes"), list)
+                and len(data["scenes"]) >= min_needed
+            )
             if not scenes_ok:
                 raise ValueError(
                     f"ERROR: JSON Storyboard terpotong di tengah jalan ({exc})! "
                     "Pastikan Thinking Budget = 0 dan Maximum Number of Tokens = 16384 di node Sutradara Storyboard. "
                     f"Awal teks yang diterima: {head!r}"
                 ) from exc
-            dropped = data["scenes"].pop()  # adegan terakhir hampir pasti tidak utuh
-            print(
-                "PERINGATAN: JSON Storyboard terpotong, berhasil diperbaiki otomatis dan adegan terakhir "
-                f"yang tidak utuh dibuang ({str(dropped.get('narration', ''))[:40]!r}). "
-                "Naikkan Maximum Number of Tokens di node Sutradara agar naskah utuh."
-            )
+            if in_scenes:
+                dropped = data["scenes"].pop()  # adegan terakhir hampir pasti tidak utuh
+                print(
+                    "PERINGATAN: JSON Storyboard terpotong, berhasil diperbaiki otomatis dan adegan terakhir "
+                    f"yang tidak utuh dibuang ({str(dropped.get('narration', ''))[:40]!r}). "
+                    "Naikkan Maximum Number of Tokens di node Sutradara agar naskah utuh."
+                )
+            else:
+                print(
+                    "PERINGATAN: JSON Storyboard terpotong setelah array scenes selesai; "
+                    "berhasil diperbaiki otomatis tanpa membuang adegan terakhir."
+                )
 
         if isinstance(data, dict) and isinstance(data.get("scenes"), list):
             if len(data["scenes"]) < 6:
@@ -289,6 +358,10 @@ def normalize_script(out_path: str):
 
     Path(out_path).write_text(raw, encoding="utf-8")
     print(f"Naskah & storyboard valid dan berhasil dinormalisasi ({len(raw)} karakter).")
+
+
+def _norm_narration_key(text) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[*_`#]", "", str(text or "")).strip().lower())
 
 
 def lock_script_timings(proj_dir: Path):
@@ -311,6 +384,14 @@ def lock_script_timings(proj_dir: Path):
         except Exception:
             clean_scenes = []
 
+    clean_by_narr: dict[str, list[int]] = {}
+    for ci, cs in enumerate(clean_scenes):
+        if isinstance(cs, dict):
+            nk = _norm_narration_key(cs.get("narration"))
+            if nk:
+                clean_by_narr.setdefault(nk, []).append(ci)
+    used_clean: set[int] = set()
+
     existing = None
     if sc_path.exists():
         try:
@@ -324,20 +405,37 @@ def lock_script_timings(proj_dir: Path):
 
     shots_payload = []
     for idx, tl in enumerate(timeline):
-        src_sc = (
-            clean_scenes[idx]
-            if idx < len(clean_scenes) and isinstance(clean_scenes[idx], dict)
-            else {}
-        )
+        src_sc = {}
+        tl_narr_key = _norm_narration_key(tl.get("narration"))
+        if idx < len(clean_scenes) and isinstance(clean_scenes[idx], dict):
+            if _norm_narration_key(clean_scenes[idx].get("narration")) == tl_narr_key:
+                src_sc = clean_scenes[idx]
+                used_clean.add(idx)
+        if not src_sc and tl_narr_key in clean_by_narr:
+            for ci in clean_by_narr[tl_narr_key]:
+                if ci not in used_clean:
+                    src_sc = clean_scenes[ci]
+                    used_clean.add(ci)
+                    break
+        if (
+            not src_sc
+            and idx < len(clean_scenes)
+            and isinstance(clean_scenes[idx], dict)
+            and idx not in used_clean
+        ):
+            src_sc = clean_scenes[idx]
+            used_clean.add(idx)
+
         narration = tl["narration"]
         diag_data = (
             src_sc.get("diagram_data")
             if isinstance(src_sc.get("diagram_data"), dict)
             else tl.get("diagram_data", {})
         )
+        tl_idx = tl.get("index", idx)
         shots_payload.append({
-            "id": f"shot_{tl['index'] + 1}",
-            "index": tl["index"],
+            "id": f"shot_{tl_idx + 1}",
+            "index": tl_idx,
             "stage": src_sc.get("stage") or tl.get("stage", ""),
             "is_stage_change": tl.get("is_stage_change", False),
             "start": tl["start"],
@@ -461,7 +559,7 @@ ATURAN TEKNIS:
 
     for model_name in ("gemini-2.5-flash", "gemini-2.5-pro"):
         print(f"=== Mencoba fallback langsung ke Google Gemini API ({model_name}) ===")
-        url = f"[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/){model_name}:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
         payload = json.dumps({
             "contents": [{"parts": [{"text": direct_prompt}]}],
             "generationConfig": {"temperature": 0.2, "maxOutputTokens": 16384},
@@ -636,7 +734,7 @@ Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini a
 {current_shots_js}
 """
         parts.append({"text": audit_prompt})
-        url = f"[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=){api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
         payload = json.dumps({
             "contents": [{"parts": parts}],
             "generationConfig": {"temperature": 0.15, "maxOutputTokens": 16384},
@@ -710,7 +808,16 @@ def notify_webhook(tg_response_path: str):
     if not webhook_url:
         return
 
-    resp = json.loads(Path(tg_response_path).read_text(encoding="utf-8"))
+    try:
+        resp = json.loads(Path(tg_response_path).read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"ERROR: Respons Telegram bukan JSON valid ({exc}).")
+        return
+
+    if not isinstance(resp, dict) or not resp.get("ok"):
+        print(f"ERROR: Telegram mengembalikan ok=false: {resp}")
+        return
+
     vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
     fid = vid.get("file_id", "")
 
@@ -791,17 +898,29 @@ def notify_webhook(tg_response_path: str):
             "-F",
             f"script={script_payload}",
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-        lines = (res.stdout or "").strip().splitlines()
-        http_code = lines[-1] if lines else "000"
-        if res.returncode == 0 and http_code.startswith("2"):
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            lines = (res.stdout or "").strip().splitlines()
+            http_code = lines[-1] if lines else "000"
+            err_msg = res.stderr.strip()
+            ok = res.returncode == 0 and http_code.startswith("2")
+        except subprocess.TimeoutExpired:
+            http_code = "TIMEOUT"
+            err_msg = "timeout > 120s"
+            ok = False
+        except Exception as exc:
+            http_code = "ERR"
+            err_msg = str(exc)
+            ok = False
+
+        if ok:
             print(
                 f"Webhook + video binary sukses terkirim ({http_code}) | "
                 f"Title: {title} | Tags ({len(tags_list)}): {tags_csv}"
             )
             return
 
-        print(f"Percobaan {attempt} gagal (HTTP {http_code} | {res.stderr.strip()}), menunggu 15 detik...")
+        print(f"Percobaan {attempt} gagal (HTTP {http_code} | {err_msg}), menunggu 15 detik...")
         if attempt == 3:
             print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
         else:
