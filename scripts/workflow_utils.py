@@ -7,8 +7,12 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
+
+GEMINI_HOST = "generativelanguage.googleapis.com"
 
 CORE_CHANNEL_TAGS = [
     "shorts",
@@ -26,12 +30,115 @@ CORE_CHANNEL_TAGS = [
 ]
 
 
+def validate_https_url(url: str, allowed_hosts=None) -> str:
+    """Tolak URL yang bukan https, berformat Markdown ([url](url)), atau host di luar daftar izin."""
+    u = str(url or "").strip()
+    if not u or any(ch in u for ch in "[]() \n\r\t"):
+        raise ValueError(f"URL tidak valid (kosong / berformat Markdown / mengandung spasi): {u[:80]!r}")
+    parsed = urllib.parse.urlparse(u)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"URL harus https: {u[:80]!r}")
+    host = (parsed.hostname or "").lower()
+    if allowed_hosts and host not in allowed_hosts:
+        raise ValueError(f"Host {host!r} tidak diizinkan.")
+    return u
+
+
+def gemini_generate_url(model_name: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", model_name or ""):
+        raise ValueError(f"Nama model Gemini tidak valid: {model_name!r}")
+    return validate_https_url(
+        f"https://{GEMINI_HOST}/v1beta/models/{model_name}:generateContent", {GEMINI_HOST}
+    )
+
+
+def gemini_post(model_name: str, payload: dict, api_key: str, timeout: int = 90) -> dict:
+    """POST ke Gemini. Kunci dikirim lewat header (bukan query string) agar tidak bocor ke log."""
+    req = urllib.request.Request(
+        gemini_generate_url(model_name),
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def safe_extract_zip(zip_path: str, dest_dir: str, max_members: int = 2000, max_total_bytes: int = 200 * 1024 * 1024) -> int:
+    """Ekstrak ZIP dengan aman: tolak path absolut, '..', symlink, dan member yang realpath-nya keluar dari dest_dir."""
+    dest = Path(dest_dir).resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    total = 0
+    count = 0
+    with zipfile.ZipFile(zip_path) as zf:
+        infos = zf.infolist()
+        if len(infos) > max_members:
+            raise ValueError(f"ZIP berisi terlalu banyak berkas ({len(infos)}).")
+        for info in infos:
+            name = info.filename
+            if not name or name.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", name):
+                raise ValueError(f"ZIP ditolak: path absolut {name!r}")
+            if ".." in Path(name.replace("\\", "/")).parts:
+                raise ValueError(f"ZIP ditolak: path traversal {name!r}")
+            if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                raise ValueError(f"ZIP ditolak: symlink {name!r}")
+            target = (dest / name).resolve()
+            if target != dest and dest not in target.parents:
+                raise ValueError(f"ZIP ditolak: {name!r} keluar dari {dest}")
+            total += info.file_size
+            if total > max_total_bytes:
+                raise ValueError("ZIP ditolak: ukuran terekstrak terlalu besar.")
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info) as src, open(target, "wb") as out:
+                shutil.copyfileobj(src, out)
+            count += 1
+    print(f"[safe-extract] {count} berkas diekstrak ke {dest}")
+    return count
+
+
+def install_skill(zip_path: str):
+    """Ekstrak skill faceless-shorts dengan aman lalu salin ke ~/.config/opencode/skills/faceless-shorts."""
+    tmp = Path(tempfile.mkdtemp(prefix="skill_extract_"))
+    safe_extract_zip(zip_path, str(tmp))
+    md = next(iter(sorted(tmp.rglob("SKILL.md"))), None)
+    if md is None:
+        raise FileNotFoundError("SKILL.md tidak ditemukan di dalam ZIP skill.")
+    dest = Path.home() / ".config" / "opencode" / "skills" / "faceless-shorts"
+    dest.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(md.parent, dest, dirs_exist_ok=True)
+    for pattern in ("scripts/*.sh", "scripts/py"):
+        for f in dest.glob(pattern):
+            try:
+                f.chmod(f.stat().st_mode | 0o111)
+            except OSError:
+                pass
+    print(f"[install-skill] skill terpasang di {dest}")
+
+
+def check_telegram_response(path: str) -> int:
+    """Kode keluar 0 hanya jika JSON respons Telegram valid dan field 'ok' bernilai true."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"ERROR: respons Telegram bukan JSON valid: {exc}")
+        return 1
+    if data.get("ok") is True:
+        mid = (data.get("result") or {}).get("message_id")
+        print(f"Telegram OK (message_id={mid}).")
+        return 0
+    print(f"ERROR: Telegram menolak: error_code={data.get('error_code')} description={data.get('description')}")
+    return 1
+
+
 def setup_opencode():
     cfg_dir = Path.home() / ".config" / "opencode"
     cfg_dir.mkdir(parents=True, exist_ok=True)
     (cfg_dir / "opencode.json").write_text(
         json.dumps(
-            {"$schema": "[https://opencode.ai/config.json](https://opencode.ai/config.json)", "permission": "allow"},
+            {"$schema": "https://opencode.ai/config.json", "permission": "allow"},
             indent=2,
         ),
         encoding="utf-8",
@@ -87,15 +194,9 @@ def _get_mean_volume_db(audio_path: Path) -> float:
     return float(m.group(1)) if m else -99.0
 
 
-def _find_bgm_candidates(proj: Path) -> list[Path]:
-    found = []
-    for pattern in ("**/bgm*.wav", "**/bgm*.mp3", "**/music*.wav", "**/music*.mp3"):
-        found.extend(sorted(p for p in proj.glob(pattern) if p.is_file() and p.stat().st_size > 0))
-    return found
-
-
 def lock_elevenlabs_in_mix_py(proj_dir: Path):
-    """Kunci tools/mix.py agar selalu memakai ElevenLabs dan menulis audio_mix.wav & .mp3."""
+    """Kunci tools/mix.py: selalu ElevenLabs (tanpa edge-tts), semua pengolahan di WAV (PCM) lossless.
+    Keluaran: audio_mix.wav saja. Encode lossy hanya SEKALI, saat mux akhir ke video."""
     mix_file = proj_dir / "tools" / "mix.py"
     if not mix_file.exists():
         return
@@ -107,176 +208,89 @@ from pathlib import Path
 
 proj = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
 el_voice = proj / "elevenlabs_voice.mp3"
-voice_mp3 = proj / "voice.mp3"
 if el_voice.exists() and el_voice.stat().st_size > 0:
-    shutil.copyfile(el_voice, voice_mp3)
-
+    shutil.copyfile(el_voice, proj / "voice.mp3")
+voice = proj / "voice.mp3"
 out_wav = proj / "audio_mix.wav"
-out_mp3 = proj / "audio_mix.mp3"
-bgm_candidates = []
-for pattern in ("**/bgm*.wav", "**/bgm*.mp3", "**/music*.wav", "**/music*.mp3"):
-    bgm_candidates.extend(
-        sorted(p for p in proj.glob(pattern) if p.is_file() and p.stat().st_size > 0)
-    )
+if not voice.exists() or voice.stat().st_size == 0:
+    sys.exit("ERROR: voice.mp3 (ElevenLabs) tidak ada")
 
-if voice_mp3.exists() and bgm_candidates:
-    bgm = bgm_candidates[0]
-    cmd = [
-        "ffmpeg", "-y",
-        "-i", str(voice_mp3),
-        "-stream_loop", "-1", "-i", str(bgm),
-        "-filter_complex", "[1:a]volume=0.11[bg];[0:a][bg]amix=inputs=2:duration=first:normalize=0[out]",
-        "-map", "[out]", "-c:a", "pcm_s16le", str(out_wav),
-    ]
-    res = subprocess.run(cmd, capture_output=True)
-    if res.returncode != 0 or not out_wav.exists() or out_wav.stat().st_size == 0:
-        shutil.copyfile(voice_mp3, out_mp3)
-        subprocess.run(["ffmpeg", "-y", "-i", str(out_mp3), "-c:a", "pcm_s16le", str(out_wav)], capture_output=True)
-    else:
-        subprocess.run(["ffmpeg", "-y", "-i", str(out_wav), "-c:a", "libmp3lame", "-b:a", "192k", str(out_mp3)], capture_output=True)
-elif voice_mp3.exists():
-    shutil.copyfile(voice_mp3, out_mp3)
-    subprocess.run(["ffmpeg", "-y", "-i", str(voice_mp3), "-c:a", "pcm_s16le", str(out_wav)], capture_output=True)
+BGM_EXT = ("*.wav", "*.mp3", "*.ogg", "*.m4a")
+bgm_files = []
+for pat in ("bgm" + "*", "music" + "*"):
+    for ext in BGM_EXT:
+        bgm_files += [p for p in proj.glob("**/" + pat + ext[1:]) if p.is_file() and p.stat().st_size > 1024]
+bgm_files = sorted(set(bgm_files))
+
+if bgm_files:
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice), "-stream_loop", "-1", "-i", str(bgm_files[0]),
+           "-filter_complex", "[0:a]aresample=44100,aformat=channel_layouts=stereo[v];[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.11[bg];[v][bg]amix=inputs=2:duration=first:normalize=0[out]",
+           "-map", "[out]", "-c:a", "pcm_s16le", str(out_wav)]
+else:
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice), "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", str(out_wav)]
+res = subprocess.run(cmd, capture_output=True, text=True)
+if res.returncode != 0 or not out_wav.exists():
+    sys.exit("ERROR mix.py: " + (res.stderr or "")[-400:])
+print("mix.py: audio_mix.wav siap (ElevenLabs" + (" + BGM " + bgm_files[0].name if bgm_files else "") + ")")
 """
     mix_file.write_text(safe_mix, encoding="utf-8")
-    print("[workflow_utils] tools/mix.py dikunci ke ElevenLabs (.wav & .mp3, BGM .wav/.mp3).")
+    print("[workflow_utils] tools/mix.py dikunci: ElevenLabs saja, WAV lossless, BGM .wav/.mp3 ikut terdeteksi.")
 
 
 def ensure_voice_mix(proj_dir_str: str):
-    """Pastikan vokal ElevenLabs tidak hilang setelah sfx_mixer.py berjalan."""
+    """Pastikan audio_mix.wav final memuat vokal ElevenLabs dan tidak kehilangan SFX/BGM.
+    Tidak pernah menimpa campuran yang sudah benar dengan berkas lama (akar masalah BGM senyap sebelumnya)."""
     proj = Path(proj_dir_str)
     el_voice = proj / "elevenlabs_voice.mp3"
     if not el_voice.exists() or el_voice.stat().st_size == 0:
+        raise SystemExit("ERROR: elevenlabs_voice.mp3 tidak ada, audio ElevenLabs hilang.")
+    out_wav = proj / "audio_mix.wav"
+    voice_db = _get_mean_volume_db(el_voice)
+    mix_db = _get_mean_volume_db(out_wav) if out_wav.exists() else -99.0
+
+    if out_wav.exists() and out_wav.stat().st_size > 1024 and mix_db >= voice_db - 8.0:
+        print(f"[ensure-voice-mix] audio_mix.wav OK (campuran {mix_db} dB, vokal {voice_db} dB). Tidak ada yang ditimpa.")
         return
 
-    out_wav = proj / "audio_mix.wav"
-    out_mp3 = proj / "audio_mix.mp3"
-    candidates = [
-        p
-        for p in (out_wav, out_mp3, proj / "sfx_mix.wav", proj / "sfx.wav")
-        if p.exists() and p.stat().st_size > 0
-    ]
-    sfx_candidate = (
-        max(
-            candidates,
-            key=lambda p: (p.stat().st_mtime, 1 if p.suffix.lower() == ".wav" else 0),
-        )
-        if candidates
-        else None
-    )
-
-    voice_db = _get_mean_volume_db(el_voice)
-    mix_db = _get_mean_volume_db(sfx_candidate) if sfx_candidate else -99.0
-
+    print(f"[ensure-voice-mix] PERINGATAN: campuran hilang/terlalu pelan ({mix_db} dB vs vokal {voice_db} dB). Membangun ulang dari vokal ElevenLabs.")
     tmp_wav = proj / "_verified_mix.wav"
-    tmp_mp3 = proj / "_verified_mix.mp3"
-
-    if sfx_candidate and mix_db < (voice_db - 8.0):
-        print(
-            f"[ensure-voice-mix] Vokal hilang di {sfx_candidate.name} "
-            f"({mix_db} dB vs {voice_db} dB), menggabungkan ulang dengan ElevenLabs..."
-        )
-        bgm_candidates = _find_bgm_candidates(proj)
-        if bgm_candidates:
-            cmd = [
-                "ffmpeg", "-y",
-                "-i", str(el_voice),
-                "-i", str(sfx_candidate),
-                "-stream_loop", "-1", "-i", str(bgm_candidates[0]),
-                "-filter_complex",
-                "[0:a]volume=1.0[v];[1:a]volume=1.0[s];[2:a]volume=0.11[bg];"
-                "[v][s][bg]amix=inputs=3:duration=first:normalize=0[out]",
-                "-map", "[out]", "-c:a", "pcm_s16le", str(tmp_wav),
-            ]
-        else:
-            cmd = [
-                "ffmpeg", "-y",
-                "-i", str(el_voice),
-                "-i", str(sfx_candidate),
-                "-filter_complex",
-                "[0:a]volume=1.0[v];[1:a]volume=1.0[s];"
-                "[v][s]amix=inputs=2:duration=first:normalize=0[out]",
-                "-map", "[out]", "-c:a", "pcm_s16le", str(tmp_wav),
-            ]
-        res = subprocess.run(cmd, capture_output=True)
-        if res.returncode != 0 or not tmp_wav.exists() or tmp_wav.stat().st_size == 0:
-            shutil.copyfile(el_voice, tmp_mp3)
-            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), "-c:a", "pcm_s16le", str(tmp_wav)], capture_output=True)
-        else:
-            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_wav), "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3)], capture_output=True)
-    elif sfx_candidate:
-        if sfx_candidate.suffix.lower() == ".wav":
-            shutil.copyfile(sfx_candidate, tmp_wav)
-            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_wav), "-c:a", "libmp3lame", "-b:a", "192k", str(tmp_mp3)], capture_output=True)
-        else:
-            shutil.copyfile(sfx_candidate, tmp_mp3)
-            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), "-c:a", "pcm_s16le", str(tmp_wav)], capture_output=True)
-    else:
-        shutil.copyfile(el_voice, tmp_mp3)
-        subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), "-c:a", "pcm_s16le", str(tmp_wav)], capture_output=True)
-
-    if not tmp_mp3.exists() or tmp_mp3.stat().st_size == 0:
-        shutil.copyfile(el_voice, tmp_mp3)
-    if not tmp_wav.exists() or tmp_wav.stat().st_size == 0:
-        subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), "-c:a", "pcm_s16le", str(tmp_wav)], capture_output=True)
-
-    shutil.move(str(tmp_mp3), str(out_mp3))
-    if tmp_wav.exists() and tmp_wav.stat().st_size > 0:
-        shutil.move(str(tmp_wav), str(out_wav))
-    print(f"[ensure-voice-mix] Audio final terverifikasi ({_get_mean_volume_db(out_wav if out_wav.exists() else out_mp3)} dB).")
+    res = subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(el_voice), "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", str(tmp_wav)],
+        capture_output=True, text=True,
+    )
+    if res.returncode != 0 or not tmp_wav.exists() or tmp_wav.stat().st_size == 0:
+        raise SystemExit("ERROR: gagal membangun ulang audio dari vokal ElevenLabs: " + (res.stderr or "")[-300:])
+    shutil.move(str(tmp_wav), str(out_wav))
+    print(f"[ensure-voice-mix] audio_mix.wav dibangun ulang dari vokal saja ({_get_mean_volume_db(out_wav)} dB).")
 
 
 def repair_truncated_json(raw: str):
-    """Coba menutup JSON yang terpotong (string/kurung belum tertutup). Kembalikan (data, berhasil, terpotong_di_scenes)."""
+    """Tutup JSON yang terpotong memakai stack kurung yang sadar string dan escape.
+    Kembalikan (data, berhasil); hasil selalu divalidasi ulang dengan json.loads()."""
     stack, in_str, esc = [], False, False
-    cur_str = []
-    last_key = None
-    expect_scenes_array = False
-    scenes_depth = None
-    scenes_closed = False
-
-    for ch in raw:
+    last_safe = 0  # posisi terakhir di luar string setelah nilai lengkap
+    for i, ch in enumerate(raw):
         if in_str:
             if esc:
-                cur_str.append(ch)
                 esc = False
             elif ch == "\\":
                 esc = True
             elif ch == '"':
                 in_str = False
-                last_key = "".join(cur_str)
-                cur_str = []
-            else:
-                cur_str.append(ch)
-            continue
-
-        if ch.isspace():
             continue
         if ch == '"':
             in_str = True
-            cur_str = []
-            expect_scenes_array = False
-        elif ch == ":":
-            if last_key == "scenes" and scenes_depth is None:
-                expect_scenes_array = True
         elif ch in "{[":
             stack.append("}" if ch == "{" else "]")
-            if ch == "[" and expect_scenes_array:
-                scenes_depth = len(stack)
-            expect_scenes_array = False
         elif ch in "}]":
-            expect_scenes_array = False
             if stack and stack[-1] == ch:
                 stack.pop()
-                if scenes_depth is not None and not scenes_closed and len(stack) < scenes_depth:
-                    scenes_closed = True
-        else:
-            expect_scenes_array = False
-
+            elif stack:  # penutup tidak cocok: JSON rusak, bukan sekadar terpotong
+                return None, False
     fixed = raw
     if in_str:
         if esc and fixed.endswith("\\"):
-            fixed = fixed[:-1]
+            fixed = fixed[:-1]  # buang backslash menggantung
         fixed += '"'
     fixed = fixed.rstrip()
     while fixed.endswith(","):
@@ -284,12 +298,30 @@ def repair_truncated_json(raw: str):
     if fixed.endswith(":"):
         fixed += " null"
     fixed += "".join(reversed(stack))
-
-    in_scenes = scenes_depth is not None and not scenes_closed
     try:
-        return json.loads(fixed), True, in_scenes
+        return json.loads(fixed), True
     except Exception:
-        return None, False, in_scenes
+        # percobaan terakhir: potong pada koma/penutup terakhir lalu tutup ulang
+        for cut in range(len(raw) - 1, max(0, len(raw) - 4000), -1):
+            if raw[cut] in ",}]":
+                cand = raw[:cut + 1] if raw[cut] != "," else raw[:cut]
+                sub_stack, s_in, s_esc = [], False, False
+                for ch in cand:
+                    if s_in:
+                        if s_esc: s_esc = False
+                        elif ch == "\\": s_esc = True
+                        elif ch == '"': s_in = False
+                        continue
+                    if ch == '"': s_in = True
+                    elif ch in "{[": sub_stack.append("}" if ch == "{" else "]")
+                    elif ch in "}]" and sub_stack and sub_stack[-1] == ch: sub_stack.pop()
+                if s_in:
+                    continue
+                try:
+                    return json.loads(cand + "".join(reversed(sub_stack))), True
+                except Exception:
+                    continue
+        return None, False
 
 
 def normalize_script(out_path: str):
@@ -315,32 +347,20 @@ def normalize_script(out_path: str):
                     "(2) node HTTP Request ke GitHub harus mengirim output node Sutradara, bukan output Penulis. "
                     f"Awal teks yang diterima: {head!r}"
                 ) from exc
-            data, ok, in_scenes = repair_truncated_json(raw)
-            min_needed = 7 if in_scenes else 6
-            scenes_ok = (
-                ok
-                and isinstance(data, dict)
-                and isinstance(data.get("scenes"), list)
-                and len(data["scenes"]) >= min_needed
-            )
+            data, ok = repair_truncated_json(raw)
+            scenes_ok = ok and isinstance(data, dict) and isinstance(data.get("scenes"), list) and len(data["scenes"]) >= 7
             if not scenes_ok:
                 raise ValueError(
                     f"ERROR: JSON Storyboard terpotong di tengah jalan ({exc})! "
                     "Pastikan Thinking Budget = 0 dan Maximum Number of Tokens = 16384 di node Sutradara Storyboard. "
                     f"Awal teks yang diterima: {head!r}"
                 ) from exc
-            if in_scenes:
-                dropped = data["scenes"].pop()  # adegan terakhir hampir pasti tidak utuh
-                print(
-                    "PERINGATAN: JSON Storyboard terpotong, berhasil diperbaiki otomatis dan adegan terakhir "
-                    f"yang tidak utuh dibuang ({str(dropped.get('narration', ''))[:40]!r}). "
-                    "Naikkan Maximum Number of Tokens di node Sutradara agar naskah utuh."
-                )
-            else:
-                print(
-                    "PERINGATAN: JSON Storyboard terpotong setelah array scenes selesai; "
-                    "berhasil diperbaiki otomatis tanpa membuang adegan terakhir."
-                )
+            dropped = data["scenes"].pop()  # adegan terakhir hampir pasti tidak utuh
+            print(
+                "PERINGATAN: JSON Storyboard terpotong, berhasil diperbaiki otomatis dan adegan terakhir "
+                f"yang tidak utuh dibuang ({str(dropped.get('narration', ''))[:40]!r}). "
+                "Naikkan Maximum Number of Tokens di node Sutradara agar naskah utuh."
+            )
 
         if isinstance(data, dict) and isinstance(data.get("scenes"), list):
             if len(data["scenes"]) < 6:
@@ -358,10 +378,6 @@ def normalize_script(out_path: str):
 
     Path(out_path).write_text(raw, encoding="utf-8")
     print(f"Naskah & storyboard valid dan berhasil dinormalisasi ({len(raw)} karakter).")
-
-
-def _norm_narration_key(text) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"[*_`#]", "", str(text or "")).strip().lower())
 
 
 def lock_script_timings(proj_dir: Path):
@@ -384,14 +400,6 @@ def lock_script_timings(proj_dir: Path):
         except Exception:
             clean_scenes = []
 
-    clean_by_narr: dict[str, list[int]] = {}
-    for ci, cs in enumerate(clean_scenes):
-        if isinstance(cs, dict):
-            nk = _norm_narration_key(cs.get("narration"))
-            if nk:
-                clean_by_narr.setdefault(nk, []).append(ci)
-    used_clean: set[int] = set()
-
     existing = None
     if sc_path.exists():
         try:
@@ -405,37 +413,20 @@ def lock_script_timings(proj_dir: Path):
 
     shots_payload = []
     for idx, tl in enumerate(timeline):
-        src_sc = {}
-        tl_narr_key = _norm_narration_key(tl.get("narration"))
-        if idx < len(clean_scenes) and isinstance(clean_scenes[idx], dict):
-            if _norm_narration_key(clean_scenes[idx].get("narration")) == tl_narr_key:
-                src_sc = clean_scenes[idx]
-                used_clean.add(idx)
-        if not src_sc and tl_narr_key in clean_by_narr:
-            for ci in clean_by_narr[tl_narr_key]:
-                if ci not in used_clean:
-                    src_sc = clean_scenes[ci]
-                    used_clean.add(ci)
-                    break
-        if (
-            not src_sc
-            and idx < len(clean_scenes)
-            and isinstance(clean_scenes[idx], dict)
-            and idx not in used_clean
-        ):
-            src_sc = clean_scenes[idx]
-            used_clean.add(idx)
-
+        src_sc = (
+            clean_scenes[idx]
+            if idx < len(clean_scenes) and isinstance(clean_scenes[idx], dict)
+            else {}
+        )
         narration = tl["narration"]
         diag_data = (
             src_sc.get("diagram_data")
             if isinstance(src_sc.get("diagram_data"), dict)
             else tl.get("diagram_data", {})
         )
-        tl_idx = tl.get("index", idx)
         shots_payload.append({
-            "id": f"shot_{tl_idx + 1}",
-            "index": tl_idx,
+            "id": f"shot_{tl['index'] + 1}",
+            "index": tl["index"],
             "stage": src_sc.get("stage") or tl.get("stage", ""),
             "is_stage_change": tl.get("is_stage_change", False),
             "start": tl["start"],
@@ -559,15 +550,12 @@ ATURAN TEKNIS:
 
     for model_name in ("gemini-2.5-flash", "gemini-2.5-pro"):
         print(f"=== Mencoba fallback langsung ke Google Gemini API ({model_name}) ===")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
-        payload = json.dumps({
+        payload = {
             "contents": [{"parts": [{"text": direct_prompt}]}],
             "generationConfig": {"temperature": 0.2, "maxOutputTokens": 16384},
-        }).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+        }
         try:
-            with urllib.request.urlopen(req, timeout=90) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
+            body = gemini_post(model_name, payload, api_key, timeout=90)
             code_text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
             code_text = re.sub(r"^```(?:javascript|js)?\s*|\s*```$", "", code_text, flags=re.IGNORECASE).strip()
             if len(code_text) > 400:
@@ -734,14 +722,10 @@ Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini a
 {current_shots_js}
 """
         parts.append({"text": audit_prompt})
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
-        payload = json.dumps({
+        body = gemini_post("gemini-2.5-flash", {
             "contents": [{"parts": parts}],
             "generationConfig": {"temperature": 0.15, "maxOutputTokens": 16384},
-        }).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=75) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
+        }, api_key, timeout=75)
 
         raw_reply = body["candidates"][0]["content"]["parts"][0]["text"].strip()
         raw_reply = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_reply, flags=re.IGNORECASE).strip()
@@ -804,22 +788,29 @@ def build_youtube_tags(raw_tags, title: str, max_total_chars: int = 480) -> list
 
 
 def notify_webhook(tg_response_path: str):
+    """Kirim video + metadata ke webhook n8n (upload YouTube). Tidak pernah menggagalkan job:
+    video sudah aman di Telegram, jadi semua kegagalan di sini hanya dicatat sebagai peringatan."""
     webhook_url = os.environ.get("N8N_UPLOAD_WEBHOOK", "").strip()
     if not webhook_url:
+        print("[notify-webhook] N8N_UPLOAD_WEBHOOK kosong, dilewati.")
+        return
+    try:
+        webhook_url = validate_https_url(webhook_url)
+    except ValueError as exc:
+        print(f"PERINGATAN [notify-webhook]: {exc}")
         return
 
+    fid = ""
     try:
         resp = json.loads(Path(tg_response_path).read_text(encoding="utf-8"))
+        if resp.get("ok") is not True:
+            print("PERINGATAN [notify-webhook]: respons Telegram tidak ok, webhook tidak dikirim.")
+            return
+        result = resp.get("result") or {}
+        vid = result.get("video") or result.get("document") or {}
+        fid = str(vid.get("file_id", ""))
     except Exception as exc:
-        print(f"ERROR: Respons Telegram bukan JSON valid ({exc}).")
-        return
-
-    if not isinstance(resp, dict) or not resp.get("ok"):
-        print(f"ERROR: Telegram mengembalikan ok=false: {resp}")
-        return
-
-    vid = resp.get("result", {}).get("video") or resp.get("result", {}).get("document") or {}
-    fid = vid.get("file_id", "")
+        print(f"PERINGATAN [notify-webhook]: respons Telegram tidak terbaca ({exc}); lanjut tanpa file_id.")
 
     video_id = os.environ.get("VIDEO_ID", "")
     clean_file = Path("/tmp/clean_script.json")
@@ -874,6 +865,10 @@ def notify_webhook(tg_response_path: str):
         cmd = [
             "curl",
             "-sS",
+            "--connect-timeout",
+            "15",
+            "--max-time",
+            "110",
             "-w",
             "\n%{http_code}",
             "-X",
@@ -881,6 +876,7 @@ def notify_webhook(tg_response_path: str):
             webhook_url,
             "-H",
             "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        ] + (["-H", f"X-Webhook-Token: {os.environ['N8N_WEBHOOK_TOKEN'].strip()}"] if os.environ.get("N8N_WEBHOOK_TOKEN", "").strip() else []) + [
             "-F",
             f"data=@{video_file.resolve()};type=video/mp4",
             "-F",
@@ -899,28 +895,22 @@ def notify_webhook(tg_response_path: str):
             f"script={script_payload}",
         ]
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-            lines = (res.stdout or "").strip().splitlines()
-            http_code = lines[-1] if lines else "000"
-            err_msg = res.stderr.strip()
-            ok = res.returncode == 0 and http_code.startswith("2")
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=130)
         except subprocess.TimeoutExpired:
-            http_code = "TIMEOUT"
-            err_msg = "timeout > 120s"
-            ok = False
-        except Exception as exc:
-            http_code = "ERR"
-            err_msg = str(exc)
-            ok = False
-
-        if ok:
+            print(f"Percobaan {attempt} timeout.")
+            if attempt < 3:
+                time.sleep(15)
+            continue
+        lines = (res.stdout or "").strip().splitlines()
+        http_code = lines[-1] if lines else "000"
+        if res.returncode == 0 and http_code.startswith("2"):
             print(
                 f"Webhook + video binary sukses terkirim ({http_code}) | "
                 f"Title: {title} | Tags ({len(tags_list)}): {tags_csv}"
             )
             return
 
-        print(f"Percobaan {attempt} gagal (HTTP {http_code} | {err_msg}), menunggu 15 detik...")
+        print(f"Percobaan {attempt} gagal (HTTP {http_code} | {res.stderr.strip()}), menunggu 15 detik...")
         if attempt == 3:
             print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
         else:
@@ -944,4 +934,13 @@ if __name__ == "__main__":
     elif cmd == "visual-qa":
         run_visual_qa(sys.argv[2], sys.argv[3])
     elif cmd == "notify-webhook":
-        notify_webhook(sys.argv[2])
+        try:
+            notify_webhook(sys.argv[2])
+        except Exception as exc:  # jangan pernah gagalkan job setelah video terkirim
+            print(f"PERINGATAN [notify-webhook]: kegagalan tak terduga diabaikan: {exc}")
+    elif cmd == "check-telegram":
+        sys.exit(check_telegram_response(sys.argv[2]))
+    elif cmd == "install-skill":
+        install_skill(sys.argv[2])
+    elif cmd == "safe-extract":
+        safe_extract_zip(sys.argv[2], sys.argv[3])
