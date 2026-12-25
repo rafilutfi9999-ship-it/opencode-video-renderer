@@ -165,7 +165,7 @@ VALID_DIAGRAM_TYPES = {
     "split_screen",
     "thought_cloud",
 }
-VALID_STAGES = {"HOOK", "SETUP", "KONFLIK", "KLIMAKS", "ENDING"}
+VALID_STAGES = {"HOOK", "SETUP", "KONFLIK", "KLIMAKS", "TWIST", "ENDING"}
 
 COSTUME_ALIASES = {
     "tukang parkir": "parkir",
@@ -1079,6 +1079,17 @@ def enforce_location_consistency(scenes: list) -> list:
     if not scenes:
         return fixes
     home = scenes[0].get("backdrop_theme") or "day_city"
+    # Celah lama: adegan 1 tidak pernah dicek. Jika latar spesifik adegan 1 tidak disebut narasi 2 adegan pertama,
+    # pakai latar netral yang paling sering muncul sebagai dasar.
+    pat0 = LOCATION_KEYWORDS.get(home)
+    head = " ".join(str(x.get("narration") or "") for x in scenes[:2]).lower()
+    if pat0 and not re.search(pat0, head):
+        neutral = [x.get("backdrop_theme") for x in scenes if x.get("backdrop_theme") and x.get("backdrop_theme") not in LOCATION_KEYWORDS]
+        base = max(set(neutral), key=neutral.count) if neutral else "day_city"
+        fixes.append((0, home, base, str(scenes[0].get("narration") or "")[:50]))
+        scenes[0]["backdrop_theme"] = base
+        scenes[0]["_location_fix"] = f"{home}->{base}"
+        home = base
     prev = home
     for i, sc in enumerate(scenes):
         th = sc.get("backdrop_theme") or prev
