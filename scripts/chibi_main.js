@@ -219,6 +219,7 @@ function strukTiming(sc) {
   }
   return { first, step, count, doneAt: first + n * step + count };
 }
+const panelAvail = (sc) => Math.max(0.6, Number(sc.end || 0) - 0.25 - panelStart(sc));
 function drawPanel(ctx, sc, t) {
   const pn = sc.panel; if (!pn || !pn.type) return;
   const d = t - panelStart(sc); if (d < 0) return;
@@ -303,7 +304,7 @@ function drawPanel(ctx, sc, t) {
     rr(ctx, x, y, w, 86, 34); ctx.fillStyle = '#1F6F78'; ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#FFFFFF'; ctx.font = '900 42px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(pn.title || '').toUpperCase(), 540, y + 46);
     rows.forEach((r, k) => {
-      const rd = d - 0.3 - k * 0.45; if (rd < 0) return; const rp = clamp(rd / 0.2), ry = y + 138 + k * 96;
+      const cStep = Math.min(0.45, Math.max(0.1, (panelAvail(sc) - 0.5) / Math.max(1, rows.length))), rd = d - 0.3 - k * cStep; if (rd < 0) return; const rp = clamp(rd / 0.2), ry = y + 138 + k * 96;
       ctx.save(); ctx.globalAlpha = a * rp; ctx.beginPath(); ctx.arc(x + 70, ry, 28, 0, Math.PI * 2); ctx.fillStyle = r.done ? '#43A047' : '#E53935'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = INK_; ctx.stroke();
       ctx.lineWidth = 8; ctx.strokeStyle = '#FFFFFF'; ctx.lineCap = 'round'; ctx.beginPath();
       if (r.done) { ctx.moveTo(x + 58, ry); ctx.lineTo(x + 67, ry + 10); ctx.lineTo(x + 84, ry - 10); } else { ctx.moveTo(x + 59, ry - 11); ctx.lineTo(x + 81, ry + 11); ctx.moveTo(x + 81, ry - 11); ctx.lineTo(x + 59, ry + 11); }
@@ -314,7 +315,7 @@ function drawPanel(ctx, sc, t) {
     ctx.translate(540, y + h / 2); ctx.scale(pop, pop); ctx.translate(-540, -(y + h / 2));
     rr(ctx, x, y, w, h, 40); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 9; ctx.strokeStyle = INK_; ctx.stroke();
     ctx.fillStyle = INK_; ctx.textAlign = 'center'; ctx.font = '900 44px "Arial Black", Arial, sans-serif'; ctx.fillText(String(pn.label || '').toUpperCase(), 540, y + 78);
-    const target = Number(pn.value), cur = target * (1 - Math.pow(1 - clamp((d - 0.1) / 1.3), 3));
+    const target = Number(pn.value), cDur = Math.min(1.3, Math.max(0.4, panelAvail(sc) - 0.3)), cur = target * (1 - Math.pow(1 - clamp((d - 0.1) / cDur), 3));
     const txt = (pn.prefix ? pn.prefix + ' ' : '') + fmtID(cur) + (pn.suffix ? ' ' + pn.suffix : '');
     let fs = 120; ctx.font = `900 ${fs}px "Arial Black", Arial, sans-serif`; while (fs > 56 && ctx.measureText(txt).width > w - 70) { fs -= 6; ctx.font = `900 ${fs}px "Arial Black", Arial, sans-serif`; }
     ctx.fillStyle = '#E53935'; ctx.fillText(txt, 540, y + 220);
@@ -500,7 +501,8 @@ function drawLegacyProp(ctx, scene, t) {
       });
     });
 
-    const TWIST_IDX = (() => { // adegan flash paling akhir sebelum ending = twist sebenarnya
+    const TWIST_IDX = (() => { // stage TWIST (kalau ada) = twist sebenarnya; kalau tidak, adegan flash paling akhir sebelum ending
+      const ts = scenes.findIndex(sc => String(sc.stage || '').toUpperCase() === 'TWIST'); if (ts >= 0) return ts;
       let k = -1; scenes.forEach((sc, i) => { if (i >= 3 && i <= scenes.length - 2 && sc.transition === 'flash') k = i; }); return k; })();
     // selang-seling close-up: kalau 3 adegan berturut-turut memakai sudut yang sama, adegan tengah jadi close_up
     for (let i = 1; i < scenes.length - 1; i++) {
