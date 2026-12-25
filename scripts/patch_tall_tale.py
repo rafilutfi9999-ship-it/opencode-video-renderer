@@ -134,7 +134,7 @@ VALID_PROP_TYPES = {
     "stat",
     "padlock",
 }
-VALID_STAGES = {"HOOK", "SETUP", "KONFLIK", "KLIMAKS", "ENDING"}
+VALID_STAGES = {"HOOK", "SETUP", "KONFLIK", "KLIMAKS", "TWIST", "ENDING"}
 
 COSTUME_ALIASES = {
     "tukang parkir": "parkir",
