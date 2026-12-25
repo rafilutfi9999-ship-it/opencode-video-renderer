@@ -93,6 +93,11 @@ def main():
             if d > 1.8 and s + d < dur - 1.5:
                 WARN.append(f"jeda senyap {d:.1f} dtk di {s:.1f} dtk (terlalu panjang)")
 
+        n_gap = len([1 for x in rep["silences"] if float(x["dur"]) >= 0.4])
+        rep["silence_gaps"] = n_gap
+        if n_gap >= 3:
+            WARN.append(f"{n_gap} jeda senyap total (<-45 dB): BGM kemungkinan tidak terdengar di sela suara")
+
     # bukti ElevenLabs
     if a.provenance:
         pp = Path(a.provenance)
@@ -145,6 +150,19 @@ def main():
             WARN.append(f"adegan {i + 1}: tidak ada timestamp kata")
         rep["scenes"].append(info)
         tiles.append(mid)
+    if scenes:  # kecepatan bicara (kata per menit) dari narasi + timeline
+        n_words = sum(len(str(sc.get("narration", "")).split()) for sc in scenes)
+        span = float(scenes[-1].get("end", 0)) - float(scenes[0].get("start", 0))
+        if span > 3 and n_words:
+            wpm = n_words / span * 60
+            rep["wpm"] = round(wpm)
+            if wpm > 200:
+                WARN.append(f"bicara terlalu cepat: {wpm:.0f} kata/menit (target sekitar 140-190)")
+            elif wpm < 110:
+                WARN.append(f"bicara terlalu lambat: {wpm:.0f} kata/menit (target sekitar 140-190)")
+        stg = [str(sc.get("stage", "")).upper() for sc in scenes]
+        if stg and "KLIMAKS" not in stg and "TWIST" not in stg:
+            WARN.append("tidak ada adegan KLIMAKS/TWIST di timeline")
     if scenes and abs(float(scenes[-1].get("end", 0)) - dur) > 1.5:
         WARN.append(f"akhir adegan terakhir ({scenes[-1].get('end')}) beda dari durasi video ({dur:.1f})")
 
