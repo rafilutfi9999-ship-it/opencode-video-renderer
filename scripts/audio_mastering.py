@@ -1101,6 +1101,11 @@ def enforce_location_consistency(scenes: list) -> list:
             sc["_location_fix"] = f"{th}->{prev}"
             th = prev
         prev = th
+    # bg_style "night_bedroom" hanya boleh untuk adegan berlatar kamar tidur
+    for i, sc in enumerate(scenes):
+        if str(sc.get("bg_style") or "") == "night_bedroom" and sc.get("backdrop_theme") != "bedroom":
+            sc["bg_style"] = "pastel_lavender"
+            print(f"[audio_mastering] adegan {i + 1}: bg_style night_bedroom bukan di kamar tidur, diganti pastel_lavender.")
     for i, old, new, nar in fixes:
         print(f"[audio_mastering] KONSISTENSI LOKASI adegan {i + 1}: latar '{old}' tidak disebut narasi ({nar!r}), dikembalikan ke '{new}'.")
     return fixes
