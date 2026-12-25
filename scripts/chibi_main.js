@@ -188,7 +188,8 @@ function drawTwistStamp(ctx, sc, t) {
   const fade = clamp((STAMP_DUR - d) / 0.25);
   const text = 'PLOT TWIST!';
   ctx.save();
-  ctx.globalAlpha = fade; ctx.translate(540, 285); ctx.rotate(-0.1); ctx.scale(pop, pop);
+  const hasPanel = sc.panel && sc.panel.type;
+  ctx.globalAlpha = fade; ctx.translate(hasPanel ? 760 : 540, hasPanel ? 92 : 285); ctx.rotate(-0.1); const ps = pop * (hasPanel ? 0.7 : 1); ctx.scale(ps, ps);
   ctx.font = '900 92px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const w = ctx.measureText(text).width + 90, h = 150;
   ctx.fillStyle = 'rgba(27,20,38,0.35)'; rr(ctx, -w / 2 + 10, -h / 2 + 12, w, h, 26); ctx.fill();
@@ -206,6 +207,18 @@ function panelStart(sc) {
   if (at < 0 && typeof pn.at === 'number') at = st + pn.at * (en - st);
   return at >= 0 ? at : st + 0.25;
 }
+// Jadwal animasi struk disesuaikan dengan sisa durasi adegan, supaya SEMUA item dan total selalu tampil penuh sebelum adegan habis.
+function strukTiming(sc) {
+  const pn = sc.panel || {}, n = (pn.items || []).length, en = Number(sc.end || 0), ps = panelStart(sc);
+  const avail = Math.max(0.8, en - 0.25 - ps);              // sisakan 0.25 dtk tampil penuh di akhir
+  let first = 0.3, step = 0.38, count = 0.9;
+  if (first + n * step + count > avail) {
+    const k = avail / (first + n * step + count);
+    first = 0.2; step = Math.max(0.1, 0.38 * k); count = Math.max(0.35, 0.9 * k);
+    if (first + n * step + count > avail) { step = Math.max(0.08, (avail - first - count) / Math.max(1, n)); }
+  }
+  return { first, step, count, doneAt: first + n * step + count };
+}
 function drawPanel(ctx, sc, t) {
   const pn = sc.panel; if (!pn || !pn.type) return;
   const d = t - panelStart(sc); if (d < 0) return;
@@ -221,20 +234,21 @@ function drawPanel(ctx, sc, t) {
     ctx.closePath(); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = INK_; ctx.stroke();
     ctx.fillStyle = INK_; ctx.textAlign = 'center'; ctx.font = '900 52px "Arial Black", Arial, sans-serif'; ctx.fillText(pn.title || 'STRUK', 540, y + 62);
     ctx.setLineDash([14, 10]); ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x + 36, y + 112); ctx.lineTo(x + w - 36, y + 112); ctx.stroke(); ctx.setLineDash([]);
+    const TM = strukTiming(sc);
     rows.forEach((r, k) => {
-      const rd = d - 0.35 - k * 0.38; if (rd < 0) return; ctx.globalAlpha = a * clamp(rd / 0.15);
+      const rd = d - TM.first - k * TM.step; if (rd < 0) return; ctx.globalAlpha = a * clamp(rd / 0.15);
       const ry = y + 160 + k * rowH;
       ctx.fillStyle = INK_; ctx.font = '800 40px Arial, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(r.name, x + 40, ry);
       ctx.textAlign = 'right'; ctx.fillText(r.price || '', x + w - 40, ry);
     });
     ctx.globalAlpha = a;
     if (pn.total) {
-      const td = d - 0.35 - rows.length * 0.38; if (td >= 0) {
+      const td = d - TM.first - rows.length * TM.step; if (td >= 0) {
         const m = String(pn.total).match(/^(\D*)([\d.,]+)(.*)$/), ty = y + 160 + rows.length * rowH + 40;
         ctx.setLineDash([14, 10]); ctx.lineWidth = 4; ctx.strokeStyle = INK_; ctx.beginPath(); ctx.moveTo(x + 36, ty - 44); ctx.lineTo(x + w - 36, ty - 44); ctx.stroke(); ctx.setLineDash([]);
         let txt = pn.total;
-        if (m) { const target = Number(m[2].replace(/[.,]/g, '')); txt = (m[1] || '') + fmtID(target * clamp(td / 0.9)) + (m[3] || ''); }
-        const tp = td > 0.9 ? 1 + Math.sin((td - 0.9) * 14) * 0.05 * Math.exp(-(td - 0.9) * 5) : 1;
+        if (m) { const target = Number(m[2].replace(/[.,]/g, '')); txt = (m[1] || '') + fmtID(target * clamp(td / TM.count)) + (m[3] || ''); }
+        const tp = td > TM.count ? 1 + Math.sin((td - TM.count) * 14) * 0.05 * Math.exp(-(td - TM.count) * 5) : 1;
         ctx.save(); ctx.translate(x + w - 40, ty); ctx.scale(tp, tp);
         ctx.fillStyle = '#E53935'; ctx.font = '900 62px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'right'; ctx.fillText(txt, 0, 0); ctx.restore();
         ctx.fillStyle = INK_; ctx.font = '900 34px Arial, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('TOTAL', x + 40, ty);
@@ -436,6 +450,8 @@ function drawLegacyProp(ctx, scene, t) {
       ['spotlight_stage'],
     ];
     const groupOf = (th) => GROUPS.find((g) => g.includes(th)) || GROUPS[0];
+    const SAFE_ALT = { cafe_room: ['restaurant_room'], restaurant_room: ['cafe_room'], street_road: ['day_city', 'sunset_city'], day_city: ['street_road', 'sunset_city'],
+      sunset_city: ['street_road', 'day_city'], night_city: ['street_road'], minimarket: ['minimarket_exterior'], minimarket_exterior: ['minimarket'] };
     const usedIcons = {}, lastSeen = {};
     // ikon yang maknanya sama dianggap satu (phone ~ notif ~ chat, dst.)
     const ALIAS = { notif: 'phone', chat: 'phone', mail: 'phone', laptop: 'phone', hourglass: 'clock', calendar: 'clock',
@@ -451,11 +467,9 @@ function drawLegacyProp(ctx, scene, t) {
       let th = sc.backdrop_theme || 'day_city';
       const p1 = i > 0 ? scenes[i - 1].backdrop_theme : null, p2 = i > 1 ? scenes[i - 2].backdrop_theme : null;
       if (i > 1 && th === p1 && th === p2) {
-        const cands = groupOf(th).filter((x) => x !== th && x !== p1 && x !== p2);
-        const pool = cands.length ? cands : GROUPS.flat().filter((x) => x !== th && x !== 'spotlight_stage');
-        th = pool[i % pool.length];
-        sc.backdrop_theme = th;
-        if (!sc.transition || sc.transition === 'cut') sc.transition = 'whip';
+        // ganti latar hanya ke tempat yang masih satu "dunia" yang sama (mis. kafe <-> restoran); jangan pernah melompat ke kelas/kamar mandi
+        const cands = (SAFE_ALT[th] || []).filter((x) => x !== p1 && x !== p2);
+        if (cands.length) { th = cands[i % cands.length]; sc.backdrop_theme = th; if (!sc.transition || sc.transition === 'cut') sc.transition = 'whip'; }
       }
       if (sc.action === 'door_pass' && (sc.backdrop_theme === 'door')) sc.backdrop_theme = 'street_road';
       // latar yang sama berturut-turut: selang-seling cermin kiri-kanan + warna cahaya berbeda agar tidak terasa monoton
@@ -604,7 +618,7 @@ function drawLegacyProp(ctx, scene, t) {
         if (Array.isArray(s.chat)) s.chat.forEach((m, mi) => { if (m && m.from !== 'me') out.push({ t: +(st + 0.15 + mi * 0.5).toFixed(3), type: 'pop', gain: 0.35 }); });
         (s.visuals || []).forEach((v) => { if (v && v.anim === 'slam') out.push({ t: +(st + 0.3).toFixed(3), type: 'slam', gain: 0.5 }); });
         if (s.action === 'jump_scare') { const j = wordStart(s, s.punch_keyword); if (j >= 0) out.push({ t: +j.toFixed(3), type: 'boing', gain: 0.65 }); }
-        if (s.panel && s.panel.type) { const pt = panelStart(s); out.push({ t: +pt.toFixed(3), type: 'pop', gain: 0.5 }); if (s.panel.type === 'struk' && s.panel.total) out.push({ t: +(pt + 0.35 + (s.panel.items || []).length * 0.38 + 0.9).toFixed(3), type: 'ding', gain: 0.6 }); }
+        if (s.panel && s.panel.type) { const pt = panelStart(s); out.push({ t: +pt.toFixed(3), type: 'pop', gain: 0.5 }); if (s.panel.type === 'struk' && s.panel.total) out.push({ t: +(pt + strukTiming(s).doneAt).toFixed(3), type: 'ding', gain: 0.6 }); }
         if (i === TWIST_IDX) out.push({ t: +(st + 0.2).toFixed(3), type: 'stamp', gain: 0.8 });
         if (i > 0 && s.transition && s.transition !== 'cut') out.push({ t: +(st + 0.02).toFixed(3), type: s.transition === 'flash' ? 'sparkle' : 'whoosh', gain: 0.55 });
         const type = CUE_MAP[String(s.sfx_cue || 'none').toLowerCase()];
