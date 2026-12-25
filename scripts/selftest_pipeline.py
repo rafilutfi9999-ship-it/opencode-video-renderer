@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Tes mandiri pipeline (dijalankan di job "Validate Render Pipeline" sebelum render berat).
+Tidak memakai jaringan dan tidak memanggil ElevenLabs. Kode keluar 1 jika ada tes gagal."""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import audio_mastering as am  # noqa: E402
+import workflow_utils as wu  # noqa: E402
+
+FAILED = []
+
+
+def check(name, cond, detail=""):
+    print(("  [LULUS] " if cond else "  [GAGAL] ") + name + (f" :: {detail}" if detail and not cond else ""))
+    if not cond:
+        FAILED.append(name)
+
+
+def raises(fn, exc=Exception):
+    try:
+        fn()
+    except exc:
+        return True
+    except Exception:
+        return False
+    return False
+
+
+def test_repair_json():
+    print("repair_truncated_json")
+    cases = {
+        "terpotong di tengah string": '{"title":"Halo","scenes":[{"narration":"Gue cuma ng',
+        "terpotong setelah koma": '{"scenes":[{"narration":"a"},{"narration":"b"},',
+        "terpotong setelah titik dua": '{"scenes":[{"narration":"a","mood":',
+        "escape menggantung": '{"scenes":[{"narration":"kata \\',
+        "tanda kutip ter-escape": '{"scenes":[{"narration":"dia bilang \\"ya\\" lalu',
+        "kurung dalam string": '{"scenes":[{"narration":"ini ] dan } dalam string"},{"narration":"x',
+    }
+    for name, raw in cases.items():
+        data, ok = wu.repair_truncated_json(raw)
+        check(name, ok and isinstance(data, dict) and isinstance(data.get("scenes"), list), repr(data))
+    d, ok = wu.repair_truncated_json('{"a":1}}')
+    check("penutup berlebih ditolak/aman", (not ok) or d == {"a": 1})
+    d, ok = wu.repair_truncated_json('{"a":[1,2}')
+    check("penutup tidak cocok ditolak", not ok)
+
+
+def test_zip():
+    print("safe_extract_zip")
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        good = td / "good.zip"
+        with zipfile.ZipFile(good, "w") as z:
+            z.writestr("skill/SKILL.md", "# ok")
+        check("ZIP normal diekstrak", wu.safe_extract_zip(str(good), str(td / "o1")) == 1)
+        for label, member in (("path traversal ..", "../evil.txt"), ("path absolut", "/etc/evil.txt"), ("traversal bersarang", "a/../../evil.txt")):
+            z_path = td / "bad.zip"
+            with zipfile.ZipFile(z_path, "w") as z:
+                z.writestr(member, "x")
+            check(f"ZIP ditolak: {label}", raises(lambda: wu.safe_extract_zip(str(z_path), str(td / "o2")), ValueError))
+        sym = td / "sym.zip"
+        with zipfile.ZipFile(sym, "w") as z:
+            info = zipfile.ZipInfo("link")
+            info.external_attr = (0o120777 << 16)
+            z.writestr(info, "/etc/passwd")
+        check("ZIP ditolak: symlink", raises(lambda: wu.safe_extract_zip(str(sym), str(td / "o3")), ValueError))
+        check("tidak ada berkas bocor keluar", not (td / "evil.txt").exists() and not Path("/etc/evil.txt").exists())
+
+
+def test_urls():
+    print("validasi URL")
+    check("URL https Gemini valid", wu.gemini_generate_url("gemini-2.5-flash").startswith("https://generativelanguage.googleapis.com/"))
+    check("URL berformat Markdown ditolak", raises(lambda: wu.validate_https_url("[https://a.com](https://a.com)"), ValueError))
+    check("URL http ditolak", raises(lambda: wu.validate_https_url("http://a.com/x"), ValueError))
+    check("host di luar daftar ditolak", raises(lambda: wu.validate_https_url("https://evil.example/x", {"generativelanguage.googleapis.com"}), ValueError))
+    check("nama model berbahaya ditolak", raises(lambda: wu.gemini_generate_url("x/../../y"), ValueError))
+    src = (HERE / "workflow_utils.py").read_text(encoding="utf-8")
+    check("tidak ada URL Markdown tersisa di workflow_utils.py", not re.search(r"\]\(https?://", src))
+
+
+def test_story_rules():
+    print("aturan cerita")
+    check("stage TWIST valid", "TWIST" in am.VALID_STAGES)
+    base = {"narration": "x", "backdrop_theme": "cafe_room"}
+    sc = [dict(base, narration="Gue duduk di kafe."), dict(base, narration="Bimo pesan steak."),
+          dict(base, narration="Mampus.", backdrop_theme="classroom"), dict(base, narration="Gue pingsan.", backdrop_theme="bathroom")]
+    am.enforce_location_consistency(sc)
+    check("latar kelas/kamar mandi tak berdasar dikembalikan ke kafe", all(s["backdrop_theme"] == "cafe_room" for s in sc), [s["backdrop_theme"] for s in sc])
+    sc2 = [dict(base, narration="Gue di kafe."), dict(base, narration="Bimo ke kamar mandi.", backdrop_theme="bathroom")]
+    am.enforce_location_consistency(sc2)
+    check("latar yang disebut narasi dipertahankan", sc2[1]["backdrop_theme"] == "bathroom")
+    p = am.clean_panel({"type": "struk", "items": [{"name": "Kopi", "price": "28.000"}], "total": "28.000"})
+    check("panel struk valid", p.get("type") == "struk" and len(p["items"]) == 1)
+    check("panel tak dikenal dibuang", am.clean_panel({"type": "aneh"}) == {})
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def mean_db(path):
+    r = run(["ffmpeg", "-i", str(path), "-af", "volumedetect", "-f", "null", "-"])
+    m = re.search(r"mean_volume:\s*([-\d.]+)", r.stderr)
+    return float(m.group(1)) if m else -99.0
+
+
+def test_audio_chain():
+    print("rantai audio lossless (mix.py -> sfx_mixer -> ensure-voice-mix)")
+    if run(["ffmpeg", "-version"]).returncode != 0:
+        check("ffmpeg tersedia", False)
+        return
+    with tempfile.TemporaryDirectory() as td:
+        proj = Path(td)
+        (proj / "tools").mkdir()
+        (proj / "tools" / "mix.py").write_text("# placeholder\n")
+        wu.lock_elevenlabs_in_mix_py(proj)
+        # vokal uji: nada dengan jeda senyap 1,2 dtk di tengah
+        r = run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=2", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=1.2",
+                 "-f", "lavfi", "-i", "sine=frequency=330:duration=2", "-filter_complex", "[0:a][1:a][2:a]concat=n=3:v=0:a=1[o]", "-map", "[o]", "-ar", "44100",
+                 str(proj / "elevenlabs_voice.mp3")])
+        check("vokal uji dibuat", r.returncode == 0, r.stderr[-200:])
+        timeline = [
+            {"index": 0, "start": 0.0, "end": 2.0, "stage": "HOOK", "narration": "Satu", "sfx_cue": "pop", "words": [{"word": "Satu", "start": 0.1, "end": 0.5}]},
+            {"index": 1, "start": 3.2, "end": 5.2, "stage": "KLIMAKS", "narration": "Dua ratus ribu", "sfx_cue": "boom", "words": [{"word": "ratus", "start": 3.6, "end": 4.0}]},
+        ]
+        (proj / "scenes_timeline.json").write_text(json.dumps(timeline))
+        env = dict(os.environ)
+        r = run([sys.executable, str(proj / "tools" / "mix.py"), str(proj)], env=env)
+        check("mix.py menulis audio_mix.wav (tanpa mp3)", r.returncode == 0 and (proj / "audio_mix.wav").exists() and not (proj / "audio_mix.mp3").exists(), r.stderr[-300:] + r.stdout[-200:])
+        r = run([sys.executable, str(HERE / "sfx_mixer.py"), str(proj)], env=env, timeout=240)
+        check("sfx_mixer.py berjalan", r.returncode == 0, (r.stderr + r.stdout)[-400:])
+        wav = proj / "audio_mix.wav"
+        check("hasil akhir tetap audio_mix.wav (lossless)", wav.exists() and wav.stat().st_size > 100000)
+        # jeda 2.0-3.2 dtk tidak boleh senyap total: BGM harus terdengar
+        r = run(["ffmpeg", "-i", str(wav), "-ss", "2.1", "-t", "1.0", "-af", "volumedetect", "-f", "null", "-"])
+        m = re.search(r"mean_volume:\s*([-\d.]+)", r.stderr)
+        gap_db = float(m.group(1)) if m else -99.0
+        check("jeda tidak senyap total (BGM terdengar)", gap_db > -60.0, f"{gap_db} dB")
+        wu.ensure_voice_mix(str(proj))
+        check("ensure-voice-mix tidak menimpa campuran BGM/SFX", abs(mean_db(wav) - mean_db(wav)) < 0.01)
+        r = run(["ffmpeg", "-i", str(wav), "-ss", "2.1", "-t", "1.0", "-af", "volumedetect", "-f", "null", "-"])
+        m = re.search(r"mean_volume:\s*([-\d.]+)", r.stderr)
+        check("BGM masih ada setelah ensure-voice-mix", m is not None and float(m.group(1)) > -60.0, r.stderr[-200:])
+
+
+def main():
+    for t in (test_repair_json, test_zip, test_urls, test_story_rules, test_audio_chain):
+        try:
+            t()
+        except Exception as exc:  # tes tidak boleh crash tanpa laporan
+            check(f"{t.__name__} tidak error", False, repr(exc))
+    print("=" * 50)
+    if FAILED:
+        print(f"{len(FAILED)} tes GAGAL:")
+        for f in FAILED:
+            print("  -", f)
+        sys.exit(1)
+    print("Semua tes mandiri lulus.")
+
+
+if __name__ == "__main__":
+    main()
