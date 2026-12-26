@@ -504,7 +504,8 @@ function drawLegacyProp(ctx, scene, t) {
 
     // ===== SINEMATIK v7: lapisan pasca-proses 2D (terinspirasi tips fog/bloom/grading/partikel di video referensi) =====
     // Semua deterministik (tanpa Math.random/Date.now): seed tetap, gerak hanya fungsi dari waktu t.
-    const FX_ON = !/[?&]nofx\b/.test(location.search);
+    const STYLE = (location.search.match(/[?&]style=(\w+)/) || [])[1] || '';
+    const FX_ON = !/[?&]nofx\b/.test(location.search) && STYLE !== 'doodle' && STYLE !== 'pixel';
     const FX = (() => {
       const rnd = (n) => { let t = (n * 2654435761 + 0x6D2B79F5) | 0; t = Math.imul(t ^ (t >>> 15), 1 | t); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
       const small = document.createElement('canvas'); small.width = 135; small.height = 240; const sctx = small.getContext('2d');
@@ -518,6 +519,45 @@ function drawLegacyProp(ctx, scene, t) {
       const NIGHT = { night_city: 1, bedroom: 0.5, sunset_city: 0.35 };
       return { rnd, small, sctx, grainPat, vig, motes, GRADE, NIGHT };
     })();
+    // ===== PIXEL ART: palet tetap 32 warna (gaya Endesga), kontur gelap, grid 135x240 untuk dunia dan 270x480 untuk UI =====
+    const PXPAL = '#be4a2f #d77643 #ead4aa #e4a672 #b86f50 #733e39 #3e2731 #a22633 #e43b44 #f77622 #feae34 #fee761 #63c74d #3e8948 #265c42 #193c3e #124e89 #0099db #2ce8f5 #ffffff #c0cbdc #8b9bb4 #5a6988 #3a4466 #262b44 #181425 #ff0044 #68386c #b55088 #f6757a #e8b796 #c28569'.split(' ').map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+    const PXLUT = new Uint8Array(32768).fill(255); // kunci 5-bit per kanal -> indeks palet (di-cache)
+    const pxIdx = (r, g, b) => { const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3); let v = PXLUT[k]; if (v !== 255) return v; let bi = 0, bd = 1e9; const rr = (r & 248) + 4, gg = (g & 248) + 4, bb = (b & 248) + 4; for (let i = 0; i < PXPAL.length; i++) { const q = PXPAL[i], dr = q[0] - rr, dg = q[1] - gg, db = q[2] - bb, dd = dr * dr * 0.9 + dg * dg * 1.2 + db * db * 0.8; if (dd < bd) { bd = dd; bi = i; } } return (PXLUT[k] = bi); };
+    const PXW = document.createElement('canvas'); PXW.width = 135; PXW.height = 240; const PXWX = PXW.getContext('2d', { willReadFrequently: true });
+    const PXU = document.createElement('canvas'); PXU.width = 270; PXU.height = 480; const PXUX = PXU.getContext('2d', { willReadFrequently: true });
+    function pxPass(c, cvs, cx2, w, h, outline) {
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+      cx2.imageSmoothingEnabled = true; cx2.clearRect(0, 0, w, h); cx2.drawImage(cv, 0, 0, w, h);
+      const id = cx2.getImageData(0, 0, w, h), d = id.data, ix = new Uint8Array(w * h), lum = new Float32Array(w * h);
+      for (let k = 0, n = 0; k < d.length; k += 4, n++) { const i = pxIdx(d[k], d[k + 1], d[k + 2]); ix[n] = i; const q = PXPAL[i]; lum[n] = q[0] * 0.3 + q[1] * 0.59 + q[2] * 0.11; }
+      const DK = PXPAL[25];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const n = y * w + x; let edge = false;
+        if (outline) { if (x + 1 < w && lum[n + 1] - lum[n] > 70) edge = true; if (y + 1 < h && lum[n + w] - lum[n] > 70) edge = true; if (x > 0 && lum[n - 1] - lum[n] > 70) edge = true; if (y > 0 && lum[n - w] - lum[n] > 70) edge = true; }
+        const q = edge ? DK : PXPAL[ix[n]], k = n * 4; d[k] = q[0]; d[k + 1] = q[1]; d[k + 2] = q[2]; d[k + 3] = 255;
+      }
+      cx2.putImageData(id, 0, 0); c.imageSmoothingEnabled = false; c.drawImage(cvs, 0, 0, W, H); c.imageSmoothingEnabled = true; c.restore();
+    }
+    function pixelateWorld(c) { pxPass(c, PXW, PXWX, 135, 240, true); }   // latar + karakter (grid besar, ada kontur)
+    function pixelateUI(c) { pxPass(c, PXU, PXUX, 270, 480, false); }     // panel + teks + subtitle (grid halus agar tetap terbaca)
+    function drawStylePost(c, t) {
+      if (!STYLE) return;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      if (STYLE === 'paper') { // serat kertas + nuansa krem + tepi gelap seperti lipatan
+        c.globalCompositeOperation = 'multiply'; c.fillStyle = 'rgba(246,232,208,0.34)'; c.fillRect(0, 0, W, H);
+        c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.34; c.fillStyle = FX.grainPat; c.fillRect(0, 0, W, H);
+        c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+        const eg = c.createLinearGradient(0, 0, W, 0); eg.addColorStop(0, 'rgba(90,60,30,0.22)'); eg.addColorStop(0.06, 'rgba(90,60,30,0)'); eg.addColorStop(0.94, 'rgba(90,60,30,0)'); eg.addColorStop(1, 'rgba(90,60,30,0.22)'); c.fillStyle = eg; c.fillRect(0, 0, W, H);
+      } else if (STYLE === 'diorama') { // tilt-shift: atas & bawah kabur, tengah tajam, cahaya hangat dari samping
+        FX.sctx.filter = 'blur(3px) saturate(1.25)'; FX.sctx.drawImage(cv, 0, 0, 135, 240); FX.sctx.filter = 'none';
+        const m = document.createElement('canvas'); m.width = 135; m.height = 240; const mx = m.getContext('2d'); mx.drawImage(FX.small, 0, 0);
+        mx.globalCompositeOperation = 'destination-in'; const mg = mx.createLinearGradient(0, 0, 0, 240); mg.addColorStop(0, 'rgba(0,0,0,1)'); mg.addColorStop(0.26, 'rgba(0,0,0,0)'); mg.addColorStop(0.62, 'rgba(0,0,0,0)'); mg.addColorStop(0.84, 'rgba(0,0,0,0.9)'); mg.addColorStop(1, 'rgba(0,0,0,1)'); mx.fillStyle = mg; mx.fillRect(0, 0, 135, 240);
+        c.imageSmoothingEnabled = true; c.drawImage(m, 0, 0, W, H);
+        const sl = c.createLinearGradient(0, 0, W, 0); sl.addColorStop(0, 'rgba(255,190,110,0.30)'); sl.addColorStop(0.55, 'rgba(255,190,110,0)'); c.globalCompositeOperation = 'soft-light'; c.fillStyle = sl; c.fillRect(0, 0, W, H);
+        const fr = c.createLinearGradient(0, H * 0.86, 0, H); fr.addColorStop(0, 'rgba(60,35,20,0)'); fr.addColorStop(1, 'rgba(60,35,20,0.35)'); c.globalCompositeOperation = 'multiply'; c.fillStyle = fr; c.fillRect(0, H * 0.86, W, H * 0.14);
+      }
+      c.restore();
+    }
     function drawCinematic(c, sc, t, dur2, idx) {
       if (!FX_ON) return;
       const st = Number(sc.start || 0), en = Number(sc.end || st + 4), loc = clamp((t - st) / Math.max(0.1, en - st), 0, 1);
@@ -552,7 +592,7 @@ function drawLegacyProp(ctx, scene, t) {
     }
 
     // ===== KEDALAMAN v7.1: latar dikaburkan halus + kabut jarak + benda depan (tetap 2D) =====
-    const DEPTH_ON = !/[?&]nodepth\b/.test(location.search);
+    const DEPTH_ON = !/[?&]nodepth\b/.test(location.search) && STYLE !== 'paper' && STYLE !== 'doodle' && STYLE !== 'pixel';
     const DP = (() => { const b = document.createElement('canvas'); b.width = 270; b.height = 480; return { b, x: b.getContext('2d') }; })();
     const OUTDOOR = { street_road: 1, day_city: 1, sunset_city: 1, night_city: 1, minimarket_exterior: 1, teras_kos: 1, parking_lot: 1, campus: 1 };
     function drawDepthBack(c, sc) { // dipanggil tepat setelah latar, SEBELUM karakter
@@ -633,6 +673,14 @@ function drawLegacyProp(ctx, scene, t) {
       drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
       ctx.restore();
       drawDepthBack(ctx, sc);
+      if (STYLE === 'doodle') {
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 0.80; ctx.fillStyle = '#fbf8ee'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(70,130,200,0.28)'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let y = 60; y < H; y += 60) { ctx.moveTo(0, y); ctx.lineTo(W, y); } for (let x = 60; x < W; x += 60) { ctx.moveTo(x, 0); ctx.lineTo(x, H); } ctx.stroke();
+        ctx.strokeStyle = 'rgba(220,70,70,0.45)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(120, 0); ctx.lineTo(120, H); ctx.stroke();
+        ctx.restore();
+      }
       if (sc._tint) { ctx.fillStyle = sc._tint; ctx.fillRect(0, 0, W, H); }
       drawBokeh(ctx, t);
       if (AP.door) drawDoor(ctx, AP.door, t);
@@ -659,6 +707,8 @@ function drawLegacyProp(ctx, scene, t) {
       const pvx = (sc.actor_role === 'both') ? 540 : AP.x;
       ctx.save();
       ctx.translate(pvx, 1290); ctx.scale(isMain ? SX : 1, isMain ? SY : 1); ctx.translate(-pvx, -1290);
+      if (STYLE === 'paper') { ctx.shadowColor = 'rgba(40,25,10,0.42)'; ctx.shadowOffsetX = 5; ctx.shadowOffsetY = 8; ctx.shadowBlur = 2; }
+      else if (STYLE === 'doodle') { ctx.shadowColor = 'rgba(30,30,60,0.22)'; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 5; ctx.shadowBlur = 0; }
       drawChibiCharacter(ctx, {
         x: AP.x, y: AP.y + HOP.yo + Math.sin(t * 2.3) * 1.0, rot: (AP.rot || 0) + Math.sin(t * 1.35) * 0.012 + (isMain ? EM.e * 0.05 * EM.dir : 0), scale: 1.18 + Math.sin(t * 2.3) * 0.004, t, sway,
         sceneIndex: i, sceneStart: Number(sc.start || 0), sceneEnd: Number(sc.end || (Number(sc.start || 0) + 4)),
@@ -671,6 +721,7 @@ function drawLegacyProp(ctx, scene, t) {
         heldItem: B.heldItem || 'none', words: sc.words || [], focusActor: sc.focus_actor || 'auto', enterFrom: sc.enter_from || 'none',
       });
       ctx.restore();
+      if (STYLE === 'pixel') pixelateWorld(ctx);
       // selama kartu hook tampil, visual adegan 1 disembunyikan agar layar tidak menumpuk
       const hookOn = i === 0 && sc.hook_text && t < HOOK_DUR;
       if (!hookOn) { if (sc.panel && sc.panel.type) drawPanel(ctx, sc, t); else drawSceneVisuals(ctx, sc, t); }
@@ -682,12 +733,14 @@ function drawLegacyProp(ctx, scene, t) {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       drawForeground(ctx, sc, t);
       drawCinematic(ctx, sc, t, dur, i);
+      drawStylePost(ctx, t);
       if (i === 0) drawHookCard(ctx, sc, t);
       if (i > 0) drawTimePill(ctx, sc, t, sc._timeLabel);
       if (i === TWIST_IDX) drawTwistStamp(ctx, sc, t);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       drawBigSubtitle(ctx, sc.words || [], t, W, 1575);
       drawShareCue(ctx, t, dur);
+      if (STYLE === 'pixel') pixelateUI(ctx);
       drawProgressBar(ctx, t, dur, W, H);
 
       // tanpa fade hitam di awal/akhir: video lebih enak di-loop
