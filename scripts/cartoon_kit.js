@@ -3916,7 +3916,7 @@
     return true;
   }
 
-  function easeOutBack(p) { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); }
+  function easeOutBack(p) { if (p <= 0) return 0; if (p >= 1) return 1; return 1 - Math.exp(-7 * p) * Math.cos(12 * p); } // pegas teredam: melampaui ~16% lalu mengendap
 
   // p = progres kemunculan 0..1 (mis. dari getWordTriggerProgress). Sebelum p>0 ikon tidak digambar.
   function drawIconAnim(ctx, name, x, y, size = 200, anim = 'pop', t = 0, p = 1, opts = {}) {
