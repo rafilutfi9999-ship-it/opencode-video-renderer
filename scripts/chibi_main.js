@@ -452,7 +452,7 @@ function drawLegacyProp(ctx, scene, t) {
     ];
     const groupOf = (th) => GROUPS.find((g) => g.includes(th)) || GROUPS[0];
     const SAFE_ALT = { cafe_room: ['restaurant_room'], restaurant_room: ['cafe_room'], street_road: ['day_city', 'sunset_city'], day_city: ['street_road', 'sunset_city'],
-      sunset_city: ['street_road', 'day_city'], night_city: ['street_road'], minimarket: ['minimarket_exterior'], minimarket_exterior: ['minimarket'] };
+      sunset_city: ['street_road', 'day_city'], night_city: ['street_road'] }; // minimarket <-> teras sengaja TIDAK dirotasi: beda tempat (dalam toko vs luar), narasi menyebut salah satunya
     const usedIcons = {}, lastSeen = {};
     // ikon yang maknanya sama dianggap satu (phone ~ notif ~ chat, dst.)
     const ALIAS = { notif: 'phone', chat: 'phone', mail: 'phone', laptop: 'phone', hourglass: 'clock', calendar: 'clock',
@@ -504,7 +504,10 @@ function drawLegacyProp(ctx, scene, t) {
 
     // ===== SINEMATIK v7: lapisan pasca-proses 2D (terinspirasi tips fog/bloom/grading/partikel di video referensi) =====
     // Semua deterministik (tanpa Math.random/Date.now): seed tetap, gerak hanya fungsi dari waktu t.
-    const STYLE = (location.search.match(/[?&]style=(\w+)/) || [])[1] || '';
+    // GAYA KANAL: 'pixel' aktif otomatis tanpa perlu parameter URL. Ubah ke '' untuk kembali ke gaya halus, atau buka dengan ?style=off untuk uji banding.
+    const CHANNEL_STYLE = 'pixel';
+    const STYLE_Q = (location.search.match(/[?&]style=(\w+)/) || [])[1] || '';
+    const STYLE = STYLE_Q === 'off' ? '' : (STYLE_Q || CHANNEL_STYLE);
     const FX_ON = !/[?&]nofx\b/.test(location.search) && STYLE !== 'doodle' && STYLE !== 'pixel';
     const FX = (() => {
       const rnd = (n) => { let t = (n * 2654435761 + 0x6D2B79F5) | 0; t = Math.imul(t ^ (t >>> 15), 1 | t); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
