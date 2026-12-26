@@ -504,8 +504,8 @@ function drawLegacyProp(ctx, scene, t) {
 
     // ===== SINEMATIK v7: lapisan pasca-proses 2D (terinspirasi tips fog/bloom/grading/partikel di video referensi) =====
     // Semua deterministik (tanpa Math.random/Date.now): seed tetap, gerak hanya fungsi dari waktu t.
-    // GAYA KANAL: 'pixel' aktif otomatis tanpa perlu parameter URL. Ubah ke '' untuk kembali ke gaya halus, atau buka dengan ?style=off untuk uji banding.
-    const CHANNEL_STYLE = 'pixel';
+    // GAYA KANAL: '' = gaya halus (default). Isi 'pixel' untuk pixel art, atau buka dengan ?style=pixel untuk uji coba.
+    const CHANNEL_STYLE = '';
     const STYLE_Q = (location.search.match(/[?&]style=(\w+)/) || [])[1] || '';
     const STYLE = STYLE_Q === 'off' ? '' : (STYLE_Q || CHANNEL_STYLE);
     const FX_ON = !/[?&]nofx\b/.test(location.search) && STYLE !== 'doodle' && STYLE !== 'pixel';
