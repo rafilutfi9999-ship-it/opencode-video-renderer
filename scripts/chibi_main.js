@@ -550,6 +550,45 @@ function drawLegacyProp(ctx, scene, t) {
       const gi = Math.floor(t * 12); c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.07; c.translate((gi * 53) % 192, (gi * 97) % 192); c.fillStyle = FX.grainPat; c.fillRect(-192, -192, W + 384, H + 384);
       c.restore();
     }
+
+    // ===== KEDALAMAN v7.1: latar dikaburkan halus + kabut jarak + benda depan (tetap 2D) =====
+    const DEPTH_ON = !/[?&]nodepth\b/.test(location.search);
+    const DP = (() => { const b = document.createElement('canvas'); b.width = 270; b.height = 480; return { b, x: b.getContext('2d') }; })();
+    const OUTDOOR = { street_road: 1, day_city: 1, sunset_city: 1, night_city: 1, minimarket_exterior: 1, teras_kos: 1, parking_lot: 1, campus: 1 };
+    function drawDepthBack(c, sc) { // dipanggil tepat setelah latar, SEBELUM karakter
+      if (!DEPTH_ON) return;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      DP.x.filter = 'blur(1.6px) saturate(0.94)'; DP.x.drawImage(cv, 0, 0, 270, 480); DP.x.filter = 'none';
+      c.globalAlpha = 0.72; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(DP.b, 0, 0, W, H); c.globalAlpha = 1;
+      // kabut jarak: bagian atas/jauh lebih pucat kebiruan, dekat kamera (bawah) sedikit lebih gelap
+      const hz = c.createLinearGradient(0, 0, 0, H * 0.62); hz.addColorStop(0, 'rgba(205,220,255,0.26)'); hz.addColorStop(1, 'rgba(205,220,255,0)');
+      c.fillStyle = hz; c.fillRect(0, 0, W, H * 0.62);
+      const fl = c.createLinearGradient(0, H * 0.72, 0, H); fl.addColorStop(0, 'rgba(30,15,45,0)'); fl.addColorStop(1, 'rgba(30,15,45,0.20)');
+      c.fillStyle = fl; c.fillRect(0, H * 0.72, W, H * 0.28);
+      c.restore();
+    }
+    const FGC = {}; // lapisan depan di-render sekali per jenis (dalam/luar ruangan), lalu hanya digeser tiap frame
+    function fgLayer(out) {
+      if (FGC[out]) return FGC[out];
+      const cvf = document.createElement('canvas'); cvf.width = 640; cvf.height = 960; const c = cvf.getContext('2d'); // 1/3 skala, bagian kiri-bawah
+      c.scale(1 / 1, 1); c.filter = 'blur(4px)';
+      const leaf = (ax, ay, ang, len, wd, col) => { c.save(); c.translate(ax, ay); c.rotate(ang); c.fillStyle = col; c.beginPath(); c.ellipse(len / 2, 0, len / 2, wd, 0, 0, 6.283); c.fill(); c.restore(); };
+      const g1 = out ? 'rgba(28,92,52,0.92)' : 'rgba(38,104,70,0.88)';
+      leaf(60, 940, -1.05, 520, 62, g1); leaf(60, 940, -0.72, 470, 56, 'rgba(46,128,76,0.9)'); leaf(60, 940, -1.38, 430, 50, 'rgba(24,78,48,0.92)');
+      c.filter = 'none'; return (FGC[out] = cvf);
+    }
+    function drawForeground(c, sc, t) { // benda besar & buram di tepi layar, DI DEPAN karakter (tidak menutupi wajah)
+      if (!DEPTH_ON) return;
+      const th = sc.backdrop_theme || 'day_city', out = OUTDOOR[th] ? 1 : 0, sw = Math.sin(t * 0.8) * 0.03;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+      const L = fgLayer(out); c.imageSmoothingEnabled = true;
+      c.translate(0, H); c.rotate(sw); c.translate(0, -H); c.drawImage(L, 0, H - 960, 640, 960); // daun besar kiri-bawah, goyang pelan
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      const pg = c.createLinearGradient(W - 90, 0, W, 0); pg.addColorStop(0, 'rgba(26,16,40,0)'); pg.addColorStop(1, 'rgba(26,16,40,0.55)'); c.fillStyle = pg; c.fillRect(W - 90, 0, 90, H);
+      const bx = W - 120 + Math.sin(t * 0.5) * 8; const rg = c.createRadialGradient(bx, 140, 0, bx, 140, 130); // bokeh lampu dekat kamera (gradien sudah lembut)
+      rg.addColorStop(0, out ? 'rgba(200,225,255,0.5)' : 'rgba(255,214,130,0.55)'); rg.addColorStop(1, 'rgba(255,214,130,0)'); c.fillStyle = rg; c.beginPath(); c.arc(bx, 140, 130, 0, 6.283); c.fill();
+      c.restore();
+    }
     const TWIST_IDX = (() => { // stage TWIST (kalau ada) = twist sebenarnya; kalau tidak, adegan flash paling akhir sebelum ending
       const ts = scenes.findIndex(sc => String(sc.stage || '').toUpperCase() === 'TWIST'); if (ts >= 0) return ts;
       let k = -1; scenes.forEach((sc, i) => { if (i >= 3 && i <= scenes.length - 2 && sc.transition === 'flash') k = i; }); return k; })();
@@ -593,6 +632,7 @@ function drawLegacyProp(ctx, scene, t) {
       if (sc._flip) { ctx.translate(540, 0); ctx.scale(-1, 1); ctx.translate(-540, 0); }
       drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
       ctx.restore();
+      drawDepthBack(ctx, sc);
       if (sc._tint) { ctx.fillStyle = sc._tint; ctx.fillRect(0, 0, W, H); }
       drawBokeh(ctx, t);
       if (AP.door) drawDoor(ctx, AP.door, t);
@@ -640,6 +680,7 @@ function drawLegacyProp(ctx, scene, t) {
 
       // lapisan UI: kartu hook + subtitle + progress (tidak ikut diperbesar)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+      drawForeground(ctx, sc, t);
       drawCinematic(ctx, sc, t, dur, i);
       if (i === 0) drawHookCard(ctx, sc, t);
       if (i > 0) drawTimePill(ctx, sc, t, sc._timeLabel);
