@@ -501,6 +501,55 @@ function drawLegacyProp(ctx, scene, t) {
       });
     });
 
+
+    // ===== SINEMATIK v7: lapisan pasca-proses 2D (terinspirasi tips fog/bloom/grading/partikel di video referensi) =====
+    // Semua deterministik (tanpa Math.random/Date.now): seed tetap, gerak hanya fungsi dari waktu t.
+    const FX_ON = !/[?&]nofx\b/.test(location.search);
+    const FX = (() => {
+      const rnd = (n) => { let t = (n * 2654435761 + 0x6D2B79F5) | 0; t = Math.imul(t ^ (t >>> 15), 1 | t); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const small = document.createElement('canvas'); small.width = 135; small.height = 240; const sctx = small.getContext('2d');
+      const gr = document.createElement('canvas'); gr.width = gr.height = 192;
+      { const g = gr.getContext('2d'), id = g.createImageData(192, 192); for (let k = 0; k < id.data.length; k += 4) { const v = 128 + (rnd(k + 11) - 0.5) * 255; id.data[k] = id.data[k + 1] = id.data[k + 2] = v; id.data[k + 3] = 255; } g.putImageData(id, 0, 0); }
+      const grainPat = ctx.createPattern(gr, 'repeat');
+      const vig = ctx.createRadialGradient(W / 2, H * 0.48, H * 0.30, W / 2, H * 0.48, H * 0.78);
+      vig.addColorStop(0, 'rgba(24,12,40,0)'); vig.addColorStop(1, 'rgba(24,12,40,0.42)');
+      const motes = Array.from({ length: 28 }, (_, k) => ({ x: rnd(k * 7 + 1), y: rnd(k * 7 + 2), r: 2.5 + rnd(k * 7 + 3) * 5.5, sp: 0.012 + rnd(k * 7 + 4) * 0.03, ph: rnd(k * 7 + 5) * 6.283, dr: 0.02 + rnd(k * 7 + 6) * 0.05 }));
+      const GRADE = { happy: ['255,196,120', 0.34], funny: ['255,190,110', 0.34], curious: ['150,210,230', 0.22], shock: ['90,120,220', 0.34], panic: ['100,90,210', 0.36], scheming: ['150,80,190', 0.32] };
+      const NIGHT = { night_city: 1, bedroom: 0.5, sunset_city: 0.35 };
+      return { rnd, small, sctx, grainPat, vig, motes, GRADE, NIGHT };
+    })();
+    function drawCinematic(c, sc, t, dur2, idx) {
+      if (!FX_ON) return;
+      const st = Number(sc.start || 0), en = Number(sc.end || st + 4), loc = clamp((t - st) / Math.max(0.1, en - st), 0, 1);
+      const mood = String(sc.mood || 'curious').toLowerCase(), night = FX.NIGHT[sc.backdrop_theme] || 0;
+      const peak = (sc.stage === 'KLIMAKS' || sc.stage === 'TWIST') ? 1 : 0;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+      // 1) color grading per mood (soft-light): hangat untuk komedi, dingin untuk kaget/panik
+      const g = FX.GRADE[mood] || FX.GRADE.curious;
+      c.globalCompositeOperation = 'soft-light'; c.fillStyle = `rgba(${g[0]},${g[1] + peak * 0.1})`; c.fillRect(0, 0, W, H);
+      // 2) sinar cahaya volumetrik dari pojok kanan atas (screen), bergoyang pelan
+      c.globalCompositeOperation = 'screen';
+      for (let k = 0; k < 3; k++) {
+        const a0 = 0.07 + 0.025 * Math.sin(t * 0.6 + k * 1.7) + peak * 0.03, x0 = W * (0.62 + k * 0.17), sw = 130 + k * 60;
+        const lg = c.createLinearGradient(x0, -40, x0 - 360, H * 0.8); lg.addColorStop(0, `rgba(255,236,190,${a0 * (1 - night * 0.6)})`); lg.addColorStop(1, 'rgba(255,236,190,0)');
+        c.fillStyle = lg; c.beginPath(); c.moveTo(x0, -40); c.lineTo(x0 + sw, -40); c.lineTo(x0 + sw - 520, H * 0.8); c.lineTo(x0 - 520, H * 0.8); c.closePath(); c.fill();
+      }
+      // 3) partikel melayang: debu hangat siang / kunang-kunang malam
+      for (const m of FX.motes) {
+        const x = ((m.x + Math.sin(t * m.dr * 6 + m.ph) * 0.03) % 1) * W, y = (((m.y - t * m.sp) % 1) + 1) % 1 * H;
+        const tw = 0.5 + 0.5 * Math.sin(t * 2.2 + m.ph), r = m.r * (night > 0.4 ? 1.3 : 1);
+        const rg = c.createRadialGradient(x, y, 0, x, y, r * 3.2); rg.addColorStop(0, night > 0.4 ? `rgba(255,240,150,${0.55 * tw + 0.15})` : `rgba(255,248,225,${0.28 * tw + 0.08})`); rg.addColorStop(1, 'rgba(255,240,150,0)');
+        c.fillStyle = rg; c.beginPath(); c.arc(x, y, r * 3.2, 0, 6.283); c.fill();
+      }
+      // 4) bloom murah: salin kanvas ke resolusi 1/8, ambil bagian terang, kabur, lalu tambahkan (screen)
+      FX.sctx.filter = 'brightness(0.95) contrast(2.4) blur(4px)'; FX.sctx.drawImage(cv, 0, 0, 135, 240); FX.sctx.filter = 'none';
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.globalAlpha = 0.11 + night * 0.12 + peak * 0.08; c.drawImage(FX.small, 0, 0, W, H); c.globalAlpha = 1;
+      // 5) vinyet: mata penonton tertarik ke tengah (karakter)
+      c.globalCompositeOperation = 'multiply'; c.fillStyle = FX.vig; c.fillRect(0, 0, W, H);
+      // 6) grain film (bergeser per 1/12 dtk, deterministik)
+      const gi = Math.floor(t * 12); c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.07; c.translate((gi * 53) % 192, (gi * 97) % 192); c.fillStyle = FX.grainPat; c.fillRect(-192, -192, W + 384, H + 384);
+      c.restore();
+    }
     const TWIST_IDX = (() => { // stage TWIST (kalau ada) = twist sebenarnya; kalau tidak, adegan flash paling akhir sebelum ending
       const ts = scenes.findIndex(sc => String(sc.stage || '').toUpperCase() === 'TWIST'); if (ts >= 0) return ts;
       let k = -1; scenes.forEach((sc, i) => { if (i >= 3 && i <= scenes.length - 2 && sc.transition === 'flash') k = i; }); return k; })();
@@ -591,6 +640,7 @@ function drawLegacyProp(ctx, scene, t) {
 
       // lapisan UI: kartu hook + subtitle + progress (tidak ikut diperbesar)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+      drawCinematic(ctx, sc, t, dur, i);
       if (i === 0) drawHookCard(ctx, sc, t);
       if (i > 0) drawTimePill(ctx, sc, t, sc._timeLabel);
       if (i === TWIST_IDX) drawTwistStamp(ctx, sc, t);
