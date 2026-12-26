@@ -254,8 +254,13 @@ def main():
         "[bgm_raw][voice_sc]sidechaincompress=threshold=0.03:ratio=2.8:attack=40:release=300:makeup=1.0[bgm_ducked]",
     ]
     mix_labels = ["[voice_mix]", "[bgm_ducked]"]
+    # lapisan ke-3: ambience ruangan (derau cokelat difilter, sangat pelan) agar jeda tidak senyap total
+    cmd.extend(["-f", "lavfi", "-i", f"anoisesrc=d={total_dur:.3f}:c=brown:r=44100:a=0.5"])
+    amb_idx = 2
+    filter_parts.append(f"[{amb_idx}:a]aresample=44100,aformat=channel_layouts=stereo,lowpass=f=700,highpass=f=60,volume=0.045,afade=t=in:st=0:d=0.5[amb]")
+    mix_labels.append("[amb]")
 
-    for i, (sfx_path, delay_ms, vol) in enumerate(events, start=2):
+    for i, (sfx_path, delay_ms, vol) in enumerate(events, start=3):
         cmd.extend(["-i", sfx_path])
         lbl = f"[s{i}]"
         filter_parts.append(
