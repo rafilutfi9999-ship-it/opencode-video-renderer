@@ -3738,6 +3738,62 @@
       poly(ctx, [[-80, 50], [-88, -44], [-42, 0], [0, -64], [42, 0], [88, -44], [80, 50]]); fs(ctx, C.yellow);
       rr(ctx, -80, 50, 160, 22, 6); fs(ctx, C.orange); circ(ctx, 0, 20, 9); ctx.fillStyle = C.red; ctx.fill();
     },
+    // ---- ikon sejarah/penjelasan v8 ----
+    ship(ctx) {
+      poly(ctx, [[-84, 28], [84, 28], [58, 76], [-58, 76]]); fs(ctx, C.brown);
+      line(ctx, [[-40, 52], [40, 52]], 5, C.cream);
+      line(ctx, [[0, 28], [0, -90]], 10);
+      poly(ctx, [[6, -84], [70, -12], [6, -12]]); fs(ctx, C.white);
+      poly(ctx, [[-6, -64], [-56, -12], [-6, -12]]); fs(ctx, C.white);
+      poly(ctx, [[0, -90], [34, -78], [0, -66]]); fs(ctx, C.red, 5);
+      ctx.beginPath(); ctx.moveTo(-96, 84); ctx.quadraticCurveTo(-64, 66, -32, 84); ctx.quadraticCurveTo(0, 102, 32, 84); ctx.quadraticCurveTo(64, 66, 96, 84); ctx.lineWidth = 8; ctx.strokeStyle = C.blue; ctx.lineCap = 'round'; ctx.stroke();
+    },
+    globe(ctx) {
+      circ(ctx, 0, 0, 82); fs(ctx, C.blue, 8);
+      ctx.save(); circ(ctx, 0, 0, 80); ctx.clip();
+      ctx.fillStyle = C.green;
+      ctx.beginPath(); ctx.moveTo(-60, -40); ctx.quadraticCurveTo(-30, -70, -6, -42); ctx.quadraticCurveTo(-18, -8, -42, 6); ctx.quadraticCurveTo(-70, -2, -60, -40); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(10, -30); ctx.quadraticCurveTo(52, -56, 66, -14); ctx.quadraticCurveTo(54, 20, 30, 8); ctx.quadraticCurveTo(6, 0, 10, -30); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-8, 30); ctx.quadraticCurveTo(26, 28, 36, 58); ctx.quadraticCurveTo(10, 86, -12, 62); ctx.quadraticCurveTo(-24, 44, -8, 30); ctx.fill();
+      ctx.restore();
+      ctx.beginPath(); ctx.ellipse(0, 0, 36, 82, 0, 0, Math.PI * 2); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.stroke();
+      circ(ctx, 0, 0, 82); ctx.lineWidth = 8; ctx.strokeStyle = INK; ctx.stroke();
+    },
+    island(ctx) {
+      ctx.beginPath(); ctx.ellipse(0, 58, 90, 32, 0, 0, Math.PI * 2); fs(ctx, '#F2D07E', 7);
+      ctx.beginPath(); ctx.moveTo(8, 50); ctx.quadraticCurveTo(24, 0, 6, -48); ctx.lineWidth = 16; ctx.strokeStyle = INK; ctx.lineCap = 'round'; ctx.stroke(); ctx.lineWidth = 8; ctx.strokeStyle = C.brown; ctx.stroke();
+      [[-70, -20], [70, -20], [-52, -66], [54, -64], [4, -86]].forEach(([dx, dy]) => { ctx.beginPath(); ctx.moveTo(6, -48); ctx.quadraticCurveTo(6 + dx * 0.5, -48 + dy - 14, 6 + dx, -48 + dy + 22); ctx.quadraticCurveTo(6 + dx * 0.4, -48 + dy + 10, 6, -48); ctx.closePath(); fs(ctx, C.green, 5); });
+    },
+    scroll(ctx) {
+      rr(ctx, -58, -66, 116, 132, 10); fs(ctx, C.cream);
+      circ(ctx, -58, -66, 14); fs(ctx, '#E8C98B', 6); circ(ctx, 58, -66, 14); fs(ctx, '#E8C98B', 6); circ(ctx, -58, 66, 14); fs(ctx, '#E8C98B', 6); circ(ctx, 58, 66, 14); fs(ctx, '#E8C98B', 6);
+      [-34, -14, 6].forEach((y) => line(ctx, [[-36, y], [36, y]], 6, C.grey));
+      circ(ctx, 26, 42, 16); fs(ctx, C.red, 5);
+    },
+    cannon(ctx) {
+      ctx.save(); ctx.rotate(-0.22); rr(ctx, -80, -26, 150, 54, 24); fs(ctx, C.dark); rr(ctx, 56, -32, 26, 66, 8); fs(ctx, C.dark); ctx.restore();
+      circ(ctx, -20, 48, 34); fs(ctx, C.brown, 7); circ(ctx, -20, 48, 9); ctx.fillStyle = INK; ctx.fill();
+      circ(ctx, 92, -52, 14); fs(ctx, C.orange, 5);
+    },
+    clove(ctx) {
+      ctx.save(); ctx.rotate(0.5);
+      poly(ctx, [[-10, -10], [10, -10], [6, 90], [-6, 90]]); fs(ctx, C.brown, 6);
+      circ(ctx, 0, -42, 34); fs(ctx, '#6D4C41', 6);
+      [[-34, -64], [34, -64], [-30, -22], [30, -22]].forEach(([x, y]) => { circ(ctx, x, y, 16); fs(ctx, C.brown, 5); });
+      ctx.restore();
+    },
+    building(ctx) {
+      poly(ctx, [[-96, -26], [0, -88], [96, -26]]); fs(ctx, C.white);
+      rr(ctx, -84, -26, 168, 16, 3); fs(ctx, C.white, 5);
+      [-62, -22, 22, 62].forEach((x) => { rr(ctx, x - 9, -10, 18, 70, 3); fs(ctx, C.white, 5); });
+      rr(ctx, -96, 60, 192, 22, 3); fs(ctx, C.grey, 6); rr(ctx, -84, 82, 168, 14, 3); fs(ctx, C.grey, 6);
+      circ(ctx, 0, -46, 11); fs(ctx, C.lblue, 4);
+    },
+    skyline(ctx) {
+      const bs = [[-90, 20, 50, '#5E6AD2'], [-60, -40, 44, '#7E57C2'], [-20, -80, 48, '#3F8EFC'], [24, -30, 46, '#26A69A'], [64, 10, 40, '#EF6C00']];
+      bs.forEach(([x, y, w, c]) => { rr(ctx, x, y, w, 90 - y, 4); fs(ctx, c, 6); for (let yy = y + 14; yy < 80; yy += 22) { ctx.fillStyle = '#FFF59D'; ctx.fillRect(x + 8, yy, 9, 9); ctx.fillRect(x + w - 17, yy, 9, 9); } });
+      rr(ctx, -100, 86, 200, 12, 4); fs(ctx, C.dark, 5);
+    },
     flag(ctx) { line(ctx, [[-60, 88], [-60, -84]], 10); poly(ctx, [[-60, -80], [70, -60], [-60, -24]]); fs(ctx, C.red); },
     shield(ctx) {
       ctx.beginPath(); ctx.moveTo(0, -84); ctx.lineTo(70, -56); ctx.quadraticCurveTo(70, 40, 0, 86); ctx.quadraticCurveTo(-70, 40, -70, -56); ctx.closePath(); fs(ctx, C.blue);
