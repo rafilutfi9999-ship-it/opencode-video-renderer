@@ -473,6 +473,10 @@ def lock_script_timings(proj_dir: Path):
             "chat": src_sc.get("chat") or tl.get("chat", []),
             "chat_title": src_sc.get("chat_title") or tl.get("chat_title", ""),
             "panel": src_sc.get("panel") or tl.get("panel", {}),
+            "headline": src_sc.get("headline") or tl.get("headline", ""),
+            "headlines": src_sc.get("headlines") or tl.get("headlines", []),
+            "bg_mode": src_sc.get("bg_mode") or tl.get("bg_mode", ""),
+            "bg_palette": src_sc.get("bg_palette") or tl.get("bg_palette", ""),
         })
 
     if isinstance(existing, dict):
