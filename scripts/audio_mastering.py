@@ -348,6 +348,30 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
         comic_sfx = str(sc.get("comic_sfx") or "").strip().upper()[:12]
         visual_plan = str(sc.get("visual_plan") or "").strip()
 
+        # v8: headline dinamis, latar sunburst, teks suara ber-audio-tag
+        headline = clean_headline(sc.get("headline"))
+        headlines = []
+        for h in (sc.get("headlines") if isinstance(sc.get("headlines"), list) else [])[:4]:
+            if isinstance(h, dict):
+                ht = clean_headline(h.get("text"))
+                if ht:
+                    item = {"text": ht}
+                    if str(h.get("word") or "").strip():
+                        item["word"] = str(h.get("word")).strip()[:24]
+                    try:
+                        item["at"] = max(0.0, min(0.95, float(h.get("at"))))
+                    except (TypeError, ValueError):
+                        pass
+                    headlines.append(item)
+        bg_mode = "sunburst" if clean_key(sc.get("bg_mode"), "") == "sunburst" else ""
+        bg_palette = clean_key(sc.get("bg_palette"), "")
+        if bg_palette not in ("warm", "cool", "night", "gold", "red", "green", "sky"):
+            bg_palette = ""
+        voice_text = ""
+        raw_vt = str(sc.get("voice_text") or "").strip()
+        if raw_vt and _spoken_key(strip_audio_tags(raw_vt)) == _spoken_key(narration):
+            voice_text = re.sub(r"\s+", " ", raw_vt)
+
         normalized.append(
             {
                 "index": len(normalized),
@@ -360,6 +384,11 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "speech_speaker": speech_speaker,
                 "comic_sfx": comic_sfx,
                 "visual_plan": visual_plan,
+                "headline": headline,
+                "headlines": headlines,
+                "bg_mode": bg_mode,
+                "bg_palette": bg_palette,
+                "voice_text": voice_text,
                 "mood": str(sc.get("mood") or "curious").strip().lower(),
                 "bg_style": bg_style,
                 "bg_accent": bg_accent,
@@ -404,6 +433,28 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
     return normalized
 
 
+AUDIO_TAG_RE = re.compile(r"\[[^\[\]]{1,40}\]")
+
+
+def strip_audio_tags(text: str) -> str:
+    """Buang audio tag ElevenLabs seperti [curious] dari teks."""
+    return re.sub(r"\s+", " ", AUDIO_TAG_RE.sub(" ", str(text or ""))).strip()
+
+
+def _spoken_key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(text or "").lower())
+
+
+def clean_headline(raw) -> str:
+    t = re.sub(r"[*_`#\[\]]", "", str(raw or "")).strip().upper()
+    return re.sub(r"\s+", " ", t)[:28]
+
+
+def supports_audio_tags(model_id: str) -> bool:
+    m = str(model_id or "").lower()
+    return m.startswith("eleven_v3") or m.startswith("eleven_v4")
+
+
 def clean_beats(raw, limit=4):
     """v4.1: ambil beat (perubahan ekspresi/pose di tengah adegan) yang valid saja."""
     out = []
@@ -430,7 +481,8 @@ ICON_NAMES = (
     "question exclaim check cross star fire bolt scale magnifier brain eye spotlight mirror mask money coin wallet "
     "cart gift receipt chart_up chart_down trophy crown flag shield lock key heart broken_heart smile sad shock "
     "thumbs_up thumbs_down crowd person zzz sweat coffee book pencil shirt stain es_teh motor house cloud_rain sun "
-    "moon arrow_up arrow_down arrow_right rocket bomb puzzle pin hand_point helmet map spray bed shower car bus traffic"
+    "moon arrow_up arrow_down arrow_right rocket bomb puzzle pin hand_point helmet map spray bed shower car bus traffic "
+    "ship globe island scroll cannon clove building skyline"
 ).split()
 SLOT_NAMES = ("top_center", "top_left", "top_right", "mid_left", "mid_right", "high_center", "above_head", "near_left", "near_right")
 ICON_ANIMS = ("none", "pop", "wobble", "pulse", "shake", "float", "spin", "drop", "slide_in", "slam", "fly_away", "heartbeat", "orbit")
@@ -588,7 +640,15 @@ def characters_to_words(alignment: dict) -> list[dict]:
     cur_start = None
     cur_end = None
 
+    depth = 0
     for ch, st, en in zip(chars, starts, ends):
+        if str(ch) == "[":
+            depth += 1
+            continue
+        if depth > 0:
+            if str(ch) == "]":
+                depth -= 1
+            continue
         if str(ch).isspace():
             if cur_chars:
                 token = "".join(cur_chars).strip()
@@ -889,9 +949,24 @@ def synthesize_paragraph_elevenlabs(
             candidate_models.append(m_clean)
 
     last_error = ""
+    tagged_text = clean_text
     for idx, cand_model in enumerate(candidate_models):
-        # Jika model adalah eleven_v3, coba endpoint standar langsung jika with-timestamps tidak mendukung
+        # model lama membacakan "[curious]" apa adanya -> tag dibuang untuk model yang tidak mendukung
+        clean_text = tagged_text if supports_audio_tags(cand_model) else strip_audio_tags(tagged_text)
+        # v8: eleven_v3 dicoba dulu lewat with-timestamps (agar subtitle/visual tersinkron kata asli);
+        # bila ditolak, jatuh ke endpoint standar (timing diperkirakan).
         if cand_model.lower() == "eleven_v3":
+            try:
+                body = _call_elevenlabs_with_timestamps(clean_text, voice_id, api_key, cand_model)
+                if body.get("audio_base64"):
+                    out_mp3.write_bytes(base64.b64decode(body["audio_base64"]))
+                    words = characters_to_words(body.get("alignment") or body.get("normalized_alignment") or {})
+                    print(f"[audio_mastering] {cand_model} via with-timestamps OK ({len(words)} kata ber-timestamp).")
+                    return get_audio_duration(out_mp3), words, cand_model
+            except urllib.error.HTTPError as e:
+                print(f"[audio_mastering] {cand_model} with-timestamps ditolak ({e.code}); pakai endpoint standar.")
+            except Exception as e:
+                print(f"[audio_mastering] {cand_model} with-timestamps gagal ({e}); pakai endpoint standar.")
             try:
                 dur = _call_elevenlabs_standard_tts(
                     clean_text, voice_id, api_key, cand_model, out_mp3
@@ -1158,7 +1233,7 @@ def main() -> None:
     scenes = normalize_scene_metadata(raw_scenes)
     enforce_location_consistency(scenes)
 
-    full_paragraph = " ".join(sc["narration"] for sc in scenes)
+    full_paragraph = " ".join((sc.get("voice_text") or sc["narration"]) for sc in scenes)
     if len(full_paragraph) > max_chars:
         raise ValueError(
             f"Pengaman kuota aktif: total {len(full_paragraph)} karakter melebihi batas {max_chars}."
