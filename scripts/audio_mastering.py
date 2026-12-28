@@ -363,6 +363,18 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                     except (TypeError, ValueError):
                         pass
                     headlines.append(item)
+        shot = clean_key(sc.get("shot"), "")
+        shot = shot if shot in ("visual", "character") else ""
+        hero = []
+        for hv in (sc.get("hero") if isinstance(sc.get("hero"), list) else [])[:2]:
+            if isinstance(hv, dict) and str(hv.get("icon") or "") in ICON_NAMES:
+                hero.append({
+                    "icon": str(hv.get("icon")),
+                    "word": str(hv.get("word") or "").strip()[:24],
+                    "caption": str(hv.get("caption") or "").strip().upper()[:20],
+                    "anim": clean_enum(hv.get("anim"), ICON_ANIMS, "pop"),
+                })
+        cta = re.sub(r"[*_`#\[\]]", "", str(sc.get("cta") or "")).strip().upper()[:34]
         bg_mode = "sunburst" if clean_key(sc.get("bg_mode"), "") == "sunburst" else ""
         bg_palette = clean_key(sc.get("bg_palette"), "")
         if bg_palette not in ("warm", "cool", "night", "gold", "red", "green", "sky"):
@@ -386,6 +398,9 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "visual_plan": visual_plan,
                 "headline": headline,
                 "headlines": headlines,
+                "shot": shot,
+                "hero": hero,
+                "cta": cta,
                 "bg_mode": bg_mode,
                 "bg_palette": bg_palette,
                 "voice_text": voice_text,
@@ -430,6 +445,7 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
 
     if not normalized:
         raise ValueError("Tidak ada kalimat narasi valid di dalam naskah.")
+    finalize_shots(normalized)
     return normalized
 
 
@@ -453,6 +469,49 @@ def clean_headline(raw) -> str:
 def supports_audio_tags(model_id: str) -> bool:
     m = str(model_id or "").lower()
     return m.startswith("eleven_v3") or m.startswith("eleven_v4")
+
+
+SHOT_VARIETY = [
+    ("shock", "hands_up"), ("smug", "point"), ("confused", "shrug"), ("happy", "celebrate"),
+    ("sweat_smile", "facepalm"), ("scheming", "offer"), ("laugh", "laugh_hold"), ("relieved", "wave"),
+]
+MOOD_LOOK = {
+    "shock": ("shock", "hands_up"), "panic": ("panic", "panic"), "sad": ("sad", "slump"),
+    "happy": ("happy", "celebrate"), "excited": ("laugh", "celebrate"), "curious": ("confused", "shrug"),
+    "funny": ("laugh", "laugh_hold"), "angry": ("angry", "crossed"), "smug": ("smug", "point"),
+    "relieved": ("relieved", "wave"),
+}
+
+
+def finalize_shots(scenes: list) -> None:
+    """v9: shot visual butuh objek utama (hero); shot karakter tanpa ikon tempelan & ekspresi/pose bervariasi."""
+    prev_look = None
+    for idx, sc in enumerate(scenes):
+        shot = sc.get("shot") or ""
+        if shot == "visual":
+            if not sc.get("hero"):
+                vis = [v for v in (sc.get("visuals") or []) if isinstance(v, dict) and v.get("icon")]
+                if vis:
+                    sc["hero"] = [{"icon": vis[0]["icon"], "word": str(vis[0].get("word") or ""),
+                                   "caption": str(vis[0].get("caption") or "").upper()[:20], "anim": "pop"}]
+                else:
+                    print(f"[audio_mastering] adegan {idx + 1}: shot visual tanpa objek utama, diubah jadi shot karakter.")
+                    sc["shot"] = shot = "character"
+            if shot == "visual":
+                sc["visuals"] = []
+                continue
+        if shot == "character":
+            sc["visuals"] = []
+            look = (sc.get("expression"), sc.get("pose"))
+            if look == prev_look:
+                mood = str(sc.get("mood") or "").lower()
+                alt = MOOD_LOOK.get(mood)
+                if not alt or alt == prev_look:
+                    n = len(SHOT_VARIETY)
+                    alt = next(SHOT_VARIETY[(idx + k) % n] for k in range(n) if SHOT_VARIETY[(idx + k) % n] != prev_look)
+                sc["expression"], sc["pose"] = alt
+                print(f"[audio_mastering] adegan {idx + 1}: ekspresi/pose sama dengan adegan karakter sebelumnya, diganti {alt}.")
+            prev_look = (sc.get("expression"), sc.get("pose"))
 
 
 def clean_beats(raw, limit=4):
