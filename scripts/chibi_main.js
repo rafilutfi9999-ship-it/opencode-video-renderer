@@ -457,12 +457,42 @@ function drawBigSubtitle(ctx, words, t, W, y) {
 
 // ajakan relate di 1,8 detik terakhir agar penonton tergerak membagikan / menandai teman
 const SHARE_DUR = 1.8;
+// ===== v9: shot switching. shot:"visual" = karakter disembunyikan, objek utama besar di tengah =====
+function heroList(sc) {
+  let h = Array.isArray(sc.hero) ? sc.hero : [];
+  h = h.filter((x) => x && x.icon && typeof ICON_NAMES !== 'undefined' && ICON_NAMES.includes(x.icon));
+  if (!h.length && Array.isArray(sc.visuals)) h = sc.visuals.filter((v) => v && v.icon).slice(0, 1);
+  return h.slice(0, 2);
+}
+function drawHero(ctx, sc, t) {
+  const list = heroList(sc), n = list.length;
+  list.forEach((h, k) => {
+    const ts = h.word ? wordStart(sc, h.word) : -1;
+    const t0 = ts >= 0 ? ts : Number(sc.start || 0) + 0.05 + 0.3 * k;
+    const d = t - t0; if (d < 0) return;
+    const p = clamp(d / 0.35), size = n === 1 ? 660 : 440, x = n === 1 ? 540 : (k === 0 ? 320 : 760), y = n === 1 ? 810 : 840;
+    const dy = Math.sin(t * 2.2 + k) * 12, rot = Math.sin(t * 1.3 + k) * 0.03;
+    ctx.save(); ctx.globalAlpha = 0.25 * Math.min(1, p * 3); ctx.fillStyle = '#1B1426';
+    ctx.beginPath(); ctx.ellipse(x, y + size * 0.52, size * 0.36 * (1 - dy / 400), size * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    const anim = ['spin', 'wobble', 'pulse', 'shake'].includes(h.anim) ? h.anim : 'pop';
+    drawIconAnim(ctx, h.icon, x, y + dy, size, anim, t, p, { rot });
+    const cap = String(h.caption || '').toUpperCase().slice(0, 20);
+    if (cap) {
+      ctx.save(); ctx.globalAlpha = clamp((d - 0.2) / 0.25); ctx.font = '900 46px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = ctx.measureText(cap).width + 60, cy = y + size * 0.52 + 70;
+      rr(ctx, x - w / 2, cy - 36, w, 72, 36); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+      ctx.fillStyle = '#1B1426'; ctx.fillText(cap, x, cy + 2); ctx.restore();
+    }
+  });
+}
+
 function drawShareCue(ctx, t, dur) {
   const d = t - (dur - SHARE_DUR);
   if (d < 0) return;
-  const p = clamp(d / 0.3), text = 'TAG TEMEN LU YANG KAYAK GINI';
+  const p = clamp(d / 0.3), text = String(window.__CTA || 'FOLLOW UNTUK CERITA LAINNYA').toUpperCase().slice(0, 34);
   ctx.save();
-  ctx.globalAlpha = p; ctx.font = '900 44px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.globalAlpha = p; let fs = 44; ctx.font = '900 44px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  while (ctx.measureText(text).width > 900 && fs > 26) { fs -= 2; ctx.font = `900 ${fs}px "Arial Black", Arial, sans-serif`; }
   const w = ctx.measureText(text).width + 70, h = 88, y = 1700 + (1 - p) * 40;
   rr(ctx, 540 - w / 2, y - h / 2, w, h, 44); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = '#1B1426'; ctx.stroke();
   ctx.fillStyle = '#1B1426'; ctx.fillText(text, 540, y + 2);
@@ -550,7 +580,9 @@ function drawLegacyProp(ctx, scene, t) {
       sc._tint = null;
       sc._timeLabel = i > 0 ? timeLabelFor(sc) : '';
       // ikon
+      if (sc.cta) window.__CTA = String(sc.cta);
       if (!Array.isArray(sc.visuals)) sc.visuals = [];
+      if (sc.shot === 'character') sc.visuals = []; // karakter: tanpa stiker ikon di sekitar kepala
       if (i === 0) sc.panel = null;
       if (sc.panel && sc.panel.type) { sc.visuals = []; sc.chat = []; }
       const hookIcon = i === 0 ? canon(sc.hook_icon || '') : '';
@@ -768,6 +800,7 @@ function drawLegacyProp(ctx, scene, t) {
         const ex = B.expression || 'happy';
         poseNow = (ex === 'shock' || ex === 'panic') ? 'hands_up' : ex === 'confused' ? 'shrug' : (ex === 'angry' || ex === 'smug' || ex === 'happy') ? 'point' : 'idle';
       }
+      if (sc.shot !== 'visual') {
       // bayangan di lantai: tetap di tanah, mengecil saat tubuh melompat -> karakter terasa menapak, tidak melayang
       {
         const lift = clamp(-(HOP.yo + (AP.y - 1090)) / 160, 0, 1.2), g = isMain ? 1 : 0;
@@ -793,11 +826,12 @@ function drawLegacyProp(ctx, scene, t) {
         heldItem: B.heldItem || 'none', words: sc.words || [], focusActor: sc.focus_actor || 'auto', enterFrom: sc.enter_from || 'none',
       });
       ctx.restore();
+      }
       if (STYLE === 'pixel') pixelateWorld(ctx);
       // selama kartu hook tampil, visual adegan 1 disembunyikan agar layar tidak menumpuk
       const hookOn = i === 0 && sc.hook_text && t < HOOK_DUR;
-      if (!hookOn) { if (sc.panel && sc.panel.type) drawPanel(ctx, sc, t); else drawSceneVisuals(ctx, sc, t); }
-      if ((!Array.isArray(sc.visuals) || sc.visuals.length === 0) && !(Array.isArray(sc.chat) && sc.chat.length) && !(sc.panel && sc.panel.type)) drawLegacyProp(ctx, sc, t);
+      if (!hookOn) { if (sc.shot === 'visual') drawHero(ctx, sc, t); else if (sc.panel && sc.panel.type) drawPanel(ctx, sc, t); else drawSceneVisuals(ctx, sc, t); }
+      if (!sc.shot && (!Array.isArray(sc.visuals) || sc.visuals.length === 0) && !(Array.isArray(sc.chat) && sc.chat.length) && !(sc.panel && sc.panel.type)) drawLegacyProp(ctx, sc, t);
       drawSceneTransition(ctx, sc.transition || 'cut', t, Number(sc.start || 0), W, H);
       ctx.restore();
 
