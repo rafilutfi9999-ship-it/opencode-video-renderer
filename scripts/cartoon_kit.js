@@ -3794,6 +3794,44 @@
       bs.forEach(([x, y, w, c]) => { rr(ctx, x, y, w, 90 - y, 4); fs(ctx, c, 6); for (let yy = y + 14; yy < 80; yy += 22) { ctx.fillStyle = '#FFF59D'; ctx.fillRect(x + 8, yy, 9, 9); ctx.fillRect(x + w - 17, yy, 9, 9); } });
       rr(ctx, -100, 86, 200, 12, 4); fs(ctx, C.dark, 5);
     },
+    // ---- ikon literal v10 ----
+    banana(ctx) {
+      ctx.beginPath(); ctx.moveTo(-58, -62); ctx.quadraticCurveTo(-100, 40, 22, 80); ctx.quadraticCurveTo(80, 88, 98, 28); ctx.quadraticCurveTo(54, 58, 8, 54); ctx.quadraticCurveTo(-50, 40, -30, -54); ctx.closePath(); fs(ctx, C.yellow, 7);
+      ctx.beginPath(); ctx.moveTo(-56, -50); ctx.quadraticCurveTo(-78, 40, 20, 66); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(160,110,0,0.55)'; ctx.lineCap = 'round'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-44, -44); ctx.quadraticCurveTo(-56, 30, 14, 52); ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.stroke();
+      poly(ctx, [[-58, -62], [-30, -54], [-34, -88], [-52, -86]]); fs(ctx, C.brown, 6);
+      circ(ctx, 96, 29, 7); fs(ctx, C.brown, 4);
+    },
+    mushroom(ctx) {
+      rr(ctx, -26, 8, 52, 76, 18); fs(ctx, C.cream, 7);
+      ctx.beginPath(); ctx.ellipse(0, 12, 88, 72, 0, Math.PI, 0); ctx.closePath(); fs(ctx, C.red, 8);
+      circ(ctx, -42, -14, 13); fs(ctx, C.white, 4); circ(ctx, 4, -44, 15); fs(ctx, C.white, 4); circ(ctx, 48, -8, 11); fs(ctx, C.white, 4);
+    },
+    sprout(ctx) {
+      ctx.beginPath(); ctx.ellipse(0, 72, 74, 22, 0, 0, Math.PI * 2); fs(ctx, C.brown, 7);
+      line(ctx, [[0, 72], [0, -8]], 20); line(ctx, [[0, 72], [0, -8]], 10, C.green);
+      ctx.beginPath(); ctx.moveTo(0, 14); ctx.quadraticCurveTo(-70, -2, -78, -58); ctx.quadraticCurveTo(-16, -50, 0, 14); ctx.closePath(); fs(ctx, '#66BB6A', 7);
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.quadraticCurveTo(70, -26, 82, -88); ctx.quadraticCurveTo(10, -80, 0, -8); ctx.closePath(); fs(ctx, C.green, 7);
+    },
+    tree(ctx) {
+      rr(ctx, -16, 14, 32, 72, 8); fs(ctx, C.brown, 7);
+      circ(ctx, -46, 6, 38); fs(ctx, '#66BB6A', 7); circ(ctx, 46, 6, 38); fs(ctx, '#66BB6A', 7); circ(ctx, 0, -26, 54); fs(ctx, C.green, 7);
+      circ(ctx, -14, -30, 8); fs(ctx, C.red, 4); circ(ctx, 22, -10, 8); fs(ctx, C.red, 4); circ(ctx, -50, 10, 8); fs(ctx, C.red, 4);
+    },
+    germ(ctx) {
+      for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; const x1 = Math.cos(a) * 48, y1 = Math.sin(a) * 48, x2 = Math.cos(a) * 82, y2 = Math.sin(a) * 82; line(ctx, [[x1, y1], [x2, y2]], 10); circ(ctx, x2, y2, 10); fs(ctx, '#AED581', 5); }
+      circ(ctx, 0, 0, 56); fs(ctx, '#7CB342', 8);
+      circ(ctx, -18, -10, 13); fs(ctx, C.white, 4); circ(ctx, 18, -10, 13); fs(ctx, C.white, 4);
+      circ(ctx, -16, -8, 5); ctx.fillStyle = INK; ctx.fill(); circ(ctx, 20, -8, 5); ctx.fillStyle = INK; ctx.fill();
+      line(ctx, [[-20, 24], [-8, 16], [8, 16], [20, 24]], 6);
+    },
+    factory(ctx) {
+      rr(ctx, -64, -72, 26, 76, 5); fs(ctx, C.brown, 6); rr(ctx, 16, -60, 26, 64, 5); fs(ctx, C.brown, 6);
+      circ(ctx, -51, -86, 14); fs(ctx, 'rgba(255,255,255,0.85)', 4); circ(ctx, 29, -76, 12); fs(ctx, 'rgba(255,255,255,0.85)', 4);
+      poly(ctx, [[-86, 84], [-86, -24], [-44, 4], [-44, -24], [0, 4], [0, -24], [44, 4], [44, -24], [86, 4], [86, 84]]); fs(ctx, C.grey, 7);
+      rr(ctx, -66, 24, 26, 24, 4); fs(ctx, C.yellow, 4); rr(ctx, -22, 24, 26, 24, 4); fs(ctx, C.yellow, 4); rr(ctx, 22, 24, 26, 24, 4); fs(ctx, C.yellow, 4);
+      rr(ctx, 56, 44, 20, 40, 4); fs(ctx, C.dark, 4);
+    },
     flag(ctx) { line(ctx, [[-60, 88], [-60, -84]], 10); poly(ctx, [[-60, -80], [70, -60], [-60, -24]]); fs(ctx, C.red); },
     shield(ctx) {
       ctx.beginPath(); ctx.moveTo(0, -84); ctx.lineTo(70, -56); ctx.quadraticCurveTo(70, 40, 0, 86); ctx.quadraticCurveTo(-70, 40, -70, -56); ctx.closePath(); fs(ctx, C.blue);
