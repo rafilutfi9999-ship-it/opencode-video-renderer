@@ -477,6 +477,7 @@ def lock_script_timings(proj_dir: Path):
             "headlines": src_sc.get("headlines") or tl.get("headlines", []),
             "shot": src_sc.get("shot") or tl.get("shot", ""),
             "hero": src_sc.get("hero") or tl.get("hero", []),
+            "fx": src_sc.get("fx") or tl.get("fx", ""),
             "cta": src_sc.get("cta") or tl.get("cta", ""),
             "bg_mode": src_sc.get("bg_mode") or tl.get("bg_mode", ""),
             "bg_palette": src_sc.get("bg_palette") or tl.get("bg_palette", ""),
