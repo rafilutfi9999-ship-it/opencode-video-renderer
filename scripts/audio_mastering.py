@@ -367,9 +367,14 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
         shot = shot if shot in ("visual", "character") else ""
         hero = []
         for hv in (sc.get("hero") if isinstance(sc.get("hero"), list) else [])[:2]:
-            if isinstance(hv, dict) and str(hv.get("icon") or "") in ICON_NAMES:
+            if not isinstance(hv, dict):
+                continue
+            emoji_char, emoji_hex = clean_emoji(hv.get("emoji"))
+            if str(hv.get("icon") or "") in ICON_NAMES or emoji_hex:
                 hero.append({
-                    "icon": str(hv.get("icon")),
+                    "icon": str(hv.get("icon")) if str(hv.get("icon") or "") in ICON_NAMES else "",
+                    "emoji": emoji_char,
+                    "emoji_hex": emoji_hex,
                     "word": str(hv.get("word") or "").strip()[:24],
                     "caption": str(hv.get("caption") or "").strip().upper()[:20],
                     "anim": clean_enum(hv.get("anim"), ICON_ANIMS, "pop"),
@@ -467,6 +472,14 @@ def _spoken_key(text: str) -> str:
 def clean_headline(raw) -> str:
     t = re.sub(r"[*_`#\[\]]", "", str(raw or "")).strip().upper()
     return re.sub(r"\s+", " ", t)[:28]
+
+
+def clean_emoji(raw):
+    """Kembalikan (karakter emoji, nama berkas Twemoji 'xxxx-xxxx') atau ('', '')."""
+    cps = [ord(c) for c in str(raw or "") if ord(c) not in (0xFE0F, 0x200B) and not c.isspace()]
+    if not cps or len(cps) > 8 or max(cps) < 0x2190:
+        return "", ""
+    return "".join(chr(c) for c in cps), "-".join(f"{c:x}" for c in cps)
 
 
 def supports_audio_tags(model_id: str) -> bool:
