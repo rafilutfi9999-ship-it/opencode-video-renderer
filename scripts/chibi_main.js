@@ -816,7 +816,7 @@ function drawLegacyProp(ctx, scene, t) {
     // selang-seling close-up: kalau 3 adegan berturut-turut memakai sudut yang sama, adegan tengah jadi close_up
     for (let i = 1; i < scenes.length - 1; i++) {
       const a = scenes[i - 1].camera_angle || 'medium_shot', b = scenes[i].camera_angle || 'medium_shot', c = scenes[i + 1].camera_angle || 'medium_shot';
-      if (a === b && b === c && b !== 'close_up' && !(scenes[i].panel && scenes[i].panel.type) && !(scenes[i].chat && scenes[i].chat.length) && (!scenes[i].action || scenes[i].action === 'none')) scenes[i].camera_angle = 'close_up';
+      if (a === b && b === c && b !== 'close_up' && !scenes[i].shot && !(scenes[i].panel && scenes[i].panel.type) && !(scenes[i].chat && scenes[i].chat.length) && (!scenes[i].action || scenes[i].action === 'none')) scenes[i].camera_angle = 'close_up';
     }
     // kelompok adegan berlatar sama berurutan: kamera mengalir terus (dorong/tarik) sepanjang kelompok, bukan reset tiap adegan
     scenes.forEach((sc, i) => {
@@ -878,7 +878,7 @@ function drawLegacyProp(ctx, scene, t) {
         poseNow = (ex === 'shock' || ex === 'panic') ? 'hands_up' : ex === 'confused' ? 'shrug' : (ex === 'angry' || ex === 'smug' || ex === 'happy') ? 'point' : 'idle';
       }
       if (sc.shot !== 'visual') {
-      ctx.save(); if (sc.shot === 'character') { ctx.translate(-55, -255); ctx.translate(540, 1290); ctx.scale(0.9, 0.9); ctx.translate(-540, -1290); } // geser+kecilkan ke zona aman Shorts
+      ctx.save(); if (sc.shot === 'character') { ctx.translate(-55, -290); ctx.translate(540, 1290); ctx.scale(0.9, 0.9); ctx.translate(-540, -1290); } // geser+kecilkan ke zona aman Shorts
       // bayangan di lantai: tetap di tanah, mengecil saat tubuh melompat -> karakter terasa menapak, tidak melayang
       {
         const lift = clamp(-(HOP.yo + (AP.y - 1090)) / 160, 0, 1.2), g = isMain ? 1 : 0;
