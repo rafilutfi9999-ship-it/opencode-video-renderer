@@ -525,6 +525,7 @@ def finalize_shots(scenes: list) -> None:
                 continue
         if shot == "character":
             sc["visuals"] = []
+            sc["camera_angle"] = "medium_shot"  # close-up membuat karakter menabrak subtitle
             look = (sc.get("expression"), sc.get("pose"))
             if look == prev_look:
                 mood = str(sc.get("mood") or "").lower()
