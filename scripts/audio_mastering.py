@@ -374,6 +374,8 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                     "caption": str(hv.get("caption") or "").strip().upper()[:20],
                     "anim": clean_enum(hv.get("anim"), ICON_ANIMS, "pop"),
                 })
+        fx = clean_key(sc.get("fx"), "")
+        fx = fx if fx in ("shake", "burst", "sparkle") else ""
         cta = re.sub(r"[*_`#\[\]]", "", str(sc.get("cta") or "")).strip().upper()[:34]
         bg_mode = "sunburst" if clean_key(sc.get("bg_mode"), "") == "sunburst" else ""
         bg_palette = clean_key(sc.get("bg_palette"), "")
@@ -401,6 +403,7 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "shot": shot,
                 "hero": hero,
                 "cta": cta,
+                "fx": fx,
                 "bg_mode": bg_mode,
                 "bg_palette": bg_palette,
                 "voice_text": voice_text,
@@ -485,6 +488,13 @@ MOOD_LOOK = {
 
 def finalize_shots(scenes: list) -> None:
     """v9: shot visual butuh objek utama (hero); shot karakter tanpa ikon tempelan & ekspresi/pose bervariasi."""
+    cycle = ["warm", "cool", "green", "gold", "night", "sky", "red"]
+    for idx in range(2, len(scenes)):
+        a, b, c = scenes[idx - 2], scenes[idx - 1], scenes[idx]
+        if c.get("bg_mode") == "sunburst" and c.get("bg_palette") and a.get("bg_palette") == b.get("bg_palette") == c.get("bg_palette"):
+            cur = c["bg_palette"]
+            c["bg_palette"] = next(p for p in cycle[(cycle.index(cur) + 1) % len(cycle):] + cycle if p != cur)
+            print(f"[audio_mastering] adegan {idx + 1}: palet sama 3x berturut-turut, diganti {c['bg_palette']}.")
     prev_look = None
     for idx, sc in enumerate(scenes):
         shot = sc.get("shot") or ""
@@ -541,7 +551,7 @@ ICON_NAMES = (
     "cart gift receipt chart_up chart_down trophy crown flag shield lock key heart broken_heart smile sad shock "
     "thumbs_up thumbs_down crowd person zzz sweat coffee book pencil shirt stain es_teh motor house cloud_rain sun "
     "moon arrow_up arrow_down arrow_right rocket bomb puzzle pin hand_point helmet map spray bed shower car bus traffic "
-    "ship globe island scroll cannon clove building skyline"
+    "ship globe island scroll cannon clove building skyline banana mushroom sprout tree germ factory"
 ).split()
 SLOT_NAMES = ("top_center", "top_left", "top_right", "mid_left", "mid_right", "high_center", "above_head", "near_left", "near_right")
 ICON_ANIMS = ("none", "pop", "wobble", "pulse", "shake", "float", "spin", "drop", "slide_in", "slam", "fly_away", "heartbeat", "orbit")
