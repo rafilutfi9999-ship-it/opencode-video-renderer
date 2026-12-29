@@ -290,6 +290,49 @@ def install_chibi_main(proj_dir: Path, main_source: Path) -> None:
     print(f"[patch_tall_tale] src/main.js digantikan chibi_main.js (renderer 2D deterministik): {dst}")
 
 
+def install_emoji_assets(proj_dir: Path) -> None:
+    """v11: gambar emoji (Twemoji, CC-BY 4.0) untuk objek utama. Hanya berkas yang dipakai skrip yang disalin."""
+    needed = set()
+    for name in ("script.json", "scenes_timeline.json"):
+        f = proj_dir / name
+        if not f.exists():
+            continue
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        scenes = data if isinstance(data, list) else (data.get("scenes") or data.get("shots") or [])
+        for sc in scenes:
+            for h in (sc.get("hero") or []) if isinstance(sc, dict) else []:
+                if isinstance(h, dict) and h.get("emoji_hex"):
+                    needed.add(str(h["emoji_hex"]))
+    if not needed:
+        return
+    import subprocess, tempfile
+    dest = proj_dir / "emoji"
+    dest.mkdir(exist_ok=True)
+    try:
+        tmp = Path(tempfile.mkdtemp(prefix="twemoji_"))
+        subprocess.run(["npm", "install", "--prefix", str(tmp), "@twemoji/svg@15.0.0", "--no-audit", "--no-fund", "--silent"],
+                       check=True, timeout=240)
+        src_dir = tmp / "node_modules" / "@twemoji" / "svg"
+        ok = 0
+        for hexname in sorted(needed):
+            parts = hexname.split("-")
+            cands = [hexname, hexname.replace("-fe0f", ""), parts[0] + "-fe0f" + ("-" + "-".join(parts[1:]) if len(parts) > 1 else ""), parts[0]]
+            for c in cands:
+                f = src_dir / f"{c}.svg"
+                if f.exists():
+                    shutil.copy2(f, dest / f"{hexname}.svg")
+                    ok += 1
+                    break
+            else:
+                print(f"[patch_tall_tale] emoji {hexname} tidak ada di Twemoji, dipakai ikon cadangan.")
+        print(f"[patch_tall_tale] emoji siap: {ok} dari {len(needed)} berkas disalin ke {dest}")
+    except Exception as exc:
+        print(f"[patch_tall_tale] PERINGATAN: emoji gagal disiapkan ({exc}); engine memakai ikon cadangan.")
+
+
 def write_director_note(proj_dir: Path) -> None:
     note_path = proj_dir / "VISUAL_DIRECTOR_NOTE.md"
     note_path.write_text(
@@ -353,6 +396,7 @@ def main() -> None:
         sanitize_shots_js(proj_dir)
         sanitize_json_file(proj_dir / "scenes_timeline.json")
         sanitize_json_file(proj_dir / "script.json")
+        install_emoji_assets(proj_dir)
         print(f"[patch_tall_tale] Post-patch selesai untuk {proj_dir}")
 
 
