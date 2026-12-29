@@ -4,6 +4,7 @@
 // tidak ada caption ganda. Kontrak OP sama dengan main.js asli sehingga tools/capture.mjs jalan apa adanya.
 
 const W = 1080, H = 1920;
+const SAFE_CX = 480; // pusat zona aman Shorts (kiri 40, kanan 920: tombol YouTube ada di kanan)
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const norm = (w) => String(w || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const OP = (window.OP = { ready: false });
@@ -142,10 +143,9 @@ function rr(ctx, x, y, w, h, r) {
 const HOOK_DUR = 1.9;
 function drawHookCard(ctx, sc, t) {
   const text = String(sc.hook_text || '').replace(/[*_`#]/g, '').trim().toUpperCase().slice(0, 40);
-  if (!text || t >= HOOK_DUR) return;
+  if (!text || t >= HOOK_DUR || sc.shot === 'visual') return;
   const p = 0.55 + 0.45 * clamp(t / 0.2), fadeOut = clamp((HOOK_DUR - t) / 0.3);
   ctx.save();
-  ctx.globalAlpha = 0.28 * fadeOut; ctx.fillStyle = '#1B1426'; ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = fadeOut;
   const icon = (typeof ICON_NAMES !== 'undefined' && ICON_NAMES.includes(sc.hook_icon)) ? sc.hook_icon : 'question';
   const pulse = 1 + Math.sin(t * 7) * 0.03;
@@ -359,10 +359,10 @@ const SB_BY_MOOD = { curious: 'cool', happy: 'warm', excited: 'gold', funny: 'go
 function drawSunburst(ctx, sc, t) {
   const pal = SB_PAL[sc.bg_palette] || SB_PAL[SB_BY_MOOD[String(sc.mood || '').toLowerCase()]] || SB_PAL.warm;
   ctx.save();
-  const g = ctx.createRadialGradient(540, 900, 60, 540, 900, 1400);
+  const g = ctx.createRadialGradient(SAFE_CX, 740, 60, SAFE_CX, 740, 1400);
   g.addColorStop(0, pal[0]); g.addColorStop(1, pal[1]);
   ctx.fillStyle = g; ctx.fillRect(-300, -300, W + 600, H + 600);
-  ctx.translate(540, 900); ctx.rotate(t * 0.05);
+  ctx.translate(SAFE_CX, 740); ctx.rotate(t * 0.05);
   const n = 18, step = Math.PI * 2 / n, R = 2600;
   ctx.fillStyle = 'rgba(255,255,255,0.13)';
   for (let k = 0; k < n; k += 1) {
@@ -370,7 +370,7 @@ function drawSunburst(ctx, sc, t) {
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R); ctx.lineTo(Math.cos(a + step * 0.5) * R, Math.sin(a + step * 0.5) * R); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
-  ctx.save(); const cg = ctx.createRadialGradient(540, 900, 0, 540, 900, 620);
+  ctx.save(); const cg = ctx.createRadialGradient(SAFE_CX, 740, 0, SAFE_CX, 740, 620);
   cg.addColorStop(0, 'rgba(255,255,255,0.28)'); cg.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = cg; ctx.fillRect(-300, -300, W + 600, H + 600); ctx.restore();
 }
@@ -402,13 +402,13 @@ function drawHeadline(ctx, sc, t, isHookScene) {
     for (let k = 1; k < words.length; k += 1) { const dd = Math.abs(words.slice(0, k).join(' ').length - words.slice(k).join(' ').length); if (dd < bd) { bd = dd; best = k; } }
     lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')];
   }
-  const size = lines.length === 1 ? 150 : 106, lh = size * 1.0, cy = lines.length === 1 ? 262 : 205;
+  const size = lines.length === 1 ? 140 : 104, lh = size * 1.0, cy = lines.length === 1 ? 345 : 340;
   ctx.save(); ctx.globalAlpha = Math.min(1, p * 1.6);
-  ctx.translate(540, cy); ctx.scale(pop * 0.88, pop);
+  ctx.translate(SAFE_CX, cy); ctx.scale(pop * 0.88, pop);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   ctx.font = `900 ${size}px Impact, "Arial Black", "Arial Narrow", sans-serif`;
   // pastikan muat lebar 980 px
-  let fit = 1; lines.forEach((ln) => { const w = ctx.measureText(ln).width * 0.88 * pop; if (w > 980) fit = Math.min(fit, 980 / w); });
+  let fit = 1; lines.forEach((ln) => { const w = ctx.measureText(ln).width * 0.88 * pop; if (w > 860) fit = Math.min(fit, 860 / w); });
   ctx.scale(fit, fit);
   lines.forEach((ln, k) => {
     const y = (k - (lines.length - 1) / 2) * lh;
@@ -432,25 +432,42 @@ function drawTimePill(ctx, sc, t, label) {
 
 // subtitle besar 1-2 kata: putih tebal berkontur gelap, kata yang sedang diucapkan kuning (gaya video referensi)
 function drawBigSubtitle(ctx, words, t, W, y) {
-  let wl = (Array.isArray(words) ? words : []).map((w) => ({ word: String(w.word || '').replace(/[*_`#]/g, ''), start: Number(w.start), end: Number(w.end) })).filter((w) => w.word);
+  const wl = (Array.isArray(words) ? words : []).map((w) => ({ word: String(w.word || '').replace(/[*_`#]/g, ''), start: Number(w.start), end: Number(w.end) })).filter((w) => w.word);
   if (!wl.length) return;
-  const chunks = []; let cur = [];
-  wl.forEach((w) => { const len = cur.map((c) => c.word).join(' ').length + w.word.length + 1; if (cur.length && (cur.length >= 2 || len > 15)) { chunks.push(cur); cur = []; } cur.push(w); });
-  if (cur.length) chunks.push(cur);
+  // frasa rapi: tampil utuh (maks 2 baris), kata yang sedang diucapkan menyala kuning
+  const chunks = []; let cur = [], chars = 0;
+  wl.forEach((w) => {
+    cur.push(w); chars += w.word.length + 1;
+    if ((/[.?!,;:]$/.test(w.word) && cur.length >= 2) || chars > 24 || cur.length >= 5) { chunks.push(cur); cur = []; chars = 0; }
+  });
+  if (cur.length) { if (cur.length === 1 && chunks.length && chunks[chunks.length - 1].length < 5) chunks[chunks.length - 1].push(cur[0]); else chunks.push(cur); }
   let ap = 0; chunks.forEach((c, k) => { if (c[0].start >= 0 && t >= c[0].start - 0.04) ap = k; });
-  const ch = chunks[ap], since = t - (ch[0].start >= 0 ? ch[0].start : 0), pop = since < 0.12 ? 1.12 - 0.12 * (since / 0.12) : 1;
-  ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  let fs = 104; ctx.font = `900 ${fs}px "Arial Black", Impact, sans-serif`;
-  const meas = () => ch.map((w) => ctx.measureText(w.word.toUpperCase()).width); let ms = meas(), gap = 28, tot = ms.reduce((a, b) => a + b, 0) + gap * (ms.length - 1);
-  if (tot > W - 120) { fs = Math.floor(fs * (W - 120) / tot); ctx.font = `900 ${fs}px "Arial Black", Impact, sans-serif`; ms = meas(); tot = ms.reduce((a, b) => a + b, 0) + gap * (ms.length - 1); }
-  ctx.translate(540, y); ctx.scale(pop, pop);
-  let x = -tot / 2;
-  ch.forEach((w, k) => {
-    const active = t >= w.start - 0.02 && t < (w.end > 0 ? w.end + 0.05 : w.start + 0.4), txt = w.word.toUpperCase();
-    ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.2; ctx.strokeStyle = '#1B1426'; ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 6;
-    ctx.strokeText(txt, x, 0); ctx.shadowColor = 'transparent';
-    ctx.fillStyle = active ? '#FFD23F' : '#FFFFFF'; ctx.fillText(txt, x, 0);
-    x += ms[k] + gap;
+  const ch = chunks[ap], total = ch.map((w) => w.word).join(' ').length;
+  let lines = [ch];
+  if (ch.length >= 2 && total > 16) {
+    let best = 1, bd = 1e9;
+    for (let k = 1; k < ch.length; k += 1) { const l1 = ch.slice(0, k).map((w) => w.word).join(' ').length, l2 = total - l1; const dd = Math.abs(l1 - l2); if (dd < bd) { bd = dd; best = k; } }
+    lines = [ch.slice(0, best), ch.slice(best)];
+  }
+  ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  let fs = 86; const gap = 22, maxW = 860;
+  const font = () => { ctx.font = `900 ${fs}px "Arial Black", Impact, sans-serif`; };
+  const widthOf = (ln) => ln.reduce((a, w) => a + ctx.measureText(w.word.toUpperCase()).width, 0) + gap * (ln.length - 1);
+  font(); let mw = Math.max(...lines.map(widthOf));
+  if (mw > maxW) { fs = Math.floor(fs * maxW / mw); font(); }
+  const lh = fs * 1.16, y0 = y - (lines.length - 1) * lh / 2;
+  lines.forEach((ln, li) => {
+    let x = SAFE_CX - widthOf(ln) / 2; const yy = y0 + li * lh;
+    ln.forEach((w) => {
+      const txt = w.word.toUpperCase(), wd = ctx.measureText(txt).width;
+      const active = t >= w.start - 0.02 && t < (w.end > 0 ? w.end + 0.05 : w.start + 0.4), since = t - w.start;
+      const pop = active && since < 0.12 ? 1.1 - 0.1 * (Math.max(0, since) / 0.12) : 1;
+      ctx.save(); ctx.translate(x + wd / 2, yy); ctx.scale(pop, pop); ctx.translate(-wd / 2, 0);
+      ctx.lineWidth = fs * 0.2; ctx.strokeStyle = '#1B1426'; ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 6;
+      ctx.strokeText(txt, 0, 0); ctx.shadowColor = 'transparent';
+      ctx.fillStyle = active ? '#FFD23F' : '#FFFFFF'; ctx.fillText(txt, 0, 0);
+      ctx.restore(); x += wd + gap;
+    });
   });
   ctx.restore();
 }
@@ -465,25 +482,50 @@ function heroList(sc) {
   return h.slice(0, 2);
 }
 function drawHero(ctx, sc, t) {
-  const list = heroList(sc), n = list.length;
+  const list = heroList(sc), n = list.length, st = Number(sc.start || 0), en = Number(sc.end || st + 4);
+  const slow = 1 + 0.05 * clamp((t - st) / Math.max(0.5, en - st));
   list.forEach((h, k) => {
     const ts = h.word ? wordStart(sc, h.word) : -1;
-    const t0 = ts >= 0 ? ts : Number(sc.start || 0) + 0.05 + 0.3 * k;
+    const t0 = k === 0 ? st + 0.05 : (ts >= 0 ? ts : st + 0.6);
     const d = t - t0; if (d < 0) return;
-    const p = clamp(d / 0.35), size = n === 1 ? 660 : 440, x = n === 1 ? 540 : (k === 0 ? 320 : 760), y = n === 1 ? 810 : 840;
-    const dy = Math.sin(t * 2.2 + k) * 12, rot = Math.sin(t * 1.3 + k) * 0.03;
+    const p = clamp(d / 0.35), size = n === 1 ? 500 : 370, x = n === 1 ? SAFE_CX : (k === 0 ? 270 : 690), y = 740;
+    const pd = ts >= 0 ? t - ts : -1, punch = pd >= 0 && pd < 0.3 ? 0.14 * (1 - pd / 0.3) : 0;
+    const shake = sc.fx === 'shake';
+    const dx = shake ? Math.sin(t * 40) * 7 : 0, dy = Math.sin(t * 2.2 + k) * 10 + (shake ? Math.cos(t * 37) * 5 : 0), rot = Math.sin(t * 1.3 + k) * 0.03 + (shake ? Math.sin(t * 33) * 0.03 : 0);
+    const sz = size * slow * (1 + punch);
     ctx.save(); ctx.globalAlpha = 0.25 * Math.min(1, p * 3); ctx.fillStyle = '#1B1426';
-    ctx.beginPath(); ctx.ellipse(x, y + size * 0.52, size * 0.36 * (1 - dy / 400), size * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-    const anim = ['spin', 'wobble', 'pulse', 'shake'].includes(h.anim) ? h.anim : 'pop';
-    drawIconAnim(ctx, h.icon, x, y + dy, size, anim, t, p, { rot });
+    ctx.beginPath(); ctx.ellipse(x, y + size * 0.52, size * 0.34, size * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    const anim = ['spin', 'wobble', 'pulse'].includes(h.anim) ? h.anim : 'pop';
+    drawIconAnim(ctx, h.icon, x + dx, y + dy, sz, anim, t, p, { rot });
     const cap = String(h.caption || '').toUpperCase().slice(0, 20);
     if (cap) {
-      ctx.save(); ctx.globalAlpha = clamp((d - 0.2) / 0.25); ctx.font = '900 46px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const w = ctx.measureText(cap).width + 60, cy = y + size * 0.52 + 70;
-      rr(ctx, x - w / 2, cy - 36, w, 72, 36); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+      ctx.save(); ctx.globalAlpha = clamp((d - 0.2) / 0.25); ctx.font = '900 44px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = ctx.measureText(cap).width + 56, cy = y + size * 0.52 + 62;
+      rr(ctx, x - w / 2, cy - 33, w, 66, 33); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#1B1426'; ctx.stroke();
       ctx.fillStyle = '#1B1426'; ctx.fillText(cap, x, cy + 2); ctx.restore();
     }
   });
+}
+
+// efek dopamin: burst (kilatan + garis radial di awal adegan) dan sparkle (kilau berkedip)
+function drawFx(ctx, sc, t) {
+  const st = Number(sc.start || 0), d = t - st;
+  if (sc.fx === 'burst' && d >= 0 && d < 0.55) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (d < 0.22) { ctx.globalAlpha = 0.45 * (1 - d / 0.22); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H); }
+    ctx.globalAlpha = 0.85 * (1 - d / 0.55); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 16; ctx.lineCap = 'round';
+    for (let k = 0; k < 16; k += 1) { const a = k * Math.PI / 8 + 0.2, r0 = 200 + d * 1500, r1 = r0 + 170; ctx.beginPath(); ctx.moveTo(SAFE_CX + Math.cos(a) * r0, 740 + Math.sin(a) * r0); ctx.lineTo(SAFE_CX + Math.cos(a) * r1, 740 + Math.sin(a) * r1); ctx.stroke(); }
+    ctx.restore();
+  }
+  if (sc.fx === 'sparkle' && d >= 0) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#FFFFFF';
+    for (let k = 0; k < 14; k += 1) {
+      const px = 60 + ((k * 173) % 840), py = 480 + ((k * 257) % 600), a = 0.5 + 0.5 * Math.sin(t * 3 + k * 1.7), r = 10 + 14 * a;
+      ctx.globalAlpha = a * 0.9; ctx.beginPath(); ctx.moveTo(px, py - r); ctx.lineTo(px + r * 0.28, py - r * 0.28); ctx.lineTo(px + r, py); ctx.lineTo(px + r * 0.28, py + r * 0.28);
+      ctx.lineTo(px, py + r); ctx.lineTo(px - r * 0.28, py + r * 0.28); ctx.lineTo(px - r, py); ctx.lineTo(px - r * 0.28, py - r * 0.28); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 function drawShareCue(ctx, t, dur) {
@@ -492,10 +534,10 @@ function drawShareCue(ctx, t, dur) {
   const p = clamp(d / 0.3), text = String(window.__CTA || 'FOLLOW UNTUK CERITA LAINNYA').toUpperCase().slice(0, 34);
   ctx.save();
   ctx.globalAlpha = p; let fs = 44; ctx.font = '900 44px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  while (ctx.measureText(text).width > 900 && fs > 26) { fs -= 2; ctx.font = `900 ${fs}px "Arial Black", Arial, sans-serif`; }
-  const w = ctx.measureText(text).width + 70, h = 88, y = 1700 + (1 - p) * 40;
-  rr(ctx, 540 - w / 2, y - h / 2, w, h, 44); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = '#1B1426'; ctx.stroke();
-  ctx.fillStyle = '#1B1426'; ctx.fillText(text, 540, y + 2);
+  while (ctx.measureText(text).width > 780 && fs > 26) { fs -= 2; ctx.font = `900 ${fs}px "Arial Black", Arial, sans-serif`; }
+  const w = ctx.measureText(text).width + 70, h = 88, y = 1395 + (1 - p) * 40;
+  rr(ctx, SAFE_CX - w / 2, y - h / 2, w, h, 44); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+  ctx.fillStyle = '#1B1426'; ctx.fillText(text, SAFE_CX, y + 2);
   ctx.restore();
 }
 
@@ -801,6 +843,7 @@ function drawLegacyProp(ctx, scene, t) {
         poseNow = (ex === 'shock' || ex === 'panic') ? 'hands_up' : ex === 'confused' ? 'shrug' : (ex === 'angry' || ex === 'smug' || ex === 'happy') ? 'point' : 'idle';
       }
       if (sc.shot !== 'visual') {
+      ctx.save(); if (sc.shot === 'character') { ctx.translate(-55, -300); ctx.translate(540, 1290); ctx.scale(0.9, 0.9); ctx.translate(-540, -1290); } // geser+kecilkan ke zona aman Shorts
       // bayangan di lantai: tetap di tanah, mengecil saat tubuh melompat -> karakter terasa menapak, tidak melayang
       {
         const lift = clamp(-(HOP.yo + (AP.y - 1090)) / 160, 0, 1.2), g = isMain ? 1 : 0;
@@ -826,11 +869,12 @@ function drawLegacyProp(ctx, scene, t) {
         heldItem: B.heldItem || 'none', words: sc.words || [], focusActor: sc.focus_actor || 'auto', enterFrom: sc.enter_from || 'none',
       });
       ctx.restore();
+      ctx.restore();
       }
       if (STYLE === 'pixel') pixelateWorld(ctx);
       // selama kartu hook tampil, visual adegan 1 disembunyikan agar layar tidak menumpuk
-      const hookOn = i === 0 && sc.hook_text && t < HOOK_DUR;
-      if (!hookOn) { if (sc.shot === 'visual') drawHero(ctx, sc, t); else if (sc.panel && sc.panel.type) drawPanel(ctx, sc, t); else drawSceneVisuals(ctx, sc, t); }
+      const hookOn = i === 0 && sc.hook_text && t < HOOK_DUR && sc.shot !== 'visual';
+      if (!hookOn) { if (sc.shot === 'visual') { /* hero digambar di lapisan UI (tanpa zoom dunia) */ } else if (sc.panel && sc.panel.type) drawPanel(ctx, sc, t); else drawSceneVisuals(ctx, sc, t); }
       if (!sc.shot && (!Array.isArray(sc.visuals) || sc.visuals.length === 0) && !(Array.isArray(sc.chat) && sc.chat.length) && !(sc.panel && sc.panel.type)) drawLegacyProp(ctx, sc, t);
       drawSceneTransition(ctx, sc.transition || 'cut', t, Number(sc.start || 0), W, H);
       ctx.restore();
@@ -838,14 +882,16 @@ function drawLegacyProp(ctx, scene, t) {
       // lapisan UI: kartu hook + subtitle + progress (tidak ikut diperbesar)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       drawForeground(ctx, sc, t);
+      if (sc.shot === 'visual') drawHero(ctx, sc, t);
+      drawFx(ctx, sc, t);
       drawCinematic(ctx, sc, t, dur, i);
       drawStylePost(ctx, t);
       if (i === 0) drawHookCard(ctx, sc, t);
       if (i > 0 && !hasHeadline(sc)) drawTimePill(ctx, sc, t, sc._timeLabel);
-      if (hasHeadline(sc)) drawHeadline(ctx, sc, t, i === 0);
+      if (hasHeadline(sc)) drawHeadline(ctx, sc, t, i === 0 && sc.shot !== 'visual');
       if (i === TWIST_IDX) drawTwistStamp(ctx, sc, t);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
-      drawBigSubtitle(ctx, sc.words || [], t, W, 1575);
+      drawBigSubtitle(ctx, sc.words || [], t, W, 1235);
       drawShareCue(ctx, t, dur);
       if (STYLE === 'pixel') pixelateUI(ctx);
       drawProgressBar(ctx, t, dur, W, H);
