@@ -290,47 +290,97 @@ def install_chibi_main(proj_dir: Path, main_source: Path) -> None:
     print(f"[patch_tall_tale] src/main.js digantikan chibi_main.js (renderer 2D deterministik): {dst}")
 
 
-def install_emoji_assets(proj_dir: Path) -> None:
-    """v11: gambar emoji (Twemoji, CC-BY 4.0) untuk objek utama. Hanya berkas yang dipakai skrip yang disalin."""
-    needed = set()
-    for name in ("script.json", "scenes_timeline.json"):
-        f = proj_dir / name
-        if not f.exists():
-            continue
-        try:
-            data = json.loads(f.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        scenes = data if isinstance(data, list) else (data.get("scenes") or data.get("shots") or [])
-        for sc in scenes:
-            for h in (sc.get("hero") or []) if isinstance(sc, dict) else []:
-                if isinstance(h, dict) and h.get("emoji_hex"):
-                    needed.add(str(h["emoji_hex"]))
-    if not needed:
-        return
-    import subprocess, tempfile
-    dest = proj_dir / "emoji"
-    dest.mkdir(exist_ok=True)
+def _fetch_twemoji(needed: set, dest: Path) -> dict:
+    """Ambil SVG Twemoji untuk tiap hex. Sumber: npm (@twemoji/svg), lalu CDN. Mengembalikan {hex: teks svg}."""
+    import subprocess, tempfile, urllib.request
+    got = {}
+    src_dir = None
     try:
         tmp = Path(tempfile.mkdtemp(prefix="twemoji_"))
         subprocess.run(["npm", "install", "--prefix", str(tmp), "@twemoji/svg@15.0.0", "--no-audit", "--no-fund", "--silent"],
                        check=True, timeout=240)
         src_dir = tmp / "node_modules" / "@twemoji" / "svg"
-        ok = 0
-        for hexname in sorted(needed):
-            parts = hexname.split("-")
-            cands = [hexname, hexname.replace("-fe0f", ""), parts[0] + "-fe0f" + ("-" + "-".join(parts[1:]) if len(parts) > 1 else ""), parts[0]]
+        print(f"[patch_tall_tale] npm twemoji OK: {src_dir}")
+    except Exception as exc:
+        print(f"[patch_tall_tale] npm twemoji gagal ({exc}); mencoba CDN.")
+    for hexname in sorted(needed):
+        parts = hexname.split("-")
+        cands = [hexname, hexname.replace("-fe0f", ""), parts[0] + "-fe0f" + ("-" + "-".join(parts[1:]) if len(parts) > 1 else ""), parts[0]]
+        txt = None
+        if src_dir is not None:
             for c in cands:
                 f = src_dir / f"{c}.svg"
                 if f.exists():
-                    shutil.copy2(f, dest / f"{hexname}.svg")
-                    ok += 1
+                    txt = f.read_text(encoding="utf-8")
                     break
-            else:
-                print(f"[patch_tall_tale] emoji {hexname} tidak ada di Twemoji, dipakai ikon cadangan.")
-        print(f"[patch_tall_tale] emoji siap: {ok} dari {len(needed)} berkas disalin ke {dest}")
+        if txt is None:
+            for c in cands:
+                for base in ("https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.0.0/assets/svg/", "https://unpkg.com/@twemoji/svg@15.0.0/"):
+                    try:
+                        with urllib.request.urlopen(base + c + ".svg", timeout=20) as r:
+                            txt = r.read().decode("utf-8")
+                        break
+                    except Exception:
+                        continue
+                if txt:
+                    break
+        if txt:
+            got[hexname] = txt
+            try:
+                (dest / f"{hexname}.svg").write_text(txt, encoding="utf-8")
+            except Exception:
+                pass
+        else:
+            print(f"[patch_tall_tale] emoji {hexname} TIDAK ditemukan di sumber mana pun, dipakai ikon cadangan.")
+    return got
+
+
+def install_emoji_assets(proj_dir: Path) -> None:
+    """v12: gambar emoji (Twemoji, CC-BY 4.0) untuk objek utama.
+    Disalin ke <proj>/emoji/ DAN ditanam sebagai data URI (emoji_data) di script.json + scenes_timeline.json,
+    sehingga render tetap jalan walau folder emoji/ tidak ikut tersaji oleh server capture."""
+    import base64
+    needed = set()
+    loaded = {}
+    for name in ("script.json", "scenes_timeline.json"):
+        f = proj_dir / name
+        if not f.exists():
+            print(f"[patch_tall_tale] DIAGNOSA: {name} tidak ada.")
+            continue
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        loaded[name] = data
+        scenes = data if isinstance(data, list) else (data.get("scenes") or data.get("shots") or [])
+        ringkas = []
+        for i, sc in enumerate(scenes):
+            if isinstance(sc, dict):
+                ringkas.append(f"{i + 1}:{sc.get('shot') or '-'}/hero={[h.get('emoji_hex') or h.get('icon') or '?' for h in (sc.get('hero') or []) if isinstance(h, dict)]}")
+        print(f"[patch_tall_tale] DIAGNOSA {name}: " + " | ".join(ringkas))
+        for sc in scenes:
+            for h in (sc.get("hero") or []) if isinstance(sc, dict) else []:
+                if isinstance(h, dict) and h.get("emoji_hex"):
+                    needed.add(str(h["emoji_hex"]))
+    if not needed:
+        print("[patch_tall_tale] DIAGNOSA: tidak ada emoji_hex di skrip. Cek audio_mastering.py/workflow_utils.py terbaru terpasang (field hero/shot/emoji harus lolos).")
+        return
+    dest = proj_dir / "emoji"
+    dest.mkdir(exist_ok=True)
+    try:
+        got = _fetch_twemoji(needed, dest)
     except Exception as exc:
         print(f"[patch_tall_tale] PERINGATAN: emoji gagal disiapkan ({exc}); engine memakai ikon cadangan.")
+        return
+    uri = {h: "data:image/svg+xml;base64," + base64.b64encode(t.encode("utf-8")).decode("ascii") for h, t in got.items()}
+    for name, data in loaded.items():
+        scenes = data if isinstance(data, list) else (data.get("scenes") or data.get("shots") or [])
+        for sc in scenes:
+            for h in (sc.get("hero") or []) if isinstance(sc, dict) else []:
+                if isinstance(h, dict) and h.get("emoji_hex") in uri:
+                    h["emoji_data"] = uri[h["emoji_hex"]]
+        (proj_dir / name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[patch_tall_tale] emoji siap: {len(got)} dari {len(needed)} (berkas + data tertanam di JSON)")
 
 
 def write_director_note(proj_dir: Path) -> None:
@@ -389,6 +439,7 @@ def main() -> None:
         inject_cartoon_kit(proj_dir, kit_source)
         install_chibi_main(proj_dir, main_source)
         write_director_note(proj_dir)
+        install_emoji_assets(proj_dir)
         print(f"[patch_tall_tale] Pre-patch selesai untuk {proj_dir}")
     elif mode == "post":
         inject_cartoon_kit(proj_dir, kit_source)
