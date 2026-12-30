@@ -353,6 +353,12 @@ def install_emoji_assets(proj_dir: Path) -> None:
             continue
         loaded[name] = data
         scenes = data if isinstance(data, list) else (data.get("scenes") or data.get("shots") or [])
+        for sc in scenes:  # v12: jaring pengaman, hitung emoji_hex dari karakter emoji bila hilang
+            for h in (sc.get("hero") or []) if isinstance(sc, dict) else []:
+                if isinstance(h, dict) and not h.get("emoji_hex") and h.get("emoji"):
+                    cps = [c for c in str(h["emoji"]) if ord(c) not in (0xFE0F, 0x200D)]
+                    if cps:
+                        h["emoji_hex"] = "-".join(f"{ord(c):x}" for c in cps)
         ringkas = []
         for i, sc in enumerate(scenes):
             if isinstance(sc, dict):
