@@ -877,6 +877,7 @@ def notify_webhook(tg_response_path: str):
             "15",
             "--max-time",
             "110",
+            "--http1.1",
             "-w",
             "\n%{http_code}",
             "-X",
@@ -905,10 +906,9 @@ def notify_webhook(tg_response_path: str):
         try:
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=130)
         except subprocess.TimeoutExpired:
-            print(f"Percobaan {attempt} timeout.")
-            if attempt < 3:
-                time.sleep(15)
-            continue
+            # v12: berkas sudah terkirim tapi n8n belum menjawab. Jangan kirim ulang (bisa mengunggah video ganda ke YouTube).
+            print(f"Percobaan {attempt} timeout; webhook kemungkinan sudah menerima video. Tidak dikirim ulang agar tidak ganda. Cek n8n Executions dan YouTube Studio.")
+            return
         lines = (res.stdout or "").strip().splitlines()
         http_code = lines[-1] if lines else "000"
         if res.returncode == 0 and http_code.startswith("2"):
@@ -919,6 +919,10 @@ def notify_webhook(tg_response_path: str):
             return
 
         print(f"Percobaan {attempt} gagal (HTTP {http_code} | {res.stderr.strip()}), menunggu 15 detik...")
+        # v12: hanya ulangi bila koneksi memang tidak tersambung (curl 6/7). Selain itu berkas mungkin sudah diterima n8n.
+        if res.returncode not in (6, 7):
+            print("Kegagalan terjadi setelah koneksi tersambung; tidak dikirim ulang agar tidak ganda. Cek n8n Executions dan YouTube Studio.")
+            return
         if attempt == 3:
             print("PERINGATAN: Webhook gagal setelah 3x percobaan, video sudah aman di Telegram.")
         else:
