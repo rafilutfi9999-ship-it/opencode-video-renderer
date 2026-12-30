@@ -478,13 +478,23 @@ const SHARE_DUR = 1.8;
 const EMOJI_IMG = {}; // hex -> Image siap pakai (atau null bila gagal dimuat)
 const EMOJI_STICKER = {};
 function emojiReady(h) { return !!(h && h.emoji_hex && EMOJI_IMG[h.emoji_hex]); }
+const EMOJI_DATA = {}; // hex -> data URI SVG yang ditanam di script.json (tidak butuh server berkas)
 function loadEmoji(hex) {
   return new Promise((resolve) => {
     if (EMOJI_IMG[hex] !== undefined) return resolve();
-    const im = new Image(); let done = false;
-    const fin = (ok) => { if (done) return; done = true; EMOJI_IMG[hex] = ok ? im : null; resolve(); };
-    im.onload = () => fin(true); im.onerror = () => fin(false); setTimeout(() => fin(false), 8000);
-    im.src = `emoji/${hex}.svg`;
+    // urutan sumber: data tertanam -> berkas emoji/ -> CDN. Lanjut ke sumber berikut jika gagal.
+    const srcs = [EMOJI_DATA[hex], `emoji/${hex}.svg`, `https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.0.0/assets/svg/${hex}.svg`].filter(Boolean);
+    let k = 0, done = false;
+    const fin = (im) => { if (done) return; done = true; EMOJI_IMG[hex] = im || null; if (!im) console.log('[emoji] GAGAL dimuat:', hex); resolve(); };
+    const next = () => {
+      if (k >= srcs.length) return fin(null);
+      const im = new Image(); const my = k; k += 1;
+      im.onload = () => { if (im.naturalWidth > 0) fin(im); else next(); };
+      im.onerror = () => next();
+      im.src = srcs[my];
+    };
+    setTimeout(() => fin(null), 12000);
+    next();
   });
 }
 // stiker: gambar emoji + garis putih tebal + kontur gelap, supaya serasi dengan gaya ikon dan terbaca di atas sunburst
@@ -969,7 +979,7 @@ function drawLegacyProp(ctx, scene, t) {
       });
       return out.sort((a, b) => a.t - b.t);
     };
-    const hexes = new Set(); scenes.forEach((sc0) => (Array.isArray(sc0.hero) ? sc0.hero : []).forEach((h0) => { if (h0 && h0.emoji_hex) hexes.add(h0.emoji_hex); }));
+    const hexes = new Set(); scenes.forEach((sc0) => (Array.isArray(sc0.hero) ? sc0.hero : []).forEach((h0) => { if (h0 && h0.emoji_hex) { hexes.add(h0.emoji_hex); if (h0.emoji_data) EMOJI_DATA[h0.emoji_hex] = h0.emoji_data; } }));
     await Promise.all([...hexes].map(loadEmoji));
     console.log('[emoji] dimuat:', [...hexes].filter((x) => EMOJI_IMG[x]).length, 'dari', hexes.size);
     OP.ready = true;
