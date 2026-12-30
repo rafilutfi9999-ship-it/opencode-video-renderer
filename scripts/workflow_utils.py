@@ -476,7 +476,7 @@ def lock_script_timings(proj_dir: Path):
             "headline": src_sc.get("headline") or tl.get("headline", ""),
             "headlines": src_sc.get("headlines") or tl.get("headlines", []),
             "shot": src_sc.get("shot") or tl.get("shot", ""),
-            "hero": src_sc.get("hero") or tl.get("hero", []),
+            "hero": tl.get("hero") or src_sc.get("hero") or [],  # v12: utamakan hero yang sudah dinormalisasi (punya emoji_hex)
             "fx": src_sc.get("fx") or tl.get("fx", ""),
             "cta": src_sc.get("cta") or tl.get("cta", ""),
             "bg_mode": src_sc.get("bg_mode") or tl.get("bg_mode", ""),
