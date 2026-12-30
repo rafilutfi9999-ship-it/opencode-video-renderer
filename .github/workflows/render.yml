@@ -287,6 +287,150 @@ jobs:
 
           FILE_SIZE=$(stat -c%s "video_final.mp4")
           echo "Ukuran video_final.mp4: ${FILE_SIZE} bytes"
+          # Batas aman 15 MB: Telegram getFile maks 20 MB, dan webhook n8n menolak unggahan > 16 MiB (N8N_PAYLOAD_SIZE_MAX).
+          # Bitrate video dihitung dari durasi supaya hasilnya pasti di bawah batas dan kualitas setinggi mungkin.
+          LIMIT_BYTES=15000000
+          if [ "$FILE_SIZE" -gt "$LIMIT_BYTES" ]; then
+            VB=$("$PY" -c "print(max(900, int(${LIMIT_BYTES}*8/float('${VID_DUR}')/1000) - 140))")
+            echo "Ukuran melebihi 15 MB, mengompresi: bitrate video maks ${VB}k, audio 128k..."
+            ffmpeg -y -loglevel error -i video_final.mp4 -c:v libx264 -preset medium -crf 20 -maxrate "${VB}k" -bufsize "$((VB * 2))k" -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart video_compressed.mp4
+            mv -f video_compressed.mp4 video_final.mp4
+          fi
+
+          export SCRIPT_TEXT="$(cat /tmp/clean_script.json)"
+
+          "$PY" scripts/audio_mastering.py
+          [ -s voice.mp3 ] || { echo "ERROR: voice.mp3 gagal dibuat oleh audio_mastering.py!"; exit 1; }
+          [ -s audio_provenance.json ] || { echo "ERROR: audio_provenance.json tidak ada (bukti ElevenLabs hilang)"; exit 1; }
+          [ -s scenes_timeline.json ] || { echo "ERROR: scenes_timeline.json tidak ada"; exit 1; }
+
+          SKILL_DIR="$HOME/.config/opencode/skills/faceless-shorts"
+          PROJ_NAME="short_${VIDEO_ID}"
+          PROJ_DIR="$HOME/faceless-shorts/$PROJ_NAME"
+
+          bash "$SKILL_DIR/scripts/new_video.sh" "$STYLE_NAME" "$PROJ_NAME"
+          [ -d "$PROJ_DIR" ] || { echo "ERROR: direktori proyek $PROJ_DIR tidak terbentuk"; exit 1; }
+          cp -f /tmp/clean_script.json "$PROJ_DIR/raw_script_input.json"
+          cp -f scenes_timeline.json "$PROJ_DIR/scenes_timeline.json"
+
+          cp -f voice.mp3 "$PROJ_DIR/elevenlabs_voice.mp3"
+          cp -f voice.mp3 "$PROJ_DIR/voice.mp3"
+          cp -f voice.mp3 "$PROJ_DIR/narration.mp3"
+          cp -f voice.mp3 "$PROJ_DIR/voiceover_rvc.mp3"
+          ffmpeg -y -loglevel error -i voice.mp3 "$PROJ_DIR/voice.wav"
+          echo "Durasi vokal ElevenLabs siap mix: $(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$PROJ_DIR/elevenlabs_voice.mp3")s"
+
+      - name: Susun Naskah & Shots Animasi via OpenCode
+        env:
+          VIDEO_ID: ${{ inputs.video_id }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          PY="$HOME/.rvc-venv/bin/python"
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "PERINGATAN: Secret GEMINI_API_KEY kosong! OpenCode hanya akan memakai model cadangan."
+          fi
+          export STYLE_NAME="tall-tale"
+          "$PY" scripts/workflow_utils.py run-opencode
+
+      - name: Capture Frame, Mixing Audio (lossless), & Render Video Final
+        env:
+          VIDEO_ID: ${{ inputs.video_id }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          PY="$HOME/.rvc-venv/bin/python"
+          PROJ_DIR="$HOME/faceless-shorts/short_${VIDEO_ID}"
+          OUT="$GITHUB_WORKSPACE/video_final.mp4"
+          cd "$PROJ_DIR"
+
+          xvfb-run -a node tools/capture.mjs cues
+          ls -lh cues.json 2>/dev/null || true
+
+          # Semua pengolahan audio memakai WAV (PCM) lossless: mix.py -> sfx_mixer.py -> ensure-voice-mix
+          if [ -f "tools/mix.py" ]; then
+            "$PY" tools/mix.py . || { echo "ERROR: tools/mix.py gagal"; exit 1; }
+          else
+            ffmpeg -y -loglevel error -i elevenlabs_voice.mp3 -ar 44100 -ac 2 -c:a pcm_s16le audio_mix.wav
+          fi
+          "$PY" "$GITHUB_WORKSPACE/scripts/sfx_mixer.py" .
+          "$PY" "$GITHUB_WORKSPACE/scripts/workflow_utils.py" ensure-voice-mix "$PROJ_DIR"
+          [ -s audio_mix.wav ] || { echo "ERROR: audio_mix.wav tidak ada setelah mixing"; exit 1; }
+
+          xvfb-run -a node tools/capture.mjs video "$OUT"
+
+          if [ ! -s "$OUT" ]; then
+            FOUND_MP4=$(find . -maxdepth 3 -name "*.mp4" -type f | head -n 1 || true)
+            if [ -n "$FOUND_MP4" ] && [ -s "$FOUND_MP4" ]; then
+              cp -f "$FOUND_MP4" "$OUT"
+            fi
+          fi
+          [ -s "$OUT" ] || { echo "ERROR: video hasil capture tidak ditemukan"; exit 1; }
+
+          # Audit visual otomatis via Gemini Vision (hanya relevan untuk jalur LLM lama)
+          "$PY" "$GITHUB_WORKSPACE/scripts/workflow_utils.py" visual-qa "$PROJ_DIR" "$OUT" || echo "PERINGATAN: visual-qa dilewati"
+          if [ -f "/tmp/rerender_needed" ]; then
+            echo "Merender ulang video setelah perbaikan visual otomatis..."
+            rm -f "$OUT" /tmp/rerender_needed
+            xvfb-run -a node tools/capture.mjs video "$OUT"
+            [ -s "$OUT" ] || { echo "ERROR: render ulang gagal"; exit 1; }
+          fi
+
+          # Satu-satunya encode lossy: AAC saat mux akhir (loudnorm -14 LUFS, true-peak -1.5 dB)
+          echo "Menempelkan audio_mix.wav (lossless) ke video, encode AAC satu kali..."
+          ffmpeg -y -loglevel error -i "$OUT" -i audio_mix.wav \
+            -map 0:v:0 -map 1:a:0 -c:v copy \
+            -af "loudnorm=I=-14:TP=-1.5:LRA=11" -c:a aac -b:a 192k -shortest \
+            "$GITHUB_WORKSPACE/video_final_muxed.mp4"
+          mv -f "$GITHUB_WORKSPACE/video_final_muxed.mp4" "$OUT"
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$OUT" | grep -q . \
+            || { echo "ERROR: video final tidak punya stream audio"; exit 1; }
+
+      - name: QA Render (audio, frame tiap adegan, bukti ElevenLabs)
+        run: |
+          set -euo pipefail
+          PY="$HOME/.rvc-venv/bin/python"
+          [ -s video_final.mp4 ] || { echo "ERROR: video_final.mp4 tidak ada"; exit 1; }
+          QA_ARGS=(--video video_final.mp4 --out qa_report.json --sheet qa_sheet.jpg)
+          [ -s scenes_timeline.json ] && QA_ARGS+=(--timeline scenes_timeline.json)
+          [ -s audio_provenance.json ] && QA_ARGS+=(--provenance audio_provenance.json)
+          # keluar 1 hanya jika ada masalah KRITIS (tanpa audio, frame kosong, bukan ElevenLabs, dll.)
+          "$PY" scripts/qa_render.py "${QA_ARGS[@]}"
+
+      - name: Simpan Laporan QA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-render-${{ inputs.video_id }}
+          path: |
+            qa_report.json
+            qa_sheet.jpg
+            audio_provenance.json
+            scenes_timeline.json
+          if-no-files-found: ignore
+
+      - name: Kirim Video Final ke Telegram & Picu Upload YT
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VIDEO_ID: ${{ inputs.video_id }}
+          N8N_UPLOAD_WEBHOOK: ${{ secrets.N8N_UPLOAD_WEBHOOK }}
+          N8N_WEBHOOK_TOKEN: ${{ secrets.N8N_WEBHOOK_TOKEN }}
+        run: |
+          set -euo pipefail
+          PY="$HOME/.rvc-venv/bin/python"
+          [ -n "${BOT_TOKEN:-}" ] && [ -n "${CHAT_ID:-}" ] || { echo "ERROR: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID belum diatur"; exit 1; }
+          [ -s video_final.mp4 ] || { echo "ERROR: File video_final.mp4 tidak ditemukan setelah render!"; exit 1; }
+
+          VID_DUR=$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 video_final.mp4 || echo "0")
+          echo "Durasi video_final.mp4: ${VID_DUR}s"
+          "$PY" -c "import sys; sys.exit(0 if float('${VID_DUR:-0}') > 1.0 else 1)" || {
+            echo "ERROR: Video hasil render berdurasi 0 detik (gagal capture frame di browser)!"
+            exit 1
+          }
+
+          FILE_SIZE=$(stat -c%s "video_final.mp4")
+          echo "Ukuran video_final.mp4: ${FILE_SIZE} bytes"
           if [ "$FILE_SIZE" -gt 18874368 ]; then
             echo "Ukuran melebihi 18 MB (batas getFile Telegram 20 MB), mengompresi..."
             ffmpeg -y -loglevel error -i video_final.mp4 -c:v libx264 -crf 25 -preset veryfast -pix_fmt yuv420p -c:a copy video_compressed.mp4
