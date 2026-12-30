@@ -454,6 +454,7 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
     if not normalized:
         raise ValueError("Tidak ada kalimat narasi valid di dalam naskah.")
     finalize_shots(normalized)
+    print('[audio_mastering] HERO v12: ' + ' | '.join(f"{i + 1}:{sc.get('shot') or '-'}={[(h.get('emoji_hex') or h.get('icon') or '?') for h in (sc.get('hero') or [])]}" for i, sc in enumerate(normalized)))
     return normalized
 
 
