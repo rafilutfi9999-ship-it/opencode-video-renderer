@@ -1,4 +1,4 @@
-// scripts/chibi_main.js  (v4.4 - Modern 2D Flat + Parallax 2.5D + Focus Highlight)
+// scripts/chibi_main.js  (v4.3)
 // Pengganti src/main.js untuk gaya 'tall-tale': merender video 2D Si Chibi SECARA DETERMINISTIK
 // langsung dari script.json + cartoon_kit.js. Tidak ada kode buatan LLM, tidak ada three.js,
 // tidak ada caption ganda. Kontrak OP sama dengan main.js asli sehingga tools/capture.mjs jalan apa adanya.
@@ -11,6 +11,7 @@ const OP = (window.OP = { ready: false });
 
 // peta sfx_cue -> tipe cue yang dikenal tools/mix.py
 const CUE_MAP = { whoosh: 'whoosh', pop: 'pop', boom: 'slam', tick: 'tock', stamp: 'stamp', ding: 'ding', coin: 'sparkle', lock: 'tock' };
+
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const easeIO = (k) => k * k * (3 - 2 * k);
@@ -44,6 +45,7 @@ function actionPose(sc, t, punchAt) {
   } else if (act === 'jump_scare') {
     if (punchAt >= 0 && t >= punchAt) { const d = Math.min(0.55, t - punchAt) / 0.55; y -= Math.sin(d * Math.PI) * 150; }
   } else if (act === 'door_pass') {
+    // jalan dari kiri, berhenti sebentar di depan pintu, lalu lanjut ke kanan
     let k;
     if (p < 0.35) k = lerp(0, 0.45, easeIO(p / 0.35));
     else if (p < 0.55) k = 0.45 + (p - 0.35) * 0.1;
@@ -64,7 +66,7 @@ function emphasisHits(sc) {
   const P = wordStart(sc, sc.punch_keyword);
   if (P >= 0) hits.push({ t: P, k: 1.0 });
   const ws = Array.isArray(sc.words) ? sc.words : [];
-  ws.forEach((w) => {
+  ws.forEach((w, j) => {
     const raw = String(w.word || ''), clean = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (!clean) return;
     const ts = Number(w.start);
@@ -78,6 +80,7 @@ function emphasisHits(sc) {
   sc._emph = hits.slice(0, 6);
   return sc._emph;
 }
+// 0..1: tekanan akting pada waktu t (naik cepat, turun pelan)
 function emphasisAt(sc, t) {
   let e = 0, dir = 1;
   emphasisHits(sc).forEach((h, j) => {
@@ -87,6 +90,7 @@ function emphasisAt(sc, t) {
   });
   return { e, dir };
 }
+// lompatan kecil + squash/stretch dari kata penekanan: antisipasi (jongkok) -> melayang (memanjang) -> mendarat (memipih)
 function hopAt(sc, t) {
   let yo = 0, sy = 1;
   emphasisHits(sc).forEach((h) => {
@@ -97,11 +101,13 @@ function hopAt(sc, t) {
   });
   return { yo, sy };
 }
+// posisi badan total (aksi + lompatan kata) untuk menghitung kecepatan dan goyangan lembam
 function bodyAt(sc, t, P) {
   const st = Number(sc.start || 0), tt = Math.max(st, t), a = actionPose(sc, tt, P), h = hopAt(sc, tt);
   return { x: a.x, y: a.y + h.yo, a, h };
 }
 function swayAt(sc, t, P) {
+  // gabungan kecepatan masa lalu dengan peluruhan osilasi: kepala "tertinggal" lalu berayun balik
   let acc = 0;
   for (let k = 1; k <= 9; k++) {
     const lag = k * 0.04, p0 = bodyAt(sc, t - lag, P), p1 = bodyAt(sc, t - lag - 0.04, P);
@@ -133,6 +139,7 @@ function rr(ctx, x, y, w, h, r) {
   ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
 }
 
+// Kartu HOOK di 2,3 detik pertama: pertanyaan besar + ikon besar, menimpa adegan pertama.
 const HOOK_DUR = 1.9;
 function drawHookCard(ctx, sc, t) {
   const text = String(sc.hook_text || '').replace(/[*_`#]/g, '').trim().toUpperCase().slice(0, 40);
@@ -144,15 +151,18 @@ function drawHookCard(ctx, sc, t) {
   const pulse = 1 + Math.sin(t * 7) * 0.03;
   ctx.beginPath(); ctx.arc(540, 450, 215 * Math.max(0.2, Math.min(1.05, p)) * pulse, 0, Math.PI * 2);
   ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 12; ctx.strokeStyle = '#1B1426'; ctx.stroke();
+  // label kecil di atas kartu (hierarki: label -> ikon -> judul)
   { const kt = 'CERITA SI CHIBI  \u00B7  POV'; ctx.font = '900 34px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const kw = ctx.measureText(kt).width + 56; rr(ctx, 540 - kw / 2, 150, kw, 62, 31); ctx.fillStyle = '#1B1426'; ctx.fill();
     ctx.lineWidth = 4; ctx.strokeStyle = '#FFC83D'; ctx.stroke(); ctx.fillStyle = '#FFC83D'; ctx.fillText(kt, 540, 182); }
+  // cincin getar yang melebar agar mata langsung tertarik di detik pertama
   for (let k = 0; k < 2; k++) {
     const ph = ((t * 1.6 + k * 0.5) % 1), rad = 215 + ph * 130;
     ctx.save(); ctx.globalAlpha = fadeOut * (1 - ph) * 0.6; ctx.lineWidth = 10; ctx.strokeStyle = '#FFC83D';
     ctx.beginPath(); ctx.arc(540, 450, rad, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
   }
   drawIconAnim(ctx, icon, 540, 450, 320 * pulse, 'pop', t, p, { shadow: false });
+  // teks: dibungkus maksimal 2 baris, font menyesuaikan lebar
   const words = text.split(/\s+/); let lines = [text];
   if (text.length > 18 && words.length > 1) {
     let best = 0, diff = 1e9, acc = 0; const tot = text.length;
@@ -169,6 +179,7 @@ function drawHookCard(ctx, sc, t) {
   ctx.restore();
 }
 
+// stempel "PLOT TWIST!" di adegan twist (adegan pertama dengan transisi flash, setelah adegan 3)
 const STAMP_DUR = 1.15;
 function drawTwistStamp(ctx, sc, t) {
   const st = Number(sc.start || 0) + 0.15, d = t - st;
@@ -188,6 +199,7 @@ function drawTwistStamp(ctx, sc, t) {
   ctx.restore();
 }
 
+// ---------- panel info (struk / banding / angka), dipakai menggantikan ikon+chat di adegan tertentu ----------
 const fmtID = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 function panelStart(sc) {
   const pn = sc.panel || {}, st = Number(sc.start || 0), en = Number(sc.end || st + 4);
@@ -195,9 +207,10 @@ function panelStart(sc) {
   if (at < 0 && typeof pn.at === 'number') at = st + pn.at * (en - st);
   return at >= 0 ? at : st + 0.25;
 }
+// Jadwal animasi struk disesuaikan dengan sisa durasi adegan, supaya SEMUA item dan total selalu tampil penuh sebelum adegan habis.
 function strukTiming(sc) {
   const pn = sc.panel || {}, n = (pn.items || []).length, en = Number(sc.end || 0), ps = panelStart(sc);
-  const avail = Math.max(0.8, en - 0.25 - ps);
+  const avail = Math.max(0.8, en - 0.25 - ps);              // sisakan 0.25 dtk tampil penuh di akhir
   let first = 0.3, step = 0.38, count = 0.9;
   if (first + n * step + count > avail) {
     const k = avail / (first + n * step + count);
@@ -266,6 +279,7 @@ function drawPanel(ctx, sc, t) {
       const tw = ctx.measureText(pn.title.toUpperCase()).width + 60; rr(ctx, 540 - tw / 2, 100, tw, 62, 31); ctx.fillStyle = '#FFC83D'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = INK_; ctx.stroke();
       ctx.fillStyle = INK_; ctx.fillText(pn.title.toUpperCase(), 540, 133);
     }
+    // sorot kuning lembut di tengah
     ctx.save(); ctx.globalAlpha = a * 0.28; ctx.fillStyle = '#FFE082'; ctx.beginPath(); ctx.arc(cx, cy, 150, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     items.forEach((it, k) => {
       const kd = d - 0.35 - k * 0.3; if (kd < 0) return;
@@ -309,6 +323,7 @@ function drawPanel(ctx, sc, t) {
   ctx.restore();
 }
 
+// partikel bokeh melayang pelan di latar (membuat latar tidak terasa mati)
 function drawBokeh(ctx, t) {
   ctx.save();
   for (let k = 0; k < 14; k++) {
@@ -320,6 +335,7 @@ function drawBokeh(ctx, t) {
   ctx.restore();
 }
 
+// pil waktu otomatis dari kata di narasi ("kemarin", "jam 4 sore", dst.), tampil 2,2 detik di awal adegan
 const TIME_RULES = [
   [/bulan lalu/i, 'BULAN LALU'], [/minggu (ini|lalu|depan)/i, null], [/kemarin/i, 'KEMARIN'], [/semalam|tadi malam/i, 'SEMALAM'],
   [/tadi pagi/i, 'TADI PAGI'], [/besok/i, 'BESOK'], [/jam (\w+) (pagi|siang|sore|malam)/i, null],
@@ -334,6 +350,7 @@ function timeLabelFor(sc) {
   return '';
 }
 
+// ===== v8: latar sunburst + headline dinamis (gaya video referensi) =====
 const SB_PAL = {
   warm:  ['#FFB347', '#FF7A3D'], cool: ['#5BC0EB', '#2E6FD8'], night: ['#4B3FA0', '#1B1650'],
   gold:  ['#FFE066', '#F29E1F'], red:  ['#FF6B6B', '#C21F3A'], green: ['#7BE0A3', '#1E9E6A'], sky: ['#8FD3FF', '#3FA0E8'],
@@ -390,6 +407,7 @@ function drawHeadline(ctx, sc, t, isHookScene) {
   ctx.translate(SAFE_CX, cy); ctx.scale(pop * 0.88, pop);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   ctx.font = `900 ${size}px Impact, "Arial Black", "Arial Narrow", sans-serif`;
+  // pastikan muat lebar 980 px
   let fit = 1; lines.forEach((ln) => { const w = ctx.measureText(ln).width * 0.88 * pop; if (w > 860) fit = Math.min(fit, 860 / w); });
   ctx.scale(fit, fit);
   lines.forEach((ln, k) => {
@@ -412,9 +430,11 @@ function drawTimePill(ctx, sc, t, label) {
   ctx.restore();
 }
 
+// subtitle besar 1-2 kata: putih tebal berkontur gelap, kata yang sedang diucapkan kuning (gaya video referensi)
 function drawBigSubtitle(ctx, words, t, W, y) {
   const wl = (Array.isArray(words) ? words : []).map((w) => ({ word: String(w.word || '').replace(/[*_`#]/g, ''), start: Number(w.start), end: Number(w.end) })).filter((w) => w.word);
   if (!wl.length) return;
+  // frasa rapi: tampil utuh (maks 2 baris), kata yang sedang diucapkan menyala kuning
   const chunks = []; let cur = [], chars = 0;
   wl.forEach((w) => {
     cur.push(w); chars += w.word.length + 1;
@@ -452,14 +472,17 @@ function drawBigSubtitle(ctx, words, t, W, y) {
   ctx.restore();
 }
 
+// ajakan relate di 1,8 detik terakhir agar penonton tergerak membagikan / menandai teman
 const SHARE_DUR = 1.8;
-const EMOJI_IMG = {};
+// ===== v9: shot switching. shot:"visual" = karakter disembunyikan, objek utama besar di tengah =====
+const EMOJI_IMG = {}; // hex -> Image siap pakai (atau null bila gagal dimuat)
 const EMOJI_STICKER = {};
 function emojiReady(h) { return !!(h && h.emoji_hex && EMOJI_IMG[h.emoji_hex]); }
-const EMOJI_DATA = {};
+const EMOJI_DATA = {}; // hex -> data URI SVG yang ditanam di script.json (tidak butuh server berkas)
 function loadEmoji(hex) {
   return new Promise((resolve) => {
     if (EMOJI_IMG[hex] !== undefined) return resolve();
+    // urutan sumber: data tertanam -> berkas emoji/ -> CDN. Lanjut ke sumber berikut jika gagal.
     const srcs = [EMOJI_DATA[hex], `emoji/${hex}.svg`, `https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.0.0/assets/svg/${hex}.svg`].filter(Boolean);
     let k = 0, done = false;
     const fin = (im) => { if (done) return; done = true; EMOJI_IMG[hex] = im || null; if (!im) console.log('[emoji] GAGAL dimuat:', hex); resolve(); };
@@ -474,6 +497,7 @@ function loadEmoji(hex) {
     next();
   });
 }
+// stiker: gambar emoji + garis putih tebal + kontur gelap, supaya serasi dengan gaya ikon dan terbaca di atas sunburst
 function emojiSticker(hex) {
   if (EMOJI_STICKER[hex]) return EMOJI_STICKER[hex];
   const im = EMOJI_IMG[hex], S = 640, M = 440, o = (S - M) / 2;
@@ -493,7 +517,7 @@ function heroList(sc) {
     if (!x) return null;
     if (emojiReady(x)) return x;
     if (x.icon && typeof ICON_NAMES !== 'undefined' && ICON_NAMES.includes(x.icon)) return Object.assign({}, x, { emoji_hex: '' });
-    if (x.emoji_hex) return Object.assign({}, x, { icon: 'question', emoji_hex: '' });
+    if (x.emoji_hex) return Object.assign({}, x, { icon: 'question', emoji_hex: '' }); // emoji gagal dimuat dan tak ada cadangan
     return null;
   }).filter(Boolean);
   if (!h.length && Array.isArray(sc.visuals)) h = sc.visuals.filter((v) => v && v.icon).slice(0, 1);
@@ -528,6 +552,7 @@ function drawHero(ctx, sc, t) {
   });
 }
 
+// efek dopamin: burst (kilatan + garis radial di awal adegan) dan sparkle (kilau berkedip)
 function drawFx(ctx, sc, t) {
   const st = Number(sc.start || 0), d = t - st;
   if (sc.fx === 'burst' && d >= 0 && d < 0.55) {
@@ -546,62 +571,6 @@ function drawFx(ctx, sc, t) {
     }
     ctx.restore();
   }
-}
-
-// ===== Modern 2D Flat: Highlight Fokus (bingkai glow + garis sinar radial) =====
-function drawFocusHighlight(ctx, sc, t, targetX = SAFE_CX, targetY = 740, w = 260, h = 300) {
-  const fx = sc.focus_highlight;
-  if (!fx) return;
-  const st = Number(sc.start || 0);
-  const t0 = fx.word ? wordStart(sc, fx.word) : (st + (typeof fx.at === 'number' ? fx.at : 0.4));
-  const d = t - t0;
-  const durH = Number(fx.dur || 1.6);
-  if (d < 0 || d > durH) return;
-
-  const pIn = clamp(d / 0.22);
-  const pOut = clamp((durH - d) / 0.25);
-  const alpha = Math.min(pIn, pOut);
-  const pulse = 1 + Math.sin(d * 10) * 0.04;
-  const color = fx.color || '#FF3B30';
-
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = alpha;
-  ctx.translate(targetX, targetY);
-  ctx.scale(pulse, pulse);
-
-  // 1) Garis sinar radial (clean 2D flat rays)
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 10;
-  ctx.lineCap = 'round';
-  const rays = 12;
-  const baseR = Math.max(w, h) * 0.62;
-  for (let k = 0; k < rays; k++) {
-    const a = (k / rays) * Math.PI * 2 + d * 0.25;
-    const r0 = baseR + 18 + Math.sin(d * 12 + k) * 8;
-    const r1 = r0 + 52;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-    ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-    ctx.stroke();
-  }
-
-  // 2) Bingkai cahaya luar (flat glow)
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 28;
-  ctx.lineWidth = 12;
-  ctx.strokeStyle = color;
-  rr(ctx, -w / 2, -h / 2, w, h, 28);
-  ctx.stroke();
-
-  // 3) Bingkai dalam putih tipis supaya tajam (modern 2D flat)
-  ctx.shadowBlur = 0;
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#FFFFFF';
-  rr(ctx, -w / 2 + 8, -h / 2 + 8, w - 16, h - 16, 20);
-  ctx.stroke();
-
-  ctx.restore();
 }
 
 function drawShareCue(ctx, t, dur) {
@@ -660,31 +629,47 @@ function drawLegacyProp(ctx, scene, t) {
     if (!scenes.length) throw new Error('script.json tidak punya shots/scenes');
     const dur = Number(script.totalDuration || scenes[scenes.length - 1].end || 30);
 
+
+    // ---- variasi otomatis: backdrop tidak boleh sama 3x berturut-turut, ikon tidak boleh diulang ----
+    const GROUPS = [
+      ['bedroom', 'cafe_room', 'office_room', 'classroom', 'restaurant_room', 'mall', 'bathroom', 'angkot_inside'],
+      ['street_road', 'day_city', 'sunset_city', 'night_city', 'teras_kos', 'parking_lot', 'campus'],
+      ['spotlight_stage'],
+    ];
+    const groupOf = (th) => GROUPS.find((g) => g.includes(th)) || GROUPS[0];
     const SAFE_ALT = { cafe_room: ['restaurant_room'], restaurant_room: ['cafe_room'], street_road: ['day_city', 'sunset_city'], day_city: ['street_road', 'sunset_city'],
-      sunset_city: ['street_road', 'day_city'], night_city: ['street_road'] };
+      sunset_city: ['street_road', 'day_city'], night_city: ['street_road'] }; // minimarket <-> teras sengaja TIDAK dirotasi: beda tempat (dalam toko vs luar), narasi menyebut salah satunya
     const usedIcons = {}, lastSeen = {};
+    // ikon yang maknanya sama dianggap satu (phone ~ notif ~ chat, dst.)
     const ALIAS = { notif: 'phone', chat: 'phone', mail: 'phone', laptop: 'phone', hourglass: 'clock', calendar: 'clock',
       coin: 'money', wallet: 'money', cart: 'money', receipt: 'money', fire: 'bolt', bomb: 'bolt',
       sad: 'sadface', broken_heart: 'sadface', thumbs_down: 'sadface', shock: 'shockface', exclaim: 'shockface',
       car: 'vehicle', bus: 'vehicle', motor: 'vehicle', traffic: 'vehicle', shower: 'water', cloud_rain: 'water', es_teh: 'drink', coffee: 'drink' };
     const canon = (n) => ALIAS[n] || n;
+    // caption teknis yang bocor dari prompt tidak boleh tampil
     const BADCAP = /sfx|audio|visual|scene|prompt|storyboard|\bcue\b/i;
     let run = 0;
     scenes.forEach((sc, i) => {
+      // backdrop
       let th = sc.backdrop_theme || 'day_city';
       const p1 = i > 0 ? scenes[i - 1].backdrop_theme : null, p2 = i > 1 ? scenes[i - 2].backdrop_theme : null;
       if (i > 1 && th === p1 && th === p2) {
+        // ganti latar hanya ke tempat yang masih satu "dunia" yang sama (mis. kafe <-> restoran); jangan pernah melompat ke kelas/kamar mandi
         const cands = (SAFE_ALT[th] || []).filter((x) => x !== p1 && x !== p2);
         if (cands.length) { th = cands[i % cands.length]; sc.backdrop_theme = th; if (!sc.transition || sc.transition === 'cut') sc.transition = 'whip'; }
       }
       if (sc.action === 'door_pass' && (sc.backdrop_theme === 'door')) sc.backdrop_theme = 'street_road';
+      // latar yang sama berturut-turut: selang-seling cermin kiri-kanan + warna cahaya berbeda agar tidak terasa monoton
       run = (i > 0 && sc.backdrop_theme === scenes[i - 1].backdrop_theme) ? run + 1 : 0;
-      sc._flip = false;
+      // hanya latar tanpa tulisan yang boleh dicerminkan (supaya teks seperti MENU KOPI tidak terbalik)
+      const CANFLIP = ['bedroom', 'street_road', 'day_city', 'sunset_city', 'night_city', 'bathroom'];
+      sc._flip = false; // v6: tanpa cermin; potongan keras antar-adegan berlatar sama dihilangkan agar terasa satu dunia
       sc._tint = null;
       sc._timeLabel = i > 0 ? timeLabelFor(sc) : '';
+      // ikon
       if (sc.cta) window.__CTA = String(sc.cta);
       if (!Array.isArray(sc.visuals)) sc.visuals = [];
-      if (sc.shot === 'character') sc.visuals = [];
+      if (sc.shot === 'character') sc.visuals = []; // karakter: tanpa stiker ikon di sekitar kepala
       if (i === 0) sc.panel = null;
       if (sc.panel && sc.panel.type) { sc.visuals = []; sc.chat = []; }
       const hookIcon = i === 0 ? canon(sc.hook_icon || '') : '';
@@ -704,13 +689,14 @@ function drawLegacyProp(ctx, scene, t) {
       });
     });
 
-    // Mode Modern 2D Flat: default false agar bersih, tajam, tanpa grain/blur berat
+
+    // ===== SINEMATIK v7: lapisan pasca-proses 2D (terinspirasi tips fog/bloom/grading/partikel di video referensi) =====
+    // Semua deterministik (tanpa Math.random/Date.now): seed tetap, gerak hanya fungsi dari waktu t.
+    // GAYA KANAL: '' = gaya halus (default). Isi 'pixel' untuk pixel art, atau buka dengan ?style=pixel untuk uji coba.
     const CHANNEL_STYLE = '';
     const STYLE_Q = (location.search.match(/[?&]style=(\w+)/) || [])[1] || '';
     const STYLE = STYLE_Q === 'off' ? '' : (STYLE_Q || CHANNEL_STYLE);
-    const FX_ON = false;
-    const DEPTH_ON = false;
-
+    const FX_ON = !/[?&]nofx\b/.test(location.search) && STYLE !== 'doodle' && STYLE !== 'pixel';
     const FX = (() => {
       const rnd = (n) => { let t = (n * 2654435761 + 0x6D2B79F5) | 0; t = Math.imul(t ^ (t >>> 15), 1 | t); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
       const small = document.createElement('canvas'); small.width = 135; small.height = 240; const sctx = small.getContext('2d');
@@ -724,9 +710,9 @@ function drawLegacyProp(ctx, scene, t) {
       const NIGHT = { night_city: 1, bedroom: 0.5, sunset_city: 0.35 };
       return { rnd, small, sctx, grainPat, vig, motes, GRADE, NIGHT };
     })();
-
+    // ===== PIXEL ART: palet tetap 32 warna (gaya Endesga), kontur gelap, grid 135x240 untuk dunia dan 270x480 untuk UI =====
     const PXPAL = '#be4a2f #d77643 #ead4aa #e4a672 #b86f50 #733e39 #3e2731 #a22633 #e43b44 #f77622 #feae34 #fee761 #63c74d #3e8948 #265c42 #193c3e #124e89 #0099db #2ce8f5 #ffffff #c0cbdc #8b9bb4 #5a6988 #3a4466 #262b44 #181425 #ff0044 #68386c #b55088 #f6757a #e8b796 #c28569'.split(' ').map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
-    const PXLUT = new Uint8Array(32768).fill(255);
+    const PXLUT = new Uint8Array(32768).fill(255); // kunci 5-bit per kanal -> indeks palet (di-cache)
     const pxIdx = (r, g, b) => { const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3); let v = PXLUT[k]; if (v !== 255) return v; let bi = 0, bd = 1e9; const rr = (r & 248) + 4, gg = (g & 248) + 4, bb = (b & 248) + 4; for (let i = 0; i < PXPAL.length; i++) { const q = PXPAL[i], dr = q[0] - rr, dg = q[1] - gg, db = q[2] - bb, dd = dr * dr * 0.9 + dg * dg * 1.2 + db * db * 0.8; if (dd < bd) { bd = dd; bi = i; } } return (PXLUT[k] = bi); };
     const PXW = document.createElement('canvas'); PXW.width = 135; PXW.height = 240; const PXWX = PXW.getContext('2d', { willReadFrequently: true });
     const PXU = document.createElement('canvas'); PXU.width = 270; PXU.height = 480; const PXUX = PXU.getContext('2d', { willReadFrequently: true });
@@ -743,21 +729,106 @@ function drawLegacyProp(ctx, scene, t) {
       }
       cx2.putImageData(id, 0, 0); c.imageSmoothingEnabled = false; c.drawImage(cvs, 0, 0, W, H); c.imageSmoothingEnabled = true; c.restore();
     }
-    function pixelateWorld(c) { pxPass(c, PXW, PXWX, 135, 240, true); }
-    function pixelateUI(c) { pxPass(c, PXU, PXUX, 270, 480, false); }
-    function drawStylePost(c, t) { if (!STYLE) return; }
-    function drawCinematic(c, sc, t, dur2, idx) { if (!FX_ON) return; }
-    function drawDepthBack(c, sc) { if (!DEPTH_ON) return; }
-    function drawForeground(c, sc, t) { if (!DEPTH_ON) return; }
+    function pixelateWorld(c) { pxPass(c, PXW, PXWX, 135, 240, true); }   // latar + karakter (grid besar, ada kontur)
+    function pixelateUI(c) { pxPass(c, PXU, PXUX, 270, 480, false); }     // panel + teks + subtitle (grid halus agar tetap terbaca)
+    function drawStylePost(c, t) {
+      if (!STYLE) return;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      if (STYLE === 'paper') { // serat kertas + nuansa krem + tepi gelap seperti lipatan
+        c.globalCompositeOperation = 'multiply'; c.fillStyle = 'rgba(246,232,208,0.34)'; c.fillRect(0, 0, W, H);
+        c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.34; c.fillStyle = FX.grainPat; c.fillRect(0, 0, W, H);
+        c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+        const eg = c.createLinearGradient(0, 0, W, 0); eg.addColorStop(0, 'rgba(90,60,30,0.22)'); eg.addColorStop(0.06, 'rgba(90,60,30,0)'); eg.addColorStop(0.94, 'rgba(90,60,30,0)'); eg.addColorStop(1, 'rgba(90,60,30,0.22)'); c.fillStyle = eg; c.fillRect(0, 0, W, H);
+      } else if (STYLE === 'diorama') { // tilt-shift: atas & bawah kabur, tengah tajam, cahaya hangat dari samping
+        FX.sctx.filter = 'blur(3px) saturate(1.25)'; FX.sctx.drawImage(cv, 0, 0, 135, 240); FX.sctx.filter = 'none';
+        const m = document.createElement('canvas'); m.width = 135; m.height = 240; const mx = m.getContext('2d'); mx.drawImage(FX.small, 0, 0);
+        mx.globalCompositeOperation = 'destination-in'; const mg = mx.createLinearGradient(0, 0, 0, 240); mg.addColorStop(0, 'rgba(0,0,0,1)'); mg.addColorStop(0.26, 'rgba(0,0,0,0)'); mg.addColorStop(0.62, 'rgba(0,0,0,0)'); mg.addColorStop(0.84, 'rgba(0,0,0,0.9)'); mg.addColorStop(1, 'rgba(0,0,0,1)'); mx.fillStyle = mg; mx.fillRect(0, 0, 135, 240);
+        c.imageSmoothingEnabled = true; c.drawImage(m, 0, 0, W, H);
+        const sl = c.createLinearGradient(0, 0, W, 0); sl.addColorStop(0, 'rgba(255,190,110,0.30)'); sl.addColorStop(0.55, 'rgba(255,190,110,0)'); c.globalCompositeOperation = 'soft-light'; c.fillStyle = sl; c.fillRect(0, 0, W, H);
+        const fr = c.createLinearGradient(0, H * 0.86, 0, H); fr.addColorStop(0, 'rgba(60,35,20,0)'); fr.addColorStop(1, 'rgba(60,35,20,0.35)'); c.globalCompositeOperation = 'multiply'; c.fillStyle = fr; c.fillRect(0, H * 0.86, W, H * 0.14);
+      }
+      c.restore();
+    }
+    function drawCinematic(c, sc, t, dur2, idx) {
+      if (!FX_ON) return;
+      const st = Number(sc.start || 0), en = Number(sc.end || st + 4), loc = clamp((t - st) / Math.max(0.1, en - st), 0, 1);
+      const mood = String(sc.mood || 'curious').toLowerCase(), night = FX.NIGHT[sc.backdrop_theme] || 0;
+      const peak = (sc.stage === 'KLIMAKS' || sc.stage === 'TWIST') ? 1 : 0;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+      // 1) color grading per mood (soft-light): hangat untuk komedi, dingin untuk kaget/panik
+      const g = FX.GRADE[mood] || FX.GRADE.curious;
+      c.globalCompositeOperation = 'soft-light'; c.fillStyle = `rgba(${g[0]},${g[1] + peak * 0.1})`; c.fillRect(0, 0, W, H);
+      // 2) sinar cahaya volumetrik dari pojok kanan atas (screen), bergoyang pelan
+      c.globalCompositeOperation = 'screen';
+      for (let k = 0; k < 3; k++) {
+        const a0 = 0.07 + 0.025 * Math.sin(t * 0.6 + k * 1.7) + peak * 0.03, x0 = W * (0.62 + k * 0.17), sw = 130 + k * 60;
+        const lg = c.createLinearGradient(x0, -40, x0 - 360, H * 0.8); lg.addColorStop(0, `rgba(255,236,190,${a0 * (1 - night * 0.6)})`); lg.addColorStop(1, 'rgba(255,236,190,0)');
+        c.fillStyle = lg; c.beginPath(); c.moveTo(x0, -40); c.lineTo(x0 + sw, -40); c.lineTo(x0 + sw - 520, H * 0.8); c.lineTo(x0 - 520, H * 0.8); c.closePath(); c.fill();
+      }
+      // 3) partikel melayang: debu hangat siang / kunang-kunang malam
+      for (const m of FX.motes) {
+        const x = ((m.x + Math.sin(t * m.dr * 6 + m.ph) * 0.03) % 1) * W, y = (((m.y - t * m.sp) % 1) + 1) % 1 * H;
+        const tw = 0.5 + 0.5 * Math.sin(t * 2.2 + m.ph), r = m.r * (night > 0.4 ? 1.3 : 1);
+        const rg = c.createRadialGradient(x, y, 0, x, y, r * 3.2); rg.addColorStop(0, night > 0.4 ? `rgba(255,240,150,${0.55 * tw + 0.15})` : `rgba(255,248,225,${0.28 * tw + 0.08})`); rg.addColorStop(1, 'rgba(255,240,150,0)');
+        c.fillStyle = rg; c.beginPath(); c.arc(x, y, r * 3.2, 0, 6.283); c.fill();
+      }
+      // 4) bloom murah: salin kanvas ke resolusi 1/8, ambil bagian terang, kabur, lalu tambahkan (screen)
+      FX.sctx.filter = 'brightness(0.95) contrast(2.4) blur(4px)'; FX.sctx.drawImage(cv, 0, 0, 135, 240); FX.sctx.filter = 'none';
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.globalAlpha = 0.11 + night * 0.12 + peak * 0.08; c.drawImage(FX.small, 0, 0, W, H); c.globalAlpha = 1;
+      // 5) vinyet: mata penonton tertarik ke tengah (karakter)
+      c.globalCompositeOperation = 'multiply'; c.fillStyle = FX.vig; c.fillRect(0, 0, W, H);
+      // 6) grain film (bergeser per 1/12 dtk, deterministik)
+      const gi = Math.floor(t * 12); c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.07; c.translate((gi * 53) % 192, (gi * 97) % 192); c.fillStyle = FX.grainPat; c.fillRect(-192, -192, W + 384, H + 384);
+      c.restore();
+    }
 
-    const TWIST_IDX = (() => {
+    // ===== KEDALAMAN v7.1: latar dikaburkan halus + kabut jarak + benda depan (tetap 2D) =====
+    const DEPTH_ON = !/[?&]nodepth\b/.test(location.search) && STYLE !== 'paper' && STYLE !== 'doodle' && STYLE !== 'pixel';
+    const DP = (() => { const b = document.createElement('canvas'); b.width = 270; b.height = 480; return { b, x: b.getContext('2d') }; })();
+    const OUTDOOR = { street_road: 1, day_city: 1, sunset_city: 1, night_city: 1, minimarket_exterior: 1, teras_kos: 1, parking_lot: 1, campus: 1 };
+    function drawDepthBack(c, sc) { // dipanggil tepat setelah latar, SEBELUM karakter
+      if (!DEPTH_ON) return;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      DP.x.filter = 'blur(1.6px) saturate(0.94)'; DP.x.drawImage(cv, 0, 0, 270, 480); DP.x.filter = 'none';
+      c.globalAlpha = 0.72; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(DP.b, 0, 0, W, H); c.globalAlpha = 1;
+      // kabut jarak: bagian atas/jauh lebih pucat kebiruan, dekat kamera (bawah) sedikit lebih gelap
+      const hz = c.createLinearGradient(0, 0, 0, H * 0.62); hz.addColorStop(0, 'rgba(205,220,255,0.26)'); hz.addColorStop(1, 'rgba(205,220,255,0)');
+      c.fillStyle = hz; c.fillRect(0, 0, W, H * 0.62);
+      const fl = c.createLinearGradient(0, H * 0.72, 0, H); fl.addColorStop(0, 'rgba(30,15,45,0)'); fl.addColorStop(1, 'rgba(30,15,45,0.20)');
+      c.fillStyle = fl; c.fillRect(0, H * 0.72, W, H * 0.28);
+      c.restore();
+    }
+    const FGC = {}; // lapisan depan di-render sekali per jenis (dalam/luar ruangan), lalu hanya digeser tiap frame
+    function fgLayer(out) {
+      if (FGC[out]) return FGC[out];
+      const cvf = document.createElement('canvas'); cvf.width = 640; cvf.height = 960; const c = cvf.getContext('2d'); // 1/3 skala, bagian kiri-bawah
+      c.scale(1 / 1, 1); c.filter = 'blur(4px)';
+      const leaf = (ax, ay, ang, len, wd, col) => { c.save(); c.translate(ax, ay); c.rotate(ang); c.fillStyle = col; c.beginPath(); c.ellipse(len / 2, 0, len / 2, wd, 0, 0, 6.283); c.fill(); c.restore(); };
+      const g1 = out ? 'rgba(28,92,52,0.92)' : 'rgba(38,104,70,0.88)';
+      leaf(60, 940, -1.05, 520, 62, g1); leaf(60, 940, -0.72, 470, 56, 'rgba(46,128,76,0.9)'); leaf(60, 940, -1.38, 430, 50, 'rgba(24,78,48,0.92)');
+      c.filter = 'none'; return (FGC[out] = cvf);
+    }
+    function drawForeground(c, sc, t) { // benda besar & buram di tepi layar, DI DEPAN karakter (tidak menutupi wajah)
+      if (!DEPTH_ON) return;
+      const th = sc.backdrop_theme || 'day_city', out = OUTDOOR[th] ? 1 : 0, sw = Math.sin(t * 0.8) * 0.03;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+      const L = fgLayer(out); c.imageSmoothingEnabled = true;
+      c.translate(0, H); c.rotate(sw); c.translate(0, -H); c.drawImage(L, 0, H - 960, 640, 960); // daun besar kiri-bawah, goyang pelan
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      const pg = c.createLinearGradient(W - 90, 0, W, 0); pg.addColorStop(0, 'rgba(26,16,40,0)'); pg.addColorStop(1, 'rgba(26,16,40,0.55)'); c.fillStyle = pg; c.fillRect(W - 90, 0, 90, H);
+      const bx = W - 120 + Math.sin(t * 0.5) * 8; const rg = c.createRadialGradient(bx, 140, 0, bx, 140, 130); // bokeh lampu dekat kamera (gradien sudah lembut)
+      rg.addColorStop(0, out ? 'rgba(200,225,255,0.5)' : 'rgba(255,214,130,0.55)'); rg.addColorStop(1, 'rgba(255,214,130,0)'); c.fillStyle = rg; c.beginPath(); c.arc(bx, 140, 130, 0, 6.283); c.fill();
+      c.restore();
+    }
+    const TWIST_IDX = (() => { // stage TWIST (kalau ada) = twist sebenarnya; kalau tidak, adegan flash paling akhir sebelum ending
       const ts = scenes.findIndex(sc => String(sc.stage || '').toUpperCase() === 'TWIST'); if (ts >= 0) return ts;
       let k = -1; scenes.forEach((sc, i) => { if (i >= 3 && i <= scenes.length - 2 && sc.transition === 'flash') k = i; }); return k; })();
-
+    // selang-seling close-up: kalau 3 adegan berturut-turut memakai sudut yang sama, adegan tengah jadi close_up
     for (let i = 1; i < scenes.length - 1; i++) {
       const a = scenes[i - 1].camera_angle || 'medium_shot', b = scenes[i].camera_angle || 'medium_shot', c = scenes[i + 1].camera_angle || 'medium_shot';
       if (a === b && b === c && b !== 'close_up' && !scenes[i].shot && !(scenes[i].panel && scenes[i].panel.type) && !(scenes[i].chat && scenes[i].chat.length) && (!scenes[i].action || scenes[i].action === 'none')) scenes[i].camera_angle = 'close_up';
     }
+    // kelompok adegan berlatar sama berurutan: kamera mengalir terus (dorong/tarik) sepanjang kelompok, bukan reset tiap adegan
     scenes.forEach((sc, i) => {
       if (i > 0 && sc.backdrop_theme === scenes[i - 1].backdrop_theme) { sc._g0 = scenes[i - 1]._g0; } else { sc._g0 = Number(sc.start || 0); }
     });
@@ -776,126 +847,101 @@ function drawLegacyProp(ctx, scene, t) {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, W, H);
 
-      // ===== Modern 2D Flat: Kamera Zoom-In/Out + Parallax 2.5D =====
-      const st0 = Number(sc._g0 ?? sc.start ?? 0);
-      const en0 = Number(sc._g1 ?? sc.end ?? st0 + 4);
-      const pr = clamp((t - st0) / Math.max(0.5, en0 - st0));
-      const dramatic = sc.stage === 'KLIMAKS' || B.cameraAngle === 'close_up' || B.expression === 'shock' || B.expression === 'panic';
-      const gi = scenes.findIndex((x) => Number(x.start) === st0);
-
-      let zk = 1.08 + ((dramatic || gi % 2 === 0) ? 0.05 * easeIO(pr) : 0.05 * (1 - easeIO(pr)));
-
-      let focusZoom = 0;
-      if (sc.focus_highlight) {
-        const t0 = sc.focus_highlight.word ? wordStart(sc, sc.focus_highlight.word) : (st0 + (typeof sc.focus_highlight.at === 'number' ? sc.focus_highlight.at : 0.4));
-        const durH = Number(sc.focus_highlight.dur || 1.6);
-        const d = t - t0;
-        if (d >= 0 && d <= durH) {
-          const zIn = easeIO(clamp(d / 0.35));
-          const zOut = easeIO(clamp((durH - d) / 0.35));
-          focusZoom = Math.min(zIn, zOut) * 0.22;
-        }
+      // dunia (latar + karakter + visual) diperbesar 12% dari tepi atas agar karakter lebih besar dan lantai kosong berkurang
+      ctx.save();
+      {
+        const st0 = Number(sc._g0 ?? sc.start ?? 0), en0 = Number(sc._g1 ?? sc.end ?? st0 + 4), pr = clamp((t - st0) / Math.max(0.5, en0 - st0));
+        const dramatic = sc.stage === 'KLIMAKS' || B.cameraAngle === 'close_up' || B.expression === 'shock' || B.expression === 'panic';
+        const gi = scenes.findIndex((x) => Number(x.start) === st0); const push = (dramatic || gi % 2 === 0) ? 0.002 + 0.04 * easeIO(pr) : 0.042 - 0.04 * easeIO(pr); // genap/dramatis: dorong masuk; ganjil: tarik pelan
+        const em = (!sc.panel || !sc.panel.type) ? emphasisAt(sc, t).e : 0;
+        const shakeAmp = (B.expression === 'panic' || B.expression === 'shock') ? 3 + 5 * em : 0;
+        const zk = 1.12 + push + em * 0.022;
+        const gx = Math.sin(t * 0.9) * 3 + Math.sin(t * 31) * shakeAmp, gy = Math.cos(t * 1.1) * 2 + Math.cos(t * 27) * shakeAmp;
+        ctx.translate(540 + gx, gy); ctx.rotate(Math.sin(t * 0.7) * 0.0035); ctx.scale(zk, zk); ctx.translate(-540, 0);
       }
-      zk += focusZoom;
-
-      const em = (!sc.panel || !sc.panel.type) ? emphasisAt(sc, t).e : 0;
-      const shakeAmp = (B.expression === 'panic' || B.expression === 'shock') ? 3 + 5 * em : 0;
-      const camX = (AP.x - 540) * -0.18 + Math.sin(t * 0.9) * 8 + Math.sin(t * 31) * shakeAmp;
-      const camY = Math.cos(t * 1.1) * 4 + Math.cos(t * 27) * shakeAmp;
-
-      // Layer 1: Backdrop (bergerak 0.35x -> terasa jauh)
       ctx.save();
-      ctx.translate(540 + camX * 0.35, camY * 0.35);
-      ctx.scale(1.06 + (zk - 1.08) * 0.4, 1.06 + (zk - 1.08) * 0.4);
-      ctx.translate(-540, 0);
       if (sc._flip) { ctx.translate(540, 0); ctx.scale(-1, 1); ctx.translate(-540, 0); }
-      if (sc.bg_mode === 'sunburst') drawSunburst(ctx, sc, t);
-      else drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
+      if (sc.bg_mode === 'sunburst') drawSunburst(ctx, sc, t); else drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
       ctx.restore();
-
-      // Layer 2: Dunia utama / Midground (bergerak 1.0x)
-      ctx.save();
-      ctx.translate(540 + camX, camY);
-      ctx.rotate(Math.sin(t * 0.7) * 0.0025);
-      ctx.scale(zk, zk);
-      ctx.translate(-540, 0);
-
       if (sc.bg_mode !== 'sunburst') drawDepthBack(ctx, sc);
+      if (STYLE === 'doodle') {
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 0.80; ctx.fillStyle = '#fbf8ee'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(70,130,200,0.28)'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let y = 60; y < H; y += 60) { ctx.moveTo(0, y); ctx.lineTo(W, y); } for (let x = 60; x < W; x += 60) { ctx.moveTo(x, 0); ctx.lineTo(x, H); } ctx.stroke();
+        ctx.strokeStyle = 'rgba(220,70,70,0.45)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(120, 0); ctx.lineTo(120, H); ctx.stroke();
+        ctx.restore();
+      }
       if (sc._tint) { ctx.fillStyle = sc._tint; ctx.fillRect(0, 0, W, H); }
       drawBokeh(ctx, t);
       if (AP.door) drawDoor(ctx, AP.door, t);
-
       const isMain = !sc.actor_role || sc.actor_role === 'main' || sc.actor_role === 'both';
       const EM = emphasisAt(sc, t), HOP = isMain ? hopAt(sc, t) : { yo: 0, sy: 1 };
       const vyA = (actionPose(sc, t + 0.02, P).y - actionPose(sc, Math.max(Number(sc.start || 0), t - 0.02), P).y) / 0.04;
       const syAct = 1 + clamp(-vyA / 1500, -0.07, 0.11);
       const SY = HOP.sy * syAct, SX = 1 / Math.sqrt(SY);
       const sway = isMain ? swayAt(sc, t, P) : 0;
-
+      // isyarat tangan otomatis saat penekanan, kalau pose-nya diam
       let poseNow = B.pose || 'idle';
       if (isMain && poseNow === 'idle' && EM.e > 0.35) {
         const ex = B.expression || 'happy';
         poseNow = (ex === 'shock' || ex === 'panic') ? 'hands_up' : ex === 'confused' ? 'shrug' : (ex === 'angry' || ex === 'smug' || ex === 'happy') ? 'point' : 'idle';
       }
-
       if (sc.shot !== 'visual') {
-        ctx.save();
-        if (sc.shot === 'character') { ctx.translate(-55, -290); ctx.translate(540, 1290); ctx.scale(0.9, 0.9); ctx.translate(-540, -1290); }
-        {
-          const lift = clamp(-(HOP.yo + (AP.y - 1090)) / 160, 0, 1.2);
-          const drawShadow = (sx, k) => { ctx.save(); ctx.globalAlpha = 0.30 * (1 - 0.55 * k); ctx.fillStyle = '#1B1426'; ctx.beginPath(); ctx.ellipse(sx, 1296, 108 * (1 - 0.35 * k), 20 * (1 - 0.35 * k), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); };
-          if (sc.actor_role === 'both') { drawShadow(340, lift); drawShadow(750, 0); }
-          else if (!sc.actor_role || sc.actor_role === 'main') drawShadow(AP.x, lift);
-          else drawShadow(540, 0);
-        }
-        const pvx = (sc.actor_role === 'both') ? 540 : AP.x;
-        ctx.save();
-        ctx.translate(pvx, 1290); ctx.scale(isMain ? SX : 1, isMain ? SY : 1); ctx.translate(-pvx, -1290);
-        drawChibiCharacter(ctx, {
-          x: AP.x, y: AP.y + HOP.yo + Math.sin(t * 2.3) * 1.0, rot: (AP.rot || 0) + Math.sin(t * 1.35) * 0.012 + (isMain ? EM.e * 0.05 * EM.dir : 0), scale: 1.18 + Math.sin(t * 2.3) * 0.004, t, sway,
-          sceneIndex: i, sceneStart: Number(sc.start || 0), sceneEnd: Number(sc.end || (Number(sc.start || 0) + 4)),
-          prevCameraAngle: i > 0 ? (scenes[i - 1].camera_angle || 'medium_shot') : null,
-          cameraAngle: B.cameraAngle || 'medium_shot', cameraMove: sc.camera_move || 'none',
-          punchAt: P, shakeAt: P,
-          visualEffect: B.visualEffect || 'none', expression: B.expression || 'happy', pose: poseNow,
-          actorRole: sc.actor_role || 'main', activeSpeaker: sc.active_speaker || 'main',
-          npcCostume: sc.npc_costume || 'warga', npcExpression: B.npcExpression || 'happy', npcPose: B.npcPose || 'idle',
-          heldItem: B.heldItem || 'none', words: sc.words || [], focusActor: sc.focus_actor || 'auto', enterFrom: sc.enter_from || 'none',
-        });
-        ctx.restore();
-        ctx.restore();
+      ctx.save(); if (sc.shot === 'character') { ctx.translate(-55, -290); ctx.translate(540, 1290); ctx.scale(0.9, 0.9); ctx.translate(-540, -1290); } // geser+kecilkan ke zona aman Shorts
+      // bayangan di lantai: tetap di tanah, mengecil saat tubuh melompat -> karakter terasa menapak, tidak melayang
+      {
+        const lift = clamp(-(HOP.yo + (AP.y - 1090)) / 160, 0, 1.2), g = isMain ? 1 : 0;
+        const drawShadow = (sx, k) => { ctx.save(); ctx.globalAlpha = 0.30 * (1 - 0.55 * k); ctx.fillStyle = '#1B1426'; ctx.beginPath(); ctx.ellipse(sx, 1296, 108 * (1 - 0.35 * k), 20 * (1 - 0.35 * k), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); };
+        if (sc.actor_role === 'both') { drawShadow(340, lift); drawShadow(750, 0); }
+        else if (!sc.actor_role || sc.actor_role === 'main') drawShadow(AP.x, lift);
+        else drawShadow(540, 0);
+      }
+      const pvx = (sc.actor_role === 'both') ? 540 : AP.x;
+      ctx.save();
+      ctx.translate(pvx, 1290); ctx.scale(isMain ? SX : 1, isMain ? SY : 1); ctx.translate(-pvx, -1290);
+      if (STYLE === 'paper') { ctx.shadowColor = 'rgba(40,25,10,0.42)'; ctx.shadowOffsetX = 5; ctx.shadowOffsetY = 8; ctx.shadowBlur = 2; }
+      else if (STYLE === 'doodle') { ctx.shadowColor = 'rgba(30,30,60,0.22)'; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 5; ctx.shadowBlur = 0; }
+      drawChibiCharacter(ctx, {
+        x: AP.x, y: AP.y + HOP.yo + Math.sin(t * 2.3) * 1.0, rot: (AP.rot || 0) + Math.sin(t * 1.35) * 0.012 + (isMain ? EM.e * 0.05 * EM.dir : 0), scale: 1.18 + Math.sin(t * 2.3) * 0.004, t, sway,
+        sceneIndex: i, sceneStart: Number(sc.start || 0), sceneEnd: Number(sc.end || (Number(sc.start || 0) + 4)),
+        prevCameraAngle: i > 0 ? (scenes[i - 1].camera_angle || 'medium_shot') : null,
+        cameraAngle: B.cameraAngle || 'medium_shot', cameraMove: sc.camera_move || 'none',
+        punchAt: P, shakeAt: P,
+        visualEffect: B.visualEffect || 'none', expression: B.expression || 'happy', pose: poseNow,
+        actorRole: sc.actor_role || 'main', activeSpeaker: sc.active_speaker || 'main',
+        npcCostume: sc.npc_costume || 'warga', npcExpression: B.npcExpression || 'happy', npcPose: B.npcPose || 'idle',
+        heldItem: B.heldItem || 'none', words: sc.words || [], focusActor: sc.focus_actor || 'auto', enterFrom: sc.enter_from || 'none',
+      });
+      ctx.restore();
+      ctx.restore();
       }
       if (STYLE === 'pixel') pixelateWorld(ctx);
-
+      // selama kartu hook tampil, visual adegan 1 disembunyikan agar layar tidak menumpuk
       const hookOn = i === 0 && sc.hook_text && t < HOOK_DUR && sc.shot !== 'visual';
-      if (!hookOn) { if (sc.shot === 'visual') { /* hero digambar di UI */ } else if (sc.panel && sc.panel.type) drawPanel(ctx, sc, t); else drawSceneVisuals(ctx, sc, t); }
+      if (!hookOn) { if (sc.shot === 'visual') { /* hero digambar di lapisan UI (tanpa zoom dunia) */ } else if (sc.panel && sc.panel.type) drawPanel(ctx, sc, t); else drawSceneVisuals(ctx, sc, t); }
       if (!sc.shot && (!Array.isArray(sc.visuals) || sc.visuals.length === 0) && !(Array.isArray(sc.chat) && sc.chat.length) && !(sc.panel && sc.panel.type)) drawLegacyProp(ctx, sc, t);
       drawSceneTransition(ctx, sc.transition || 'cut', t, Number(sc.start || 0), W, H);
       ctx.restore();
 
-      // lapisan UI: kartu hook + highlight + subtitle + progress
+      // lapisan UI: kartu hook + subtitle + progress (tidak ikut diperbesar)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
-
-      // Layer 3: Foreground (bergerak 1.6x -> terasa paling dekat dengan kamera)
-      ctx.save();
-      ctx.translate(camX * 1.6, 0);
       drawForeground(ctx, sc, t);
-      ctx.restore();
-
       if (sc.shot === 'visual') drawHero(ctx, sc, t);
-      drawFocusHighlight(ctx, sc, t, SAFE_CX, sc.shot === 'visual' ? 780 : 960, sc.focus_highlight?.w || 320, sc.focus_highlight?.h || 320);
       drawFx(ctx, sc, t);
       drawCinematic(ctx, sc, t, dur, i);
       drawStylePost(ctx, t);
       if (i === 0) drawHookCard(ctx, sc, t);
       if (i > 0 && !hasHeadline(sc)) drawTimePill(ctx, sc, t, sc._timeLabel);
       if (hasHeadline(sc)) drawHeadline(ctx, sc, t, i === 0 && sc.shot !== 'visual');
-      if (i === TWIST_IDX) drawTwistStamp(ctx, sc, t);
+      if (i === TWIST_IDX && !hasHeadline(sc)) drawTwistStamp(ctx, sc, t);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       drawBigSubtitle(ctx, sc.words || [], t, W, 1275);
       drawShareCue(ctx, t, dur);
       if (STYLE === 'pixel') pixelateUI(ctx);
       drawProgressBar(ctx, t, dur, W, H);
+
+      // tanpa fade hitam di awal/akhir: video lebih enak di-loop
     }
 
     OP.script = script;
