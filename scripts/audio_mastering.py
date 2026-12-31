@@ -512,6 +512,16 @@ def finalize_shots(scenes: list) -> None:
     prev_look = None
     for idx, sc in enumerate(scenes):
         shot = sc.get("shot") or ""
+        # v12 jaring pengaman bila prompt Sutradara menyimpang: hook dengan objek utama harus visual,
+        # dan semua adegan ber-shot memakai latar sunburst (bukan kafe/kamar/mall yang tidak nyambung dengan topik).
+        if idx == 0 and shot == "character" and sc.get("hero"):
+            sc["shot"] = shot = "visual"
+            print("[audio_mastering] adegan 1: hook punya objek utama, diubah jadi shot visual.")
+        if shot in ("visual", "character") and sc.get("bg_mode") != "sunburst":
+            sc["bg_mode"] = "sunburst"
+            if not sc.get("bg_palette"):
+                sc["bg_palette"] = {"shock": "red", "panic": "red", "angry": "red", "sad": "night", "tense": "night",
+                                    "excited": "gold", "funny": "gold", "happy": "warm"}.get(str(sc.get("mood") or "").lower(), "cool")
         if shot == "visual":
             if not sc.get("hero"):
                 vis = [v for v in (sc.get("visuals") or []) if isinstance(v, dict) and v.get("icon")]
