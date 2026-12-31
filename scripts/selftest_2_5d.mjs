@@ -1,0 +1,12 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+const source = await readFile(resolve('renderer-2_5d/rig.js'), 'utf8');
+const rig = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+const ik = rig.solveTwoBoneIK({x:322,y:376},{x:400,y:500});
+assert(Number.isFinite(ik.shoulder) && Number.isFinite(ik.elbow), 'IK returned invalid angles');
+const pose = rig.interpolatePose([{at:0,pose:{armL:[0,10],bob:0}},{at:2,pose:{armL:[20,30],bob:4}}],1);
+assert(pose.armL[0]===10 && pose.armL[1]===20 && pose.bob===2, 'pose interpolation failed');
+const gait = rig.walkPose(1);
+assert(gait.legs==='walk' && gait.bob===0 && Number.isFinite(gait.phase), 'grounded gait failed');
+console.log('2.5D rig self-test passed');
