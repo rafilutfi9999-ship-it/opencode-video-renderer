@@ -1,4 +1,4 @@
-name: Render 2D Short Video
+name: Render 2.5D Hybrid Short Video
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       style:
-        description: 'Gaya visual (tall-tale)'
+        description: 'Gaya visual 2.5D Hybrid (tall-tale)'
         required: false
         default: 'tall-tale'
         type: string
@@ -81,7 +81,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   render:
-    name: Render 2D Short Video
+    name: Render 2.5D Hybrid Short Video
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -140,6 +140,8 @@ jobs:
           # ekstraksi aman: menolak path absolut, '..', dan symlink yang keluar dari direktori tujuan
           "$PY" scripts/workflow_utils.py install-skill faceless-shorts-skill.zip
           # Apply the versioned 2.5D pose rig to the installed Tall Tale renderer.
+          "$PY" scripts/apply_2_5d_redesign.py
+          # Idempotency check: applying the patch twice must not duplicate classes or imports.
           "$PY" scripts/apply_2_5d_redesign.py
           EXAMPLE="$HOME/.config/opencode/skills/faceless-shorts/styles/tall-tale/example"
           node --check "$EXAMPLE/src/core/toon.js"
