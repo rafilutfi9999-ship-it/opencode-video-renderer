@@ -141,6 +141,9 @@ jobs:
           "$PY" scripts/workflow_utils.py install-skill faceless-shorts-skill.zip
           # Apply the versioned 2.5D pose rig to the installed Tall Tale renderer.
           "$PY" scripts/apply_2_5d_redesign.py
+          EXAMPLE="$HOME/.config/opencode/skills/faceless-shorts/styles/tall-tale/example"
+          node --check "$EXAMPLE/src/core/toon.js"
+          node --check "$EXAMPLE/src/shots.js"
 
       - name: Normalisasi Naskah, Generate Audio ElevenLabs, & Inisialisasi Proyek
         env:
