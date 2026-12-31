@@ -381,6 +381,8 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 })
         fx = clean_key(sc.get("fx"), "")
         fx = fx if fx in ("shake", "burst", "sparkle") else ""
+        depth = clean_key(sc.get("depth"), "")
+        depth = depth if depth in ("flat", "drift", "orbit", "dolly") else ""
         cta = re.sub(r"[*_`#\[\]]", "", str(sc.get("cta") or "")).strip().upper()[:34]
         bg_mode = "sunburst" if clean_key(sc.get("bg_mode"), "") == "sunburst" else ""
         bg_palette = clean_key(sc.get("bg_palette"), "")
@@ -409,6 +411,7 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
                 "hero": hero,
                 "cta": cta,
                 "fx": fx,
+                "depth": depth,
                 "bg_mode": bg_mode,
                 "bg_palette": bg_palette,
                 "voice_text": voice_text,
@@ -517,6 +520,9 @@ def finalize_shots(scenes: list) -> None:
         if idx == 0 and shot == "character" and sc.get("hero"):
             sc["shot"] = shot = "visual"
             print("[audio_mastering] adegan 1: hook punya objek utama, diubah jadi shot visual.")
+        if not sc.get("depth"):  # v13: variasi kedalaman 2.5D bila Sutradara tidak memilih
+            stage = str(sc.get("stage") or "").upper()
+            sc["depth"] = "dolly" if stage in ("HOOK", "TWIST") else ("orbit" if stage == "KLIMAKS" else "drift")
         if shot in ("visual", "character") and sc.get("bg_mode") != "sunburst":
             sc["bg_mode"] = "sunburst"
             if not sc.get("bg_palette"):
