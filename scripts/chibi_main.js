@@ -523,14 +523,70 @@ function heroList(sc) {
   if (!h.length && Array.isArray(sc.visuals)) h = sc.visuals.filter((v) => v && v.icon).slice(0, 1);
   return h.slice(0, 2);
 }
+// ===== v13: kedalaman 2.5D (parallax berlapis + objek tebal + panggung) =====
+const DEPTH_MODES = { flat: { amp: 0, tilt: 0, near: 0, zoom: 0 }, drift: { amp: 26, tilt: 0.22, near: 5, zoom: 0 }, orbit: { amp: 60, tilt: 0.5, near: 8, zoom: 0 }, dolly: { amp: 14, tilt: 0.15, near: 6, zoom: 0.07 } };
+const depthCfg = (sc) => DEPTH_MODES[sc.depth] || DEPTH_MODES.drift;
+const DSHAPES = (() => {
+  const r = (n) => { let t = (n * 2654435761 + 0x6D2B79F5) | 0; t = Math.imul(t ^ (t >>> 15), 1 | t); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const out = [];
+  for (let k = 0; k < 26; k += 1) {
+    const near = k % 3 === 0; // 1/3 bentuk dekat kamera (besar, lembut, bergerak cepat), sisanya jauh (kecil, tajam, lambat)
+    out.push({ k: out.length, near, z: near ? 1.5 + r(k * 5 + 1) * 0.7 : 0.35 + r(k * 5 + 1) * 0.5,
+      x: near ? (r(k * 5 + 2) < 0.5 ? -40 + r(k * 5 + 3) * 200 : 840 + r(k * 5 + 3) * 220) : r(k * 5 + 2) * 1080,
+      y: near ? 520 + r(k * 5 + 4) * 700 : 380 + r(k * 5 + 4) * 900,
+      sz: near ? 70 + r(k * 5 + 5) * 110 : 14 + r(k * 5 + 5) * 26, type: Math.floor(r(k * 5 + 6) * 4), ph: r(k * 5 + 7) * 6.28, sp: 0.4 + r(k * 5 + 8) });
+  }
+  let ni = 0; out.forEach((q) => { if (q.near) { q.k = ni; ni += 1; } });
+  return out;
+})();
+function drawDepthShapes(ctx, sc, t, px, layer) {
+  if (sc.bg_mode !== 'sunburst') return;
+  const cfg = depthCfg(sc); if (!cfg.amp && !cfg.zoom) return;
+  const rise = sc.depth === 'dolly' ? 1.6 : 1;
+  DSHAPES.forEach((q) => {
+    if ((layer === 'near') !== q.near) return;
+    if (q.near && q.k >= cfg.near) return;
+    const wob = Math.sin(t * q.sp + q.ph);
+    const x = q.x + px * (q.near ? q.z : q.z - 1) + wob * (q.near ? 22 : 10);
+    const y = ((q.y - t * q.sp * 14 * q.z * rise) % 900 + 900) % 900 + (q.near ? 380 : 330);
+    const a = q.near ? 0.20 : 0.34;
+    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = q.near ? 10 : 5; ctx.lineCap = 'round';
+    if (q.near) { const g = ctx.createRadialGradient(x, y, 0, x, y, q.sz); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.7, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.globalAlpha = 0.34; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, q.sz, 0, Math.PI * 2); ctx.fill(); }
+    else {
+      ctx.translate(x, y); ctx.rotate(t * 0.3 * (q.k % 2 ? 1 : -1) + q.ph);
+      if (q.type === 0) { ctx.beginPath(); ctx.arc(0, 0, q.sz * 0.5, 0, Math.PI * 2); ctx.stroke(); }
+      else if (q.type === 1) { ctx.beginPath(); ctx.arc(0, 0, q.sz * 0.3, 0, Math.PI * 2); ctx.fill(); }
+      else if (q.type === 2) { ctx.beginPath(); ctx.moveTo(-q.sz * 0.5, 0); ctx.lineTo(q.sz * 0.5, 0); ctx.moveTo(0, -q.sz * 0.5); ctx.lineTo(0, q.sz * 0.5); ctx.stroke(); }
+      else { ctx.beginPath(); ctx.moveTo(0, -q.sz * 0.5); ctx.lineTo(q.sz * 0.45, q.sz * 0.4); ctx.lineTo(-q.sz * 0.45, q.sz * 0.4); ctx.closePath(); ctx.stroke(); }
+    }
+    ctx.restore();
+  });
+}
+// panggung bundar 3D di bawah karakter: lantai + tebal pinggir, supaya karakter terasa berdiri, bukan melayang
+function drawStageDisc(ctx, cx, cy) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(27,20,38,0.30)'; ctx.beginPath(); ctx.ellipse(cx, cy + 22, 340, 64, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.34)'; ctx.beginPath(); ctx.ellipse(cx, cy, 340, 64, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.stroke();
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(27,20,38,0.28)'; ctx.beginPath(); ctx.ellipse(cx, cy, 250, 44, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+const EMOJI_DARK = {};
+function emojiDark(hex) {
+  if (EMOJI_DARK[hex]) return EMOJI_DARK[hex];
+  const src = emojiSticker(hex), c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#1B1426'; x.fillRect(0, 0, c.width, c.height);
+  return (EMOJI_DARK[hex] = c);
+}
+
 function drawHero(ctx, sc, t) {
   const list = heroList(sc), n = list.length, st = Number(sc.start || 0), en = Number(sc.end || st + 4);
-  const slow = 1 + 0.05 * clamp((t - st) / Math.max(0.5, en - st));
+  const cfgD = depthCfg(sc), px = sc._px || 0, slow = 1 + (0.05 + cfgD.zoom) * clamp((t - st) / Math.max(0.5, en - st));
   list.forEach((h, k) => {
     const ts = h.word ? wordStart(sc, h.word) : -1;
     const t0 = k === 0 ? st + 0.05 : (ts >= 0 ? ts : st + 0.6);
     const d = t - t0; if (d < 0) return;
-    const p = clamp(d / 0.35), size = n === 1 ? 500 : 370, x = n === 1 ? SAFE_CX : (k === 0 ? 270 : 690), y = 780;
+    const p = clamp(d / 0.35), size = n === 1 ? 500 : 370, x = (n === 1 ? SAFE_CX : (k === 0 ? 270 : 690)) + px, y = 780;
     const pd = ts >= 0 ? t - ts : -1, punch = pd >= 0 && pd < 0.3 ? 0.14 * (1 - pd / 0.3) : 0;
     const shake = sc.fx === 'shake';
     const dx = shake ? Math.sin(t * 40) * 7 : 0, dy = Math.sin(t * 2.2 + k) * 10 + (shake ? Math.cos(t * 37) * 5 : 0), rot = Math.sin(t * 1.3 + k) * 0.03 + (shake ? Math.sin(t * 33) * 0.03 : 0);
@@ -540,7 +596,10 @@ function drawHero(ctx, sc, t) {
     const anim = ['spin', 'wobble', 'pulse'].includes(h.anim) ? h.anim : 'pop';
     if (emojiReady(h)) {
       const st2 = emojiSticker(h.emoji_hex), c1 = 1.70158, e = 1 + (c1 + 1) * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2), dsz = sz * 1.2 * Math.max(0.05, e);
-      ctx.save(); ctx.globalAlpha = Math.min(1, p * 3); ctx.translate(x + dx, y + dy); ctx.rotate(rot); ctx.drawImage(st2, -dsz / 2, -dsz / 2, dsz, dsz); ctx.restore();
+      const ang = Math.sin(t * 1.1 + k * 1.7) * cfgD.tilt;
+      ctx.save(); ctx.globalAlpha = Math.min(1, p * 3); ctx.translate(x + dx, y + dy); ctx.rotate(rot); ctx.transform(Math.cos(ang), Math.sin(ang) * 0.09, 0, 1, 0, 0);
+      if (cfgD.amp || cfgD.zoom) { const dk = emojiDark(h.emoji_hex); for (let e = 9; e >= 1; e -= 1) ctx.drawImage(dk, -dsz / 2 - Math.sin(ang) * e * 2.4, -dsz / 2 + e * 2.6, dsz, dsz); }
+      ctx.drawImage(st2, -dsz / 2, -dsz / 2, dsz, dsz); ctx.restore();
     } else drawIconAnim(ctx, h.icon, x + dx, y + dy, sz, anim, t, p, { rot });
     const cap = String(h.caption || '').toUpperCase().slice(0, 20);
     if (cap) {
@@ -809,7 +868,7 @@ function drawLegacyProp(ctx, scene, t) {
       c.filter = 'none'; return (FGC[out] = cvf);
     }
     function drawForeground(c, sc, t) { // benda besar & buram di tepi layar, DI DEPAN karakter (tidak menutupi wajah)
-      if (!DEPTH_ON) return;
+      if (!DEPTH_ON || sc.bg_mode === 'sunburst') return;
       const th = sc.backdrop_theme || 'day_city', out = OUTDOOR[th] ? 1 : 0, sw = Math.sin(t * 0.8) * 0.03;
       c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
       const L = fgLayer(out); c.imageSmoothingEnabled = true;
@@ -838,6 +897,7 @@ function drawLegacyProp(ctx, scene, t) {
     }
     const sceneAt = (t) => { let i = scenes.length - 1; while (i > 0 && Number(scenes[i].start) > t) i--; return i; };
 
+    let PXC = 0;
     function draw(t) {
       t = clamp(t, 0, dur - 1e-4);
       const i = sceneAt(t), sc = scenes[i];
@@ -855,13 +915,15 @@ function drawLegacyProp(ctx, scene, t) {
         const gi = scenes.findIndex((x) => Number(x.start) === st0); const push = (dramatic || gi % 2 === 0) ? 0.002 + 0.04 * easeIO(pr) : 0.042 - 0.04 * easeIO(pr); // genap/dramatis: dorong masuk; ganjil: tarik pelan
         const em = (!sc.panel || !sc.panel.type) ? emphasisAt(sc, t).e : 0;
         const shakeAmp = (B.expression === 'panic' || B.expression === 'shock') ? 3 + 5 * em : 0;
-        const zk = 1.12 + push + em * 0.022;
-        const gx = Math.sin(t * 0.9) * 3 + Math.sin(t * 31) * shakeAmp, gy = Math.cos(t * 1.1) * 2 + Math.cos(t * 27) * shakeAmp;
+        const cfgD = depthCfg(sc), isSB = sc.bg_mode === 'sunburst', zoomD = isSB ? cfgD.zoom * easeIO(pr) : 0;
+        PXC = isSB ? Math.sin(t * 0.5 + i * 1.3) * cfgD.amp : 0; sc._px = PXC;
+        const zk = 1.12 + push + em * 0.022 + zoomD;
+        const gx = (isSB ? PXC * 0.0 : 0) + Math.sin(t * 0.9) * 3 + Math.sin(t * 31) * shakeAmp, gy = Math.cos(t * 1.1) * 2 + Math.cos(t * 27) * shakeAmp;
         ctx.translate(540 + gx, gy); ctx.rotate(Math.sin(t * 0.7) * 0.0035); ctx.scale(zk, zk); ctx.translate(-540, 0);
       }
       ctx.save();
       if (sc._flip) { ctx.translate(540, 0); ctx.scale(-1, 1); ctx.translate(-540, 0); }
-      if (sc.bg_mode === 'sunburst') drawSunburst(ctx, sc, t); else drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
+      if (sc.bg_mode === 'sunburst') { ctx.save(); ctx.translate(PXC * 0.3, 0); drawSunburst(ctx, sc, t); ctx.restore(); drawDepthShapes(ctx, sc, t, PXC, 'far'); } else drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
       ctx.restore();
       if (sc.bg_mode !== 'sunburst') drawDepthBack(ctx, sc);
       if (STYLE === 'doodle') {
@@ -889,6 +951,7 @@ function drawLegacyProp(ctx, scene, t) {
       }
       if (sc.shot !== 'visual') {
       ctx.save(); if (sc.shot === 'character') { ctx.translate(-55, -290); ctx.translate(540, 1290); ctx.scale(0.9, 0.9); ctx.translate(-540, -1290); } // geser+kecilkan ke zona aman Shorts
+      if (sc.shot === 'character' && sc.bg_mode === 'sunburst') { ctx.translate(PXC, 0); drawStageDisc(ctx, AP.x, 1304); }
       // bayangan di lantai: tetap di tanah, mengecil saat tubuh melompat -> karakter terasa menapak, tidak melayang
       {
         const lift = clamp(-(HOP.yo + (AP.y - 1090)) / 160, 0, 1.2), g = isMain ? 1 : 0;
@@ -928,6 +991,7 @@ function drawLegacyProp(ctx, scene, t) {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
       drawForeground(ctx, sc, t);
       if (sc.shot === 'visual') drawHero(ctx, sc, t);
+      drawDepthShapes(ctx, sc, t, PXC, 'near');
       drawFx(ctx, sc, t);
       drawCinematic(ctx, sc, t, dur, i);
       drawStylePost(ctx, t);
