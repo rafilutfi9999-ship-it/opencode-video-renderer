@@ -478,6 +478,7 @@ def lock_script_timings(proj_dir: Path):
             "shot": src_sc.get("shot") or tl.get("shot", ""),
             "hero": tl.get("hero") or src_sc.get("hero") or [],  # v12: utamakan hero yang sudah dinormalisasi (punya emoji_hex)
             "fx": src_sc.get("fx") or tl.get("fx", ""),
+            "depth": tl.get("depth") or src_sc.get("depth") or "",
             "cta": src_sc.get("cta") or tl.get("cta", ""),
             "bg_mode": src_sc.get("bg_mode") or tl.get("bg_mode", ""),
             "bg_palette": src_sc.get("bg_palette") or tl.get("bg_palette", ""),
@@ -876,15 +877,13 @@ def notify_webhook(tg_response_path: str):
             "--connect-timeout",
             "15",
             "--max-time",
-            "180",
+            "110",
             "--http1.1",
             "-w",
             "\n%{http_code}",
             "-X",
             "POST",
             webhook_url,
-            "-H",
-            "Expect:",
             "-H",
             "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         ] + (["-H", f"X-Webhook-Token: {os.environ['N8N_WEBHOOK_TOKEN'].strip()}"] if os.environ.get("N8N_WEBHOOK_TOKEN", "").strip() else []) + [
@@ -906,7 +905,7 @@ def notify_webhook(tg_response_path: str):
             f"script={script_payload}",
         ]
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=200)
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=130)
         except subprocess.TimeoutExpired:
             # v12: berkas sudah terkirim tapi n8n belum menjawab. Jangan kirim ulang (bisa mengunggah video ganda ke YouTube).
             print(f"Percobaan {attempt} timeout; webhook kemungkinan sudah menerima video. Tidak dikirim ulang agar tidak ganda. Cek n8n Executions dan YouTube Studio.")
