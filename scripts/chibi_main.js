@@ -523,8 +523,34 @@ function heroList(sc) {
   if (!h.length && Array.isArray(sc.visuals)) h = sc.visuals.filter((v) => v && v.icon).slice(0, 1);
   return h.slice(0, 2);
 }
+// ===== v14: latar ruangan menyatu dengan karakter =====
+// Karakter di shot "character" dinaikkan 290 px agar di atas subtitle. Latar ikut dinaikkan sehingga LANTAI-nya bertemu kaki karakter
+// (sebelumnya karakter melayang di depan dinding). Celah di bawah diisi warna lantai yang diambil dari latar itu sendiri.
+const BG_SHIFT = 385; // kaki karakter berdiri DI DALAM lantai (karakter 35 px lebih turun dari sebelumnya, masih di atas subtitle)
+function drawRoomBackdrop(ctx, sc, t) {
+  const th = sc.backdrop_theme || 'day_city';
+  if (sc.shot !== 'character') { drawCartoonBackdrop(ctx, W, H, t, th); return; }
+  ctx.save(); ctx.translate(0, -BG_SHIFT);
+  drawCartoonBackdrop(ctx, W, H, t, th);
+  ctx.restore();
+  // isi celah bawah dengan warna lantai (sampel 3 titik tepat di atas tepi bawah latar yang sudah digeser)
+  const m = ctx.getTransform(), yy = H - BG_SHIFT - 4; let r = 0, g = 0, b = 0, n = 0;
+  [140, 540, 940].forEach((xx) => {
+    const px = Math.round(m.a * xx + m.c * yy + m.e), py = Math.round(m.b * xx + m.d * yy + m.f);
+    if (px < 0 || py < 0 || px >= W || py >= H) return;
+    const d = ctx.getImageData(px, py, 1, 1).data; r += d[0]; g += d[1]; b += d[2]; n += 1;
+  });
+  if (!n) { r = 90; g = 70; b = 70; n = 1; }
+  r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+  const gr = ctx.createLinearGradient(0, H - BG_SHIFT - 2, 0, H + 200);
+  gr.addColorStop(0, `rgb(${r},${g},${b})`); gr.addColorStop(1, `rgb(${Math.round(r * 0.78)},${Math.round(g * 0.78)},${Math.round(b * 0.78)})`);
+  ctx.fillStyle = gr; ctx.fillRect(-300, H - BG_SHIFT - 2, W + 600, BG_SHIFT + 600);
+}
+// pencahayaan menyatu: karakter digambar ke kanvas terpisah, lalu diberi gradasi cahaya (atas hangat, bawah teduh) dan ditempel
+const CHC = document.createElement('canvas'); CHC.width = W; CHC.height = H; const CHX = CHC.getContext('2d');
+
 // ===== v13: kedalaman 2.5D (parallax berlapis + objek tebal + panggung) =====
-const DEPTH_MODES = { flat: { amp: 0, tilt: 0, near: 0, zoom: 0 }, drift: { amp: 26, tilt: 0.22, near: 5, zoom: 0 }, orbit: { amp: 60, tilt: 0.5, near: 8, zoom: 0 }, dolly: { amp: 14, tilt: 0.15, near: 6, zoom: 0.07 } };
+const DEPTH_MODES = { flat: { amp: 0, tilt: 0, near: 0, zoom: 0 }, drift: { amp: 26, tilt: 0.22, near: 5, zoom: 0 }, orbit: { amp: 40, tilt: 0.5, near: 8, zoom: 0 }, dolly: { amp: 14, tilt: 0.15, near: 6, zoom: 0.07 } };
 const depthCfg = (sc) => DEPTH_MODES[sc.depth] || DEPTH_MODES.drift;
 const DSHAPES = (() => {
   const r = (n) => { let t = (n * 2654435761 + 0x6D2B79F5) | 0; t = Math.imul(t ^ (t >>> 15), 1 | t); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -540,12 +566,13 @@ const DSHAPES = (() => {
   return out;
 })();
 function drawDepthShapes(ctx, sc, t, px, layer) {
-  if (sc.bg_mode !== 'sunburst') return;
+  const sbm = sc.bg_mode === 'sunburst';
   const cfg = depthCfg(sc); if (!cfg.amp && !cfg.zoom) return;
+  if (!sbm && layer !== 'near') return;
   const rise = sc.depth === 'dolly' ? 1.6 : 1;
   DSHAPES.forEach((q) => {
     if ((layer === 'near') !== q.near) return;
-    if (q.near && q.k >= cfg.near) return;
+    if (q.near && q.k >= (sbm ? cfg.near : Math.min(3, cfg.near))) return;
     const wob = Math.sin(t * q.sp + q.ph);
     const x = q.x + px * (q.near ? q.z : q.z - 1) + wob * (q.near ? 22 : 10);
     const y = ((q.y - t * q.sp * 14 * q.z * rise) % 900 + 900) % 900 + (q.near ? 380 : 330);
@@ -872,7 +899,7 @@ function drawLegacyProp(ctx, scene, t) {
       const th = sc.backdrop_theme || 'day_city', out = OUTDOOR[th] ? 1 : 0, sw = Math.sin(t * 0.8) * 0.03;
       c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
       const L = fgLayer(out); c.imageSmoothingEnabled = true;
-      c.translate(0, H); c.rotate(sw); c.translate(0, -H); c.drawImage(L, 0, H - 960, 640, 960); // daun besar kiri-bawah, goyang pelan
+      // (daun besar kiri-bawah dihapus: terlihat seperti stiker tempelan)
       c.setTransform(1, 0, 0, 1, 0, 0);
       const pg = c.createLinearGradient(W - 90, 0, W, 0); pg.addColorStop(0, 'rgba(26,16,40,0)'); pg.addColorStop(1, 'rgba(26,16,40,0.55)'); c.fillStyle = pg; c.fillRect(W - 90, 0, 90, H);
       const bx = W - 120 + Math.sin(t * 0.5) * 8; const rg = c.createRadialGradient(bx, 140, 0, bx, 140, 130); // bokeh lampu dekat kamera (gradien sudah lembut)
@@ -915,15 +942,15 @@ function drawLegacyProp(ctx, scene, t) {
         const gi = scenes.findIndex((x) => Number(x.start) === st0); const push = (dramatic || gi % 2 === 0) ? 0.002 + 0.04 * easeIO(pr) : 0.042 - 0.04 * easeIO(pr); // genap/dramatis: dorong masuk; ganjil: tarik pelan
         const em = (!sc.panel || !sc.panel.type) ? emphasisAt(sc, t).e : 0;
         const shakeAmp = (B.expression === 'panic' || B.expression === 'shock') ? 3 + 5 * em : 0;
-        const cfgD = depthCfg(sc), isSB = sc.bg_mode === 'sunburst', zoomD = isSB ? cfgD.zoom * easeIO(pr) : 0;
-        PXC = isSB ? Math.sin(t * 0.5 + i * 1.3) * cfgD.amp : 0; sc._px = PXC;
+        const cfgD = depthCfg(sc), isSB = sc.bg_mode === 'sunburst', zoomD = cfgD.zoom * easeIO(pr);
+        PXC = Math.sin(t * 0.5 + i * 1.3) * cfgD.amp * (isSB ? 1 : 0.5); sc._px = PXC;
         const zk = 1.12 + push + em * 0.022 + zoomD;
         const gx = (isSB ? PXC * 0.0 : 0) + Math.sin(t * 0.9) * 3 + Math.sin(t * 31) * shakeAmp, gy = Math.cos(t * 1.1) * 2 + Math.cos(t * 27) * shakeAmp;
         ctx.translate(540 + gx, gy); ctx.rotate(Math.sin(t * 0.7) * 0.0035); ctx.scale(zk, zk); ctx.translate(-540, 0);
       }
       ctx.save();
       if (sc._flip) { ctx.translate(540, 0); ctx.scale(-1, 1); ctx.translate(-540, 0); }
-      if (sc.bg_mode === 'sunburst') { ctx.save(); ctx.translate(PXC * 0.3, 0); drawSunburst(ctx, sc, t); ctx.restore(); drawDepthShapes(ctx, sc, t, PXC, 'far'); } else drawCartoonBackdrop(ctx, W, H, t, sc.backdrop_theme || 'day_city');
+      if (sc.bg_mode === 'sunburst') { ctx.save(); ctx.translate(PXC * 0.3, 0); drawSunburst(ctx, sc, t); ctx.restore(); drawDepthShapes(ctx, sc, t, PXC, 'far'); } else { ctx.save(); ctx.translate(PXC * 0.3, 0); drawRoomBackdrop(ctx, sc, t); ctx.restore(); }
       ctx.restore();
       if (sc.bg_mode !== 'sunburst') drawDepthBack(ctx, sc);
       if (STYLE === 'doodle') {
@@ -950,12 +977,12 @@ function drawLegacyProp(ctx, scene, t) {
         poseNow = (ex === 'shock' || ex === 'panic') ? 'hands_up' : ex === 'confused' ? 'shrug' : (ex === 'angry' || ex === 'smug' || ex === 'happy') ? 'point' : 'idle';
       }
       if (sc.shot !== 'visual') {
-      ctx.save(); if (sc.shot === 'character') { ctx.translate(-55, -290); ctx.translate(540, 1290); ctx.scale(0.9, 0.9); ctx.translate(-540, -1290); } // geser+kecilkan ke zona aman Shorts
-      if (sc.shot === 'character' && sc.bg_mode === 'sunburst') { ctx.translate(PXC, 0); drawStageDisc(ctx, AP.x, 1304); }
+      ctx.save(); if (sc.shot === 'character') { ctx.translate(-55, sc.bg_mode === 'sunburst' ? -320 : -255); ctx.translate(540, 1290); ctx.scale(0.9, 0.9); ctx.translate(-540, -1290); } // geser+kecilkan ke zona aman Shorts
+      if (sc.shot !== 'visual') { ctx.translate(PXC, 0); if (sc.shot === 'character' && sc.bg_mode === 'sunburst') drawStageDisc(ctx, AP.x, 1304); }
       // bayangan di lantai: tetap di tanah, mengecil saat tubuh melompat -> karakter terasa menapak, tidak melayang
       {
         const lift = clamp(-(HOP.yo + (AP.y - 1090)) / 160, 0, 1.2), g = isMain ? 1 : 0;
-        const drawShadow = (sx, k) => { ctx.save(); ctx.globalAlpha = 0.30 * (1 - 0.55 * k); ctx.fillStyle = '#1B1426'; ctx.beginPath(); ctx.ellipse(sx, 1296, 108 * (1 - 0.35 * k), 20 * (1 - 0.35 * k), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); };
+        const drawShadow = (sx, k) => { ctx.save(); { const og = ctx.createRadialGradient(sx, 1300, 10, sx, 1300, 250); og.addColorStop(0, `rgba(27,20,38,${0.30 * (1 - 0.5 * k)})`); og.addColorStop(1, 'rgba(27,20,38,0)'); ctx.save(); ctx.translate(sx, 1300); ctx.scale(1, 0.2); ctx.translate(-sx, -1300); ctx.fillStyle = og; ctx.beginPath(); ctx.arc(sx, 1300, 250, 0, Math.PI * 2); ctx.fill(); ctx.restore(); } ctx.globalAlpha = 0.30 * (1 - 0.55 * k); ctx.fillStyle = '#1B1426'; ctx.beginPath(); ctx.ellipse(sx, 1296, 108 * (1 - 0.35 * k), 20 * (1 - 0.35 * k), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); };
         if (sc.actor_role === 'both') { drawShadow(340, lift); drawShadow(750, 0); }
         else if (!sc.actor_role || sc.actor_role === 'main') drawShadow(AP.x, lift);
         else drawShadow(540, 0);
@@ -965,7 +992,9 @@ function drawLegacyProp(ctx, scene, t) {
       ctx.translate(pvx, 1290); ctx.scale(isMain ? SX : 1, isMain ? SY : 1); ctx.translate(-pvx, -1290);
       if (STYLE === 'paper') { ctx.shadowColor = 'rgba(40,25,10,0.42)'; ctx.shadowOffsetX = 5; ctx.shadowOffsetY = 8; ctx.shadowBlur = 2; }
       else if (STYLE === 'doodle') { ctx.shadowColor = 'rgba(30,30,60,0.22)'; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 5; ctx.shadowBlur = 0; }
-      drawChibiCharacter(ctx, {
+      CHX.save(); CHX.setTransform(1, 0, 0, 1, 0, 0); CHX.globalCompositeOperation = 'source-over'; CHX.globalAlpha = 1; CHX.clearRect(0, 0, W, H); CHX.restore();
+      CHX.setTransform(ctx.getTransform());
+      drawChibiCharacter(CHX, {
         x: AP.x, y: AP.y + HOP.yo + Math.sin(t * 2.3) * 1.0, rot: (AP.rot || 0) + Math.sin(t * 1.35) * 0.012 + (isMain ? EM.e * 0.05 * EM.dir : 0), scale: 1.18 + Math.sin(t * 2.3) * 0.004, t, sway,
         sceneIndex: i, sceneStart: Number(sc.start || 0), sceneEnd: Number(sc.end || (Number(sc.start || 0) + 4)),
         prevCameraAngle: i > 0 ? (scenes[i - 1].camera_angle || 'medium_shot') : null,
@@ -976,6 +1005,14 @@ function drawLegacyProp(ctx, scene, t) {
         npcCostume: sc.npc_costume || 'warga', npcExpression: B.npcExpression || 'happy', npcPose: B.npcPose || 'idle',
         heldItem: B.heldItem || 'none', words: sc.words || [], focusActor: sc.focus_actor || 'auto', enterFrom: sc.enter_from || 'none',
       });
+      {
+        // gradasi cahaya di badan karakter: atas hangat, bawah teduh (menyatu dengan lantai), lalu tempel ke adegan
+        CHX.save(); CHX.setTransform(1, 0, 0, 1, 0, 0); CHX.globalCompositeOperation = 'source-atop';
+        const lg = CHX.createLinearGradient(0, 560, 0, 1640);
+        lg.addColorStop(0, 'rgba(255,238,200,0.10)'); lg.addColorStop(0.55, 'rgba(255,255,255,0)'); lg.addColorStop(1, 'rgba(40,28,70,0.20)');
+        CHX.fillStyle = lg; CHX.fillRect(0, 0, W, H); CHX.restore();
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(CHC, 0, 0); ctx.restore();
+      }
       ctx.restore();
       ctx.restore();
       }
