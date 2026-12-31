@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import os, sys
-skill=Path(os.environ.get("SKILL_DIR",Path.home()/".config/opencode/skills/faceless-shorts"))
-base=skill/"styles/tall-tale/example"
-toon_path,shots_path=base/"src/core/toon.js",base/"src/shots.js"
-if not all(p.is_file() for p in (toon_path,shots_path,base/"src/core/rig.js")):
- sys.exit("2.5D patch failed: Tall Tale source files missing")
+skill=Path(os.environ.get("SKILL_DIR",Path.home()/".config/opencode/skills/faceless-shorts")).resolve()
+# ZIP versions differ in their top-level folder layout; locate the actual example.
+matches=[]
+for toon_candidate in skill.rglob("toon.js"):
+    candidate_base=toon_candidate.parent.parent.parent
+    candidate_shots=candidate_base/"src/shots.js"
+    candidate_rig=candidate_base/"src/core/rig.js"
+    if candidate_shots.is_file() and candidate_rig.is_file() and "tall-tale" in candidate_base.parts:
+        matches.append((candidate_base,toon_candidate,candidate_shots))
+if not matches:
+    sys.exit(f"2.5D patch failed: cannot locate Tall Tale toon.js + shots.js + rig.js under {skill}")
+base,toon_path,shots_path=matches[0]
 toon,shots=toon_path.read_text(),shots_path.read_text()
 old="  leg(bx - 42, -1); leg(bx + 42, 1);"
 new="  if (!S.riggedLayers) { leg(bx - 42, -1); leg(bx + 42, 1); }"
@@ -90,4 +97,7 @@ shots=shots.replace("const person = (k, opts) => new Toon(","const person = (k, 
 if "const person = (k, opts) => new RiggedToon(" not in shots: sys.exit("2.5D patch failed: cast factory anchor changed")
 if "import { RiggedToon, PROPS }" not in shots and "PROPS" in shots: sys.exit("2.5D patch failed: PROPS import missing")
 toon_path.write_text(toon);shots_path.write_text(shots)
-print("2.5D articulated limb rig installed.")
+import subprocess
+subprocess.run(["node", "--check", str(toon_path)], check=True)
+subprocess.run(["node", "--check", str(shots_path)], check=True)
+print(f"2.5D articulated limb rig installed: {base}")
