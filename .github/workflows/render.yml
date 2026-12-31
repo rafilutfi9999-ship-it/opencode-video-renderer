@@ -77,6 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/selftest_pipeline.py
+          node scripts/selftest_2_5d.mjs
 
   # ---------------------------------------------------------------------------
   render:
@@ -138,6 +139,8 @@ jobs:
           [ -s faceless-shorts-skill.zip ] || { echo "ERROR: faceless-shorts-skill.zip tidak ada di repo"; exit 1; }
           # ekstraksi aman: menolak path absolut, '..', dan symlink yang keluar dari direktori tujuan
           "$PY" scripts/workflow_utils.py install-skill faceless-shorts-skill.zip
+          # Apply the versioned 2.5D pose rig to the installed Tall Tale renderer.
+          "$PY" scripts/apply_2_5d_redesign.py
 
       - name: Normalisasi Naskah, Generate Audio ElevenLabs, & Inisialisasi Proyek
         env:
