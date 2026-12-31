@@ -2,17 +2,19 @@
 from pathlib import Path
 import os, sys
 skill=Path(os.environ.get("SKILL_DIR",Path.home()/".config/opencode/skills/faceless-shorts")).resolve()
-# ZIP versions differ in their top-level folder layout; locate the actual example.
+# Find renderer by paired module layout; ZIP releases use different folder names.
 matches=[]
 for toon_candidate in skill.rglob("toon.js"):
-    candidate_base=toon_candidate.parent.parent.parent
-    candidate_shots=candidate_base/"src/shots.js"
-    candidate_rig=candidate_base/"src/core/rig.js"
-    if candidate_shots.is_file() and candidate_rig.is_file() and "tall-tale" in candidate_base.parts:
-        matches.append((candidate_base,toon_candidate,candidate_shots))
+    src_dir=toon_candidate.parent.parent
+    candidate_shots=src_dir/"shots.js"
+    if candidate_shots.is_file() and src_dir.name=="src":
+        matches.append((src_dir.parent,toon_candidate,candidate_shots))
 if not matches:
-    sys.exit(f"2.5D patch failed: cannot locate Tall Tale toon.js + shots.js + rig.js under {skill}")
+    found=[str(p.relative_to(skill)) for p in skill.rglob("toon.js")]
+    sys.exit(f"2.5D patch failed: no src/core/toon.js with sibling src/shots.js under {skill}; candidates={found[:20]}")
 base,toon_path,shots_path=matches[0]
+if len(matches)>1:
+    print(f"Multiple renderer candidates found; using {base}")
 toon,shots=toon_path.read_text(),shots_path.read_text()
 old="  leg(bx - 42, -1); leg(bx + 42, 1);"
 new="  if (!S.riggedLayers) { leg(bx - 42, -1); leg(bx + 42, 1); }"
