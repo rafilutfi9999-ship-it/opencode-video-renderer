@@ -14,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import audio_mastering as am  # noqa: E402
 import workflow_utils as wu  # noqa: E402
+import patch_tall_tale as pt  # noqa: E402
 
 FAILED = []
 
@@ -154,6 +155,24 @@ def test_audio_chain():
         check("BGM masih ada setelah ensure-voice-mix", m is not None and float(m.group(1)) > -60.0, r.stderr[-200:])
 
 
+
+def test_renderer_entrypoint():
+    print("native 2.5D renderer entrypoint")
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        proj = root / "project"
+        (proj / "src").mkdir(parents=True)
+        original = "/* native Tall Tale 2.5D entrypoint */\\n"
+        (proj / "src" / "main.js").write_text(original, encoding="utf-8")
+        legacy = root / "chibi_main.js"
+        legacy.write_text("/* legacy flat 2D renderer */\\n", encoding="utf-8")
+        pt.install_chibi_main(proj, legacy)
+        check("legacy chibi_main.js tidak menimpa entrypoint native", (proj / "src" / "main.js").read_text(encoding="utf-8") == original)
+        pt.write_director_note(proj)
+        note = (proj / "VISUAL_DIRECTOR_NOTE.md").read_text(encoding="utf-8")
+        check("director note mengunci target 2.5D Hybrid", "2.5D HYBRID" in note and "Three.js" in note)
+        check("director note melarang Canvas 2D penuh", "bukan Canvas 2D penuh" in note)
+
 def test_animal_hero():
     print("hero animal (hewan bergerak)")
     check("alias Indonesia -> kunci", am.clean_animal("Kepiting") == "crab" and am.clean_animal("burung hantu") == "owl" and am.clean_animal("ikan buntal") == "puffer")
@@ -177,7 +196,7 @@ def test_animal_hero():
 
 
 def main():
-    for t in (test_repair_json, test_zip, test_urls, test_story_rules, test_audio_chain, test_animal_hero):
+    for t in (test_repair_json, test_zip, test_urls, test_story_rules, test_audio_chain, test_animal_hero, test_renderer_entrypoint):
         try:
             t()
         except Exception as exc:  # tes tidak boleh crash tanpa laporan
