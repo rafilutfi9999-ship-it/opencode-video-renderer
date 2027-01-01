@@ -87,7 +87,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
 
     steps:
       - name: Checkout Repository
@@ -186,6 +186,7 @@ jobs:
           echo "Durasi vokal ElevenLabs siap mix: $(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$PROJ_DIR/elevenlabs_voice.mp3")s"
 
       - name: Susun Naskah & Shots Animasi via OpenCode
+        timeout-minutes: 30
         env:
           VIDEO_ID: ${{ inputs.video_id }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -262,7 +263,7 @@ jobs:
           # keluar 1 hanya jika ada masalah KRITIS (tanpa audio, frame kosong, bukan ElevenLabs, dll.)
           "$PY" scripts/qa_render.py "${QA_ARGS[@]}"
 
-      - name: Simpan Laporan QA
+      - name: Simpan Laporan QA & Debug
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -272,6 +273,9 @@ jobs:
             qa_sheet.jpg
             audio_provenance.json
             scenes_timeline.json
+            ~/faceless-shorts/short_${{ inputs.video_id }}/src/shots.js
+            ~/faceless-shorts/short_${{ inputs.video_id }}/script.json
+            ~/faceless-shorts/short_${{ inputs.video_id }}/VISUAL_DIRECTOR_NOTE.md
           if-no-files-found: ignore
 
       - name: Kirim Video Final ke Telegram & Picu Upload YT
