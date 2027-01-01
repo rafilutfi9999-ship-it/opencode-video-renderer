@@ -263,19 +263,30 @@ jobs:
           # keluar 1 hanya jika ada masalah KRITIS (tanpa audio, frame kosong, bukan ElevenLabs, dll.)
           "$PY" scripts/qa_render.py "${QA_ARGS[@]}"
 
-      - name: Simpan Laporan QA & Debug
+      - name: Kumpulkan Laporan QA & Debug
+        if: always()
+        env:
+          VIDEO_ID: ${{ inputs.video_id }}
+        run: |
+          set +e
+          mkdir -p debug-render
+          for f in qa_report.json qa_sheet.jpg audio_provenance.json scenes_timeline.json; do
+            [ ! -f "$f" ] || cp -f "$f" debug-render/
+          done
+          PROJ="$HOME/faceless-shorts/short_${VIDEO_ID}"
+          if [ -d "$PROJ" ]; then
+            mkdir -p debug-render/project
+            [ ! -f "$PROJ/src/shots.js" ] || cp -f "$PROJ/src/shots.js" debug-render/project/
+            [ ! -f "$PROJ/script.json" ] || cp -f "$PROJ/script.json" debug-render/project/
+            [ ! -f "$PROJ/VISUAL_DIRECTOR_NOTE.md" ] || cp -f "$PROJ/VISUAL_DIRECTOR_NOTE.md" debug-render/project/
+          fi
+
+      - name: Upload Laporan QA & Debug
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: qa-render-${{ inputs.video_id }}
-          path: |
-            qa_report.json
-            qa_sheet.jpg
-            audio_provenance.json
-            scenes_timeline.json
-            ~/faceless-shorts/short_${{ inputs.video_id }}/src/shots.js
-            ~/faceless-shorts/short_${{ inputs.video_id }}/script.json
-            ~/faceless-shorts/short_${{ inputs.video_id }}/VISUAL_DIRECTOR_NOTE.md
+          path: debug-render/
           if-no-files-found: ignore
 
       - name: Kirim Video Final ke Telegram & Picu Upload YT
