@@ -154,8 +154,30 @@ def test_audio_chain():
         check("BGM masih ada setelah ensure-voice-mix", m is not None and float(m.group(1)) > -60.0, r.stderr[-200:])
 
 
+def test_animal_hero():
+    print("hero animal (hewan bergerak)")
+    check("alias Indonesia -> kunci", am.clean_animal("Kepiting") == "crab" and am.clean_animal("burung hantu") == "owl" and am.clean_animal("ikan buntal") == "puffer")
+    check("nama Inggris & spasi", am.clean_animal("Giraffe") == "giraffe" and am.clean_animal("jelly fish") == "jellyfish")
+    check("hewan tak dikenal ditolak", am.clean_animal("naga") == "" and am.clean_animal(None) == "")
+    check("semua ANIMALS unik", len(set(am.ANIMALS)) == len(am.ANIMALS) and len(am.ANIMALS) >= 50, str(len(am.ANIMALS)))
+    kit = (HERE / "cartoon_kit.js").read_text(encoding="utf-8")
+    miss = [a for a in am.ANIMALS if f"{a}:" not in kit and f"reg.{a}=" not in kit]
+    check("tiap hewan ada di cartoon_kit.js", not miss, str(miss))
+    sc = {"narration": "Kepiting itu unik.", "shot": "visual", "hero": [{"animal": "kepiting", "caption": "kepiting", "badge": "\U0001FA78", "badge_hue": 220}]}
+    raw = {"scenes": [sc]}
+    try:
+        norm = am.normalize_scene_metadata(raw["scenes"]) if hasattr(am, "normalize_scene_metadata") else None
+    except Exception as exc:
+        norm = None
+        check("normalize_scene_metadata jalan", False, repr(exc))
+    if norm:
+        h = (norm[0].get("hero") or [{}])[0]
+        check("hero animal lolos normalisasi", h.get("animal") == "crab", str(h))
+        check("badge tetap ada di hero animal", bool(h.get("badge_hex")), str(h))
+
+
 def main():
-    for t in (test_repair_json, test_zip, test_urls, test_story_rules, test_audio_chain):
+    for t in (test_repair_json, test_zip, test_urls, test_story_rules, test_audio_chain, test_animal_hero):
         try:
             t()
         except Exception as exc:  # tes tidak boleh crash tanpa laporan
