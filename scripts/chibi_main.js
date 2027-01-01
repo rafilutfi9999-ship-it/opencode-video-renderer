@@ -498,23 +498,72 @@ function loadEmoji(hex) {
   });
 }
 // stiker: gambar emoji + garis putih tebal + kontur gelap, supaya serasi dengan gaya ikon dan terbaca di atas sunburst
-function emojiSticker(hex) {
-  if (EMOJI_STICKER[hex]) return EMOJI_STICKER[hex];
+// putar warna sungguhan (HSL) pada gambar emoji: merah +220 = biru, merah +120 = hijau, merah +50 = kuning
+function hueShift(c, S, deg) {
+  const id = c.getImageData(0, 0, S, S), d = id.data, sh = (((deg % 360) + 360) % 360) / 360;
+  for (let k = 0; k < d.length; k += 4) {
+    if (d[k + 3] === 0) continue;
+    const r = d[k] / 255, g = d[k + 1] / 255, b = d[k + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, dl = mx - mn;
+    if (dl < 0.02) continue; // abu-abu/putih/hitam tidak berubah
+    const sat = l > 0.5 ? dl / (2 - mx - mn) : dl / (mx + mn);
+    let h = mx === r ? (g - b) / dl + (g < b ? 6 : 0) : mx === g ? (b - r) / dl + 2 : (r - g) / dl + 4; h = ((h / 6) + sh) % 1;
+    const q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat, p2 = 2 * l - q;
+    const f = (t2) => { t2 = (t2 + 1) % 1; return t2 < 1 / 6 ? p2 + (q - p2) * 6 * t2 : t2 < 1 / 2 ? q : t2 < 2 / 3 ? p2 + (q - p2) * (2 / 3 - t2) * 6 : p2; };
+    d[k] = Math.round(f(h + 1 / 3) * 255); d[k + 1] = Math.round(f(h) * 255); d[k + 2] = Math.round(f(h - 1 / 3) * 255);
+  }
+  c.putImageData(id, 0, 0);
+}
+function emojiSticker(hex, hue = 0) {
+  const key = hex + '|' + (hue | 0);
+  if (EMOJI_STICKER[key]) return EMOJI_STICKER[key];
   const im = EMOJI_IMG[hex], S = 640, M = 440, o = (S - M) / 2;
   const base = document.createElement('canvas'); base.width = base.height = S;
-  const bx = base.getContext('2d'); bx.drawImage(im, o, o, M, M);
+  const bx = base.getContext('2d'); bx.drawImage(im, o, o, M, M); if (hue) hueShift(bx, S, hue);
   const sil = (color) => { const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'); x.drawImage(base, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, S, S); return c; };
   const ink = sil('#1B1426'), white = sil('#FFFFFF');
   const out = document.createElement('canvas'); out.width = out.height = S; const ox = out.getContext('2d');
   for (let k = 0; k < 24; k += 1) { const a = k * Math.PI / 12; ox.drawImage(ink, Math.cos(a) * 26, Math.sin(a) * 26); }
   for (let k = 0; k < 24; k += 1) { const a = k * Math.PI / 12; ox.drawImage(white, Math.cos(a) * 17, Math.sin(a) * 17); }
   ox.shadowColor = 'rgba(0,0,0,0.0)'; ox.drawImage(base, 0, 0);
-  EMOJI_STICKER[hex] = out; return out;
+  EMOJI_STICKER[key] = out; return out;
+}
+
+// ===== v15: hewan kartun bergerak (pustaka ZOO di cartoon_kit.js) =====
+const ZOO_FIT = {}; let ZOO_CV = null;
+function zooHas(n) { return !!(n && typeof window !== 'undefined' && window.ZOO && ZOO.reg && ZOO.reg[n]); }
+function zooFit(n) {
+  if (ZOO_FIT[n]) return ZOO_FIT[n];
+  const c = document.createElement('canvas'); c.width = 900; c.height = 800; const x = c.getContext('2d', { willReadFrequently: true });
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  [0.05, 0.3, 0.55, 0.8].forEach((tt) => {
+    x.clearRect(0, 0, 900, 800); x.save(); x.translate(450, 680); try { ZOO.reg[n](x, tt); } catch (e) { /* abaikan */ } x.restore();
+    const d = x.getImageData(0, 0, 900, 800).data;
+    for (let yy = 0; yy < 800; yy += 2) for (let xx = 0; xx < 900; xx += 2) { if (d[(yy * 900 + xx) * 4 + 3] > 40) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; } }
+  });
+  if (x1 < x0) { x0 = 350; x1 = 550; y0 = 500; y1 = 680; }
+  return (ZOO_FIT[n] = { x0: x0 - 450, x1: x1 - 450, y0: y0 - 680, y1: y1 - 680 });
+}
+// gambar satu hewan dengan pusatnya di (cx,cy); 'box' = sisi terpanjang hewan dalam piksel layar
+function drawAnimal(ctx, name, cx, cy, box, tt) {
+  const f = zooFit(name), w = f.x1 - f.x0, h = f.y1 - f.y0, S = 880 / Math.max(w, h);
+  if (!ZOO_CV) { ZOO_CV = document.createElement('canvas'); ZOO_CV.width = 1000; ZOO_CV.height = 1000; }
+  const x = ZOO_CV.getContext('2d'); x.clearRect(0, 0, 1000, 1000); x.save();
+  x.translate(500 - (f.x0 + f.x1) / 2 * S, 500 - (f.y0 + f.y1) / 2 * S); x.scale(S, S);
+  try { ZOO.reg[name](x, tt); } catch (e) { /* abaikan */ } x.restore();
+  const k = box / 880;
+  ctx.save(); ctx.shadowColor = 'rgba(255,255,255,0.95)'; ctx.shadowBlur = 26; ctx.drawImage(ZOO_CV, cx - 500 * k, cy - 500 * k, 1000 * k, 1000 * k); ctx.restore();
+  return k;
+}
+function animalBox(name, size, n) {
+  const f = zooFit(name), asp = (f.x1 - f.x0) / Math.max(1, f.y1 - f.y0);
+  const base = size * 1.25 * Math.max(1, Math.min(1.6, Math.sqrt(asp) / 1.15));
+  return Math.min(base, n === 1 ? 900 : 430);
 }
 function heroList(sc) {
   let h = Array.isArray(sc.hero) ? sc.hero : [];
   h = h.map((x) => {
     if (!x) return null;
+    if (x.animal && zooHas(x.animal)) return x;
     if (emojiReady(x)) return x;
     if (x.icon && typeof ICON_NAMES !== 'undefined' && ICON_NAMES.includes(x.icon)) return Object.assign({}, x, { emoji_hex: '' });
     if (x.emoji_hex) return Object.assign({}, x, { icon: 'question', emoji_hex: '' }); // emoji gagal dimuat dan tak ada cadangan
@@ -599,11 +648,12 @@ function drawStageDisc(ctx, cx, cy) {
   ctx.restore();
 }
 const EMOJI_DARK = {};
-function emojiDark(hex) {
-  if (EMOJI_DARK[hex]) return EMOJI_DARK[hex];
-  const src = emojiSticker(hex), c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+function emojiDark(hex, hue = 0) {
+  const key = hex + '|' + (hue | 0);
+  if (EMOJI_DARK[key]) return EMOJI_DARK[key];
+  const src = emojiSticker(hex, hue), c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
   const x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#1B1426'; x.fillRect(0, 0, c.width, c.height);
-  return (EMOJI_DARK[hex] = c);
+  return (EMOJI_DARK[key] = c);
 }
 
 function drawHero(ctx, sc, t) {
@@ -621,12 +671,28 @@ function drawHero(ctx, sc, t) {
     ctx.save(); ctx.globalAlpha = 0.25 * Math.min(1, p * 3); ctx.fillStyle = '#1B1426';
     ctx.beginPath(); ctx.ellipse(x, y + size * 0.52, size * 0.34, size * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     const anim = ['spin', 'wobble', 'pulse'].includes(h.anim) ? h.anim : 'pop';
-    if (emojiReady(h)) {
-      const st2 = emojiSticker(h.emoji_hex), c1 = 1.70158, e = 1 + (c1 + 1) * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2), dsz = sz * 1.2 * Math.max(0.05, e);
+    if (h.animal && zooHas(h.animal)) {
+      const c1a = 1.70158, ea = 1 + (c1a + 1) * Math.pow(p - 1, 3) + c1a * Math.pow(p - 1, 2), bx = animalBox(h.animal, size, n) * slow * (1 + punch) * Math.max(0.05, ea);
+      ctx.save(); ctx.globalAlpha = Math.min(1, p * 3); ctx.translate(x + dx, y + dy - (bx - size) * 0.04); ctx.rotate(rot * 0.6);
+      drawAnimal(ctx, h.animal, 0, 0, bx, t - t0 + k * 0.37 + 0.3);
+      if (h.badge_hex && EMOJI_IMG[h.badge_hex]) {
+        const bd = clamp((d - 0.25) / 0.3), bs = Math.min(bx * 0.36, 230) * (bd < 1 ? 0.3 + 0.7 * bd + 0.15 * Math.sin(bd * Math.PI) : 1);
+        ctx.save(); ctx.globalAlpha = bd; ctx.translate(bx * 0.33, -bx * 0.12 + Math.sin(t * 3) * 6); ctx.rotate(0.12);
+        ctx.drawImage(emojiSticker(h.badge_hex, h.badge_hue || 0), -bs / 2, -bs / 2, bs, bs); ctx.restore();
+      }
+      ctx.restore();
+    } else if (emojiReady(h)) {
+      const st2 = emojiSticker(h.emoji_hex, h.hue || 0), c1 = 1.70158, e = 1 + (c1 + 1) * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2), dsz = sz * 1.2 * Math.max(0.05, e);
       const ang = Math.sin(t * 1.1 + k * 1.7) * cfgD.tilt;
       ctx.save(); ctx.globalAlpha = Math.min(1, p * 3); ctx.translate(x + dx, y + dy); ctx.rotate(rot); ctx.transform(Math.cos(ang), Math.sin(ang) * 0.09, 0, 1, 0, 0);
-      if (cfgD.amp || cfgD.zoom) { const dk = emojiDark(h.emoji_hex); for (let e = 9; e >= 1; e -= 1) ctx.drawImage(dk, -dsz / 2 - Math.sin(ang) * e * 2.4, -dsz / 2 + e * 2.6, dsz, dsz); }
-      ctx.drawImage(st2, -dsz / 2, -dsz / 2, dsz, dsz); ctx.restore();
+      if (cfgD.amp || cfgD.zoom) { const dk = emojiDark(h.emoji_hex, h.hue || 0); for (let e = 9; e >= 1; e -= 1) ctx.drawImage(dk, -dsz / 2 - Math.sin(ang) * e * 2.4, -dsz / 2 + e * 2.6, dsz, dsz); }
+      ctx.drawImage(st2, -dsz / 2, -dsz / 2, dsz, dsz);
+      if (h.badge_hex && EMOJI_IMG[h.badge_hex]) {
+        const bd = clamp((d - 0.25) / 0.3), bs = dsz * 0.46 * (bd < 1 ? 0.3 + 0.7 * bd + 0.15 * Math.sin(bd * Math.PI) : 1);
+        ctx.save(); ctx.globalAlpha = bd; ctx.translate(dsz * 0.27, dsz * 0.25 + Math.sin(t * 3) * 6); ctx.rotate(0.12);
+        ctx.drawImage(emojiSticker(h.badge_hex, h.badge_hue || 0), -bs / 2, -bs / 2, bs, bs); ctx.restore();
+      }
+      ctx.restore();
     } else drawIconAnim(ctx, h.icon, x + dx, y + dy, sz, anim, t, p, { rot });
     const cap = String(h.caption || '').toUpperCase().slice(0, 20);
     if (cap) {
@@ -1080,7 +1146,7 @@ function drawLegacyProp(ctx, scene, t) {
       });
       return out.sort((a, b) => a.t - b.t);
     };
-    const hexes = new Set(); scenes.forEach((sc0) => (Array.isArray(sc0.hero) ? sc0.hero : []).forEach((h0) => { if (h0 && h0.emoji_hex) { hexes.add(h0.emoji_hex); if (h0.emoji_data) EMOJI_DATA[h0.emoji_hex] = h0.emoji_data; } }));
+    const hexes = new Set(); scenes.forEach((sc0) => (Array.isArray(sc0.hero) ? sc0.hero : []).forEach((h0) => { if (h0 && h0.emoji_hex) { hexes.add(h0.emoji_hex); if (h0.emoji_data) EMOJI_DATA[h0.emoji_hex] = h0.emoji_data; } if (h0 && h0.badge_hex) { hexes.add(h0.badge_hex); if (h0.badge_data) EMOJI_DATA[h0.badge_hex] = h0.badge_data; } }));
     await Promise.all([...hexes].map(loadEmoji));
     console.log('[emoji] dimuat:', [...hexes].filter((x) => EMOJI_IMG[x]).length, 'dari', hexes.size);
     OP.ready = true;
