@@ -148,8 +148,11 @@ def test_audio_chain():
         m = re.search(r"mean_volume:\s*([-\d.]+)", r.stderr)
         gap_db = float(m.group(1)) if m else -99.0
         check("jeda tidak senyap total (BGM terdengar)", gap_db > -60.0, f"{gap_db} dB")
+        before_ensure_db = mean_db(wav)
         wu.ensure_voice_mix(str(proj))
-        check("ensure-voice-mix tidak menimpa campuran BGM/SFX", abs(mean_db(wav) - mean_db(wav)) < 0.01)
+        after_ensure_db = mean_db(wav)
+        check("ensure-voice-mix tidak menimpa campuran BGM/SFX", abs(after_ensure_db - before_ensure_db) < 0.5,
+              f"sebelum={before_ensure_db} dB, sesudah={after_ensure_db} dB")
         r = run(["ffmpeg", "-i", str(wav), "-ss", "2.1", "-t", "1.0", "-af", "volumedetect", "-f", "null", "-"])
         m = re.search(r"mean_volume:\s*([-\d.]+)", r.stderr)
         check("BGM masih ada setelah ensure-voice-mix", m is not None and float(m.group(1)) > -60.0, r.stderr[-200:])
@@ -172,6 +175,9 @@ def test_renderer_entrypoint():
         note = (proj / "VISUAL_DIRECTOR_NOTE.md").read_text(encoding="utf-8")
         check("director note mengunci target 2.5D Hybrid", "2.5D HYBRID" in note and "Three.js" in note)
         check("director note melarang Canvas 2D penuh", "bukan Canvas 2D penuh" in note)
+        workflow_source = (HERE / "workflow_utils.py").read_text(encoding="utf-8")
+        check("prompt generator memakai Three.js + RiggedToon", "Three.js" in workflow_source and "RiggedToon" in workflow_source)
+        check("prompt generator tidak memakai spesifikasi kartun Canvas lama", "drawChibiCharacter" not in workflow_source and "CARTOON_ENGINE_SPEC" not in workflow_source)
 
 def test_animal_hero():
     print("hero animal (hewan bergerak)")
