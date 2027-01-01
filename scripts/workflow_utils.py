@@ -598,43 +598,47 @@ KERJAKAN 3 ATURAN WAJIB INI AGAR VISUAL VIDEO SEMPURNA DAN PRESISI:
 {HYBRID_ENGINE_SPEC}
 
 3. VALIDASI:
-  - Jalankan `cd {proj_dir} && node tools/capture.mjs check` sampai menghasilkan `CHECK OK` tanpa error."""
+  - Jalankan `node tools/capture.mjs check` SATU KALI. Jika gagal, perbaiki error yang ditampilkan lalu validasi ulang maksimal satu kali."""
 
-    models = []
-    if gemini_key:
-        models.extend(["google/gemini-2.5-flash", "google/gemini-2.5-pro"])
-    models.append("opencode/big-pickle")
-
-    try:
-        out = subprocess.check_output(["opencode", "models"], text=True, stderr=subprocess.DEVNULL)
-        for line in out.splitlines():
-            m = line.strip()
-            if m.startswith("opencode/") and m not in models and "glm-5.3" not in m:
-                models.append(m)
-                if len(models) >= 4:
-                    break
-    except Exception:
-        pass
+    # Bound model attempts to fit the dedicated 30-minute Actions step.
+    # Avoid discovering many speculative models: each attempt can consume paid/limited inference time.
+    models = (
+        ["google/gemini-2.5-flash", "google/gemini-2.5-pro"]
+        if gemini_key
+        else ["opencode/big-pickle"]
+    )
 
     for model in models:
-        print(f"=== Mencoba model OpenCode: {model} ===")
-        res = subprocess.run(["xvfb-run", "-a", "opencode", "run", "--model", model, prompt])
+        print(f"=== Mencoba model OpenCode: {model} (batas 13 menit) ===", flush=True)
+        try:
+            res = subprocess.run(
+                ["xvfb-run", "-a", "opencode", "run", "--model", model, prompt],
+                timeout=780,
+            )
+        except subprocess.TimeoutExpired:
+            print(f"TIMEOUT: model {model} melewati 13 menit; lanjut ke fallback yang dibatasi.", flush=True)
+            continue
+
         if res.returncode == 0:
             if patch_script.exists():
-                subprocess.run([sys.executable, str(patch_script), "post", str(proj_dir)], check=False)
+                subprocess.run(
+                    [sys.executable, str(patch_script), "post", str(proj_dir)],
+                    check=False,
+                    timeout=120,
+                )
             lock_elevenlabs_in_mix_py(proj_dir)
             lock_script_timings(proj_dir)
             chk = subprocess.run(
                 ["xvfb-run", "-a", "node", "tools/capture.mjs", "check"],
                 cwd=str(proj_dir),
+                timeout=150,
             )
             if chk.returncode == 0:
-                print(f"SUKSES dengan model {model}!")
+                print(f"SUKSES dengan model {model}!", flush=True)
                 return
-            print(f"Kode hasil {model} belum lolos capture.mjs check, lanjut ke model berikutnya...")
+            print(f"Kode hasil {model} belum lolos capture.mjs check; lanjut ke model berikutnya.", flush=True)
         else:
-            print(f"Model {model} gagal, lanjut ke model berikutnya...")
-            time.sleep(3)
+            print(f"Model {model} keluar dengan kode {res.returncode}; lanjut ke fallback.", flush=True)
 
     if gemini_key and generate_shots_direct_gemini(proj_dir, gemini_key):
         if patch_script.exists():
