@@ -503,7 +503,7 @@ def lock_script_timings(proj_dir: Path):
     print(f"script.json & raw_script_input.json berhasil ditimpa penuh dengan {len(shots_payload)} shot v4.2.")
 
 
-CARTOON_ENGINE_SPEC = """
+HYBRID_ENGINE_SPEC = """
 STANDAR VISUAL WAJIB 2.5D HYBRID:
 1. Pertahankan renderer native Tall Tale berbasis Three.js. Jangan mengganti src/main.js, jangan membuat Canvas 2D renderer, slideshow, atau billboard-only composition.
 2. src/shots.js wajib memakai scene graph, camera, lighting, materials, props, dan helper yang memang tersedia di src/core. Baca toon.js, world.js, props.js, engine.js, dan shots.js sebelum mengubah apa pun.
@@ -532,7 +532,7 @@ Adaptasikan `src/shots.js` yang sudah ada agar memakai renderer native Tall Tale
 ATURAN TEKNIS:
 1. Pertahankan persis signature dan kontrak scene yang dipanggil engine dari `src/shots.js` lama agar capture.mjs check lulus.
 2. Ikuti standar visual berikut secara presisi:
-{CARTOON_ENGINE_SPEC}
+{HYBRID_ENGINE_SPEC}
 3. KELUARKAN HANYA KODE JAVASCRIPT LENGKAP UNTUK `src/shots.js` (tanpa markdown ```javascript).
 
 --- CONTOH STRUKTUR `src/shots.js` LAMA ---
@@ -594,8 +594,8 @@ KERJAKAN 3 ATURAN WAJIB INI AGAR VISUAL VIDEO SEMPURNA DAN PRESISI:
 1. SINKRONISASI SCRIPT ({proj_dir}/script.json):
   - Pastikan 100% shot berasal dari {proj_dir}/scenes_timeline.json tanpa sisa cerita contoh lama.
 
-2. RAKIT ANIMASI DI {proj_dir}/src/shots.js MENGGUNAKAN `cartoon_kit.js` v4.2:
-{CARTOON_ENGINE_SPEC}
+2. ADAPTASIKAN {proj_dir}/src/shots.js DENGAN ENGINE NATIVE TALL TALE 2.5D:
+{HYBRID_ENGINE_SPEC}
 
 3. VALIDASI:
   - Jalankan `cd {proj_dir} && node tools/capture.mjs check` sampai menghasilkan `CHECK OK` tanpa error."""
@@ -690,16 +690,16 @@ def run_visual_qa(proj_dir_str: str, video_path_str: str):
             return
 
         current_shots_js = shots_file.read_text(encoding="utf-8", errors="ignore")
-        audit_prompt = f"""Kamu adalah Art Director Animasi 2D YouTube Shorts. Periksa 4 screenshot hasil render video ini.
+        audit_prompt = f"""Kamu adalah Art Director 2.5D Hybrid YouTube Shorts. Periksa 4 screenshot hasil render Three.js ini.
 Cek apakah ada CACAT VISUAL NYATA berikut:
-1. Karakter kartun hilang/tidak muncul, atau anatomi/posisi karakter kacau balau (tidak memakai `drawChibiCharacter`).
+1. Karakter 2D ber-rig 3D hilang, melayang, menembus lantai, atau anatominya kacau; periksa konsistensi RiggedToon dan contact shadow.
 2. Elemen infografis/stempel bertumpuk menutupi wajah karakter atau terpotong keluar batas layar.
-3. Subtitle kata-per-kata (`drawTornPaperSubtitle`) tidak muncul di bawah layar.
+3. Subtitle kata-per-kata tidak sinkron atau tidak muncul pada area aman di bawah layar.
 
 Jika semua sudah rapi dan layak tayang, balas HANYA JSON:
 {{"needs_fix": false, "reason": "Visual bersih dan layak tayang"}}
 
-Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini agar memakai `cartoon_kit.js` v4.2 secara presisi, lalu balas HANYA JSON:
+Jika ada cacat visual nyata di atas, perbaiki kode `src/shots.js` di bawah ini tanpa mengganti renderer native Three.js atau menghapus RiggedToon, lalu balas HANYA JSON:
 {{"needs_fix": true, "reason": "penjelasan singkat", "fixed_shots_js": "KODE JAVASCRIPT LENGKAP src/shots.js"}}
 
 --- KODE `src/shots.js` SAAT INI ---
