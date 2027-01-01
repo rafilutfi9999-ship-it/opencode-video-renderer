@@ -179,6 +179,46 @@ def test_renderer_entrypoint():
         check("prompt generator memakai Three.js + RiggedToon", "Three.js" in workflow_source and "RiggedToon" in workflow_source)
         check("prompt generator tidak memakai spesifikasi kartun Canvas lama", "drawChibiCharacter" not in workflow_source and "CARTOON_ENGINE_SPEC" not in workflow_source)
 
+
+def test_2_5d_installer():
+    print("2.5D skill installer integration")
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        skill = root / "skill"
+        core = skill / "src" / "core"
+        core.mkdir(parents=True)
+        toon = """const INK = '#111111';
+export class Toon {
+  set() { return this; }
+}
+function drawLegs() {
+  leg(bx - 42, -1); leg(bx + 42, 1);
+}
+function drawArms() {
+  g.strokeStyle = INK; g.lineWidth = 14;
+  g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo(ex, ey, hx, hy); g.stroke();
+  if (hold) { g.save(); hold(g, hx, hy, side * (a + e) * R2D, side); g.restore(); }
+  g.fillStyle = INK; g.beginPath(); g.ellipse(hx, hy, 15, 17, 0, 0, Math.PI * 2); g.fill();
+}
+"""
+        shots = """import { Toon, PROPS } from './core/toon.js';
+const person = (k, opts) => new Toon(k, opts);
+"""
+        (core / "toon.js").write_text(toon, encoding="utf-8")
+        (skill / "src" / "shots.js").write_text(shots, encoding="utf-8")
+        env = dict(os.environ, SKILL_DIR=str(skill))
+        patcher = HERE / "apply_2_5d_redesign.py"
+        first = run([sys.executable, str(patcher)], env=env)
+        check("patcher memasang rig pada layout ZIP", first.returncode == 0, (first.stderr + first.stdout)[-600:])
+        patched_toon = (core / "toon.js").read_text(encoding="utf-8")
+        patched_shots = (skill / "src" / "shots.js").read_text(encoding="utf-8")
+        check("toon.js berisi RiggedToon", "export class RiggedToon extends Toon" in patched_toon)
+        check("factory shots.js memakai RiggedToon", "new RiggedToon(" in patched_shots and "new Toon(" not in patched_shots)
+        check("rig 3D memakai cylinder + shadow", "CylinderGeometry" in patched_toon and "castShadow=true" in patched_toon)
+        second = run([sys.executable, str(patcher)], env=env)
+        check("patcher idempotent (jalan dua kali)", second.returncode == 0 and patched_toon.count("export class RiggedToon") == 1,
+              (second.stderr + second.stdout)[-400:])
+
 def test_animal_hero():
     print("hero animal (hewan bergerak)")
     check("alias Indonesia -> kunci", am.clean_animal("Kepiting") == "crab" and am.clean_animal("burung hantu") == "owl" and am.clean_animal("ikan buntal") == "puffer")
@@ -202,7 +242,7 @@ def test_animal_hero():
 
 
 def main():
-    for t in (test_repair_json, test_zip, test_urls, test_story_rules, test_audio_chain, test_animal_hero, test_renderer_entrypoint):
+    for t in (test_repair_json, test_zip, test_urls, test_story_rules, test_audio_chain, test_animal_hero, test_renderer_entrypoint, test_2_5d_installer):
         try:
             t()
         except Exception as exc:  # tes tidak boleh crash tanpa laporan
