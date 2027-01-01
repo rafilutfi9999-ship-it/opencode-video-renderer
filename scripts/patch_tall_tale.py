@@ -393,22 +393,22 @@ def install_emoji_assets(proj_dir: Path) -> None:
 def write_director_note(proj_dir: Path) -> None:
     note_path = proj_dir / "VISUAL_DIRECTOR_NOTE.md"
     note_path.write_text(
-        "# VISUAL DIRECTOR NOTE — 2.5D HYBRID\\n\\n"
-        "Target: karakter ilustrasi 2D yang konsisten berada di lingkungan 3D nyata (Three.js), bukan slideshow, bukan Canvas 2D penuh, dan bukan billboard datar.\\n\\n"
-        "## Wajib dipertahankan\\n"
-        "- Gunakan entrypoint, scene graph, camera, lighting, materials, props, dan timeline bawaan Tall Tale. Jangan mengganti src/main.js.\\n"
-        "- Gunakan RiggedToon dari ./core/toon.js untuk semua karakter. Patch renderer sudah mengubah factory karakter menjadi RiggedToon; jangan mengembalikannya ke Toon.\\n"
-        "- Pertahankan identitas wajah, rambut, pakaian, dan proporsi protagonis antar-shot. NPC boleh bervariasi sesuai peran.\\n"
-        "- Karakter harus berpijak pada lantai 3D, punya contact shadow, skala perspektif yang konsisten, dan gerak terkontrol. Hindari bob vertikal saat berjalan, meluncur, melayang, atau menembus lantai.\\n"
-        "- Gunakan gerak sederhana yang terbaca: idle, walk, turn, reach, point, sit, dan reaksi; hindari gerakan acak dan perubahan pose mendadak.\\n"
-        "- Gunakan parallax/depth hanya dari kamera dan objek scene 3D, bukan lingkaran dekoratif Canvas yang meniru kedalaman.\\n"
-        "- Pertahankan subtitle, timing kata, props, dan audio timeline. Jangan membuat teks dekoratif yang menutupi karakter.\\n\\n"
-        "## Aturan implementasi\\n"
-        "- Edit src/shots.js sesuai API scene yang sudah ada; jangan menulis ulang engine atau membuat renderer Canvas baru.\\n"
-        "- Jangan menghapus import RiggedToon atau PROPS. Jangan menggambar ulang anatomi karakter secara manual di Canvas.\\n"
-        "- Setiap shot harus punya komposisi foreground, midground, background, lantai yang jelas, kamera stabil, dan pencahayaan konsisten.\\n"
-        "- Jika API tidak jelas, inspeksi file scene/engine yang ada sebelum mengubah kode; jangan mengarang nama fungsi.\\n"
-        "- Validasi dengan node tools/capture.mjs check, lalu capture preview frames dan pastikan tidak ada frame kosong atau error.\\n",
+        "# VISUAL DIRECTOR NOTE — 2.5D HYBRID\n\n"
+        "Target: karakter ilustrasi 2D yang konsisten berada di lingkungan 3D nyata (Three.js), bukan slideshow, bukan Canvas 2D penuh, dan bukan billboard datar.\n\n"
+        "## Wajib dipertahankan\n"
+        "- Gunakan entrypoint, scene graph, camera, lighting, materials, props, dan timeline bawaan Tall Tale. Jangan mengganti src/main.js.\n"
+        "- Gunakan RiggedToon dari ./core/toon.js untuk semua karakter. Patch renderer sudah mengubah factory karakter menjadi RiggedToon; jangan mengembalikannya ke Toon.\n"
+        "- Pertahankan identitas wajah, rambut, pakaian, dan proporsi protagonis antar-shot. NPC boleh bervariasi sesuai peran.\n"
+        "- Karakter harus berpijak pada lantai 3D, punya contact shadow, skala perspektif yang konsisten, dan gerak terkontrol. Hindari bob vertikal saat berjalan, meluncur, melayang, atau menembus lantai.\n"
+        "- Gunakan gerak sederhana yang terbaca: idle, walk, turn, reach, point, sit, dan reaksi; hindari gerakan acak dan perubahan pose mendadak.\n"
+        "- Gunakan parallax/depth hanya dari kamera dan objek scene 3D, bukan lingkaran dekoratif Canvas yang meniru kedalaman.\n"
+        "- Pertahankan subtitle, timing kata, props, dan audio timeline. Jangan membuat teks dekoratif yang menutupi karakter.\n\n"
+        "## Aturan implementasi\n"
+        "- Edit src/shots.js sesuai API scene yang sudah ada; jangan menulis ulang engine atau membuat renderer Canvas baru.\n"
+        "- Jangan menghapus import RiggedToon atau PROPS. Jangan menggambar ulang anatomi karakter secara manual di Canvas.\n"
+        "- Setiap shot harus punya komposisi foreground, midground, background, lantai yang jelas, kamera stabil, dan pencahayaan konsisten.\n"
+        "- Jika API tidak jelas, inspeksi file scene/engine yang ada sebelum mengubah kode; jangan mengarang nama fungsi.\n"
+        "- Validasi dengan node tools/capture.mjs check, lalu capture preview frames dan pastikan tidak ada frame kosong atau error.\n",
         encoding="utf-8",
     )
 
