@@ -1,6 +1,8 @@
 name: Render 2.5D Hybrid Short Video
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       video_id:
@@ -82,6 +84,7 @@ jobs:
   # ---------------------------------------------------------------------------
   render:
     name: Render 2.5D Hybrid Short Video
+    if: github.event_name == 'workflow_dispatch'
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 20
