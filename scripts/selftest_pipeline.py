@@ -216,7 +216,8 @@ const person = (k, opts) => new Toon(k, opts);
         check("factory shots.js memakai RiggedToon", "new RiggedToon(" in patched_shots and "new Toon(" not in patched_shots)
         check("rig 3D memakai cylinder + shadow", "CylinderGeometry" in patched_toon and "castShadow=true" in patched_toon)
         second = run([sys.executable, str(patcher)], env=env)
-        check("patcher idempotent (jalan dua kali)", second.returncode == 0 and patched_toon.count("export class RiggedToon") == 1,
+        final_toon = (core / "toon.js").read_text(encoding="utf-8")
+        check("patcher idempotent (jalan dua kali)", second.returncode == 0 and final_toon.count("export class RiggedToon") == 1,
               (second.stderr + second.stdout)[-400:])
 
 def test_animal_hero():
