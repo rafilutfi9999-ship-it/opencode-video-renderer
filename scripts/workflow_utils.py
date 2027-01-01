@@ -504,30 +504,15 @@ def lock_script_timings(proj_dir: Path):
 
 
 CARTOON_ENGINE_SPEC = """
-STANDAR VISUAL WAJIB "CERITA SI CHIBI" (GUNAKAN FUNGSI GLOBAL DARI `cartoon_kit.js` v4.2):
-1. Semua fungsi berikut SUDAH dimuat di `window` (JANGAN pakai `import ... from './core/cartoon_kit.js'`):
-   - `drawCartoonBackdrop(ctx, W, H, t, scene.backdrop_theme)`
-   - `resolveBeat(scene, t)` -> WAJIB dipanggil tiap frame. Mengembalikan { expression, pose, visualEffect, cameraAngle, heldItem, npcExpression, npcPose, beatStart }. PAKAI nilai ini (bukan scene.expression langsung) agar ekspresi/pose berganti di tengah adegan sesuai `scene.beats`.
-   - `drawChibiCharacter(ctx, { x: 540, y: 1090, scale: 1.18, sceneIndex: idx, sceneStart: scene.start, sceneEnd: scene.end, prevCameraAngle: idx > 0 ? scenes[idx-1].camera_angle : null, cameraAngle: B.cameraAngle, cameraMove: scene.camera_move, punchAt: P, shakeAt: P, visualEffect: B.visualEffect, expression: B.expression, pose: B.pose, actorRole: scene.actor_role, activeSpeaker: scene.active_speaker, npcCostume: scene.npc_costume, npcExpression: B.npcExpression, npcPose: B.npcPose, heldItem: B.heldItem, words: scene.words, focusActor: scene.focus_actor, enterFrom: scene.enter_from, t })`
-     dengan `B = resolveBeat(scene, t)` dan `P` = waktu mulai (detik) kata `scene.punch_keyword` di `scene.words` (cari kata yang mengandung punch_keyword setelah dibersihkan non-alfanumerik; jika tidak ketemu atau kosong, P = -1).
-   - `getWordTriggerProgress(scene.words, scene.trigger_keyword ? [scene.trigger_keyword] : [], t, 0.35)` (gunakan untuk animasi prop/diagram; jika `trigger_keyword` kosong atau return 0 setelah 0.3s dari `scene.start`, fallback ke `Math.min(1, (t - scene.start) / 0.35)` agar tidak pernah macet)
-   - `drawRubberStamp(ctx, scene.prop_text, 560, 430, -9, prog)` (jika `scene.prop_type === 'stamp'`)
-   - `drawNameplate(ctx, scene.prop_text, 540, 440, prog)` (jika `scene.prop_type === 'nameplate'`)
-   - `drawIdeaBulb(ctx, 420, 560, t, prog)` (jika `scene.prop_type === 'idea_bulb'`)
-   - `drawQuestionMarks(ctx, 540, 520, t)` (jika `scene.prop_type === 'question'`)
-   - `drawSpotlightStat(ctx, scene.prop_text, '', prog)` (jika `scene.prop_type === 'stat'`)
-   - `drawPadlock(ctx, scene.prop_text, 540, 490, prog)` (jika `scene.prop_type === 'padlock'`)
-   - `drawGridWall(ctx, d.label, d.count, prog, d.color)` (jika `scene.diagram_type === 'grid_wall'`)
-   - `drawAnimatedCounter(ctx, d.start, d.end, d.unit, d.stack, prog)` (jika `scene.diagram_type === 'counter'`)
-   - `drawSplitScreen(ctx, d.top, d.bottom, d.top_color, d.bottom_color, prog)` (jika `scene.diagram_type === 'split_screen'`)
-   - `drawThoughtCloud(ctx, d.label, d.icon, 540, 430, t, prog)` (jika `scene.diagram_type === 'thought_cloud'`)
-   - `drawSceneVisuals(ctx, scene, t)` -> menggambar `scene.visuals` (ikon kontekstual yang muncul tepat saat katanya diucapkan). WAJIB dipanggil tiap frame di area atas karakter; JANGAN menggambar ikon/emoji/bentuk sendiri.
-   - `drawSceneTransition(ctx, scene.transition, t, scene.start, W, H)` (digambar setelah karakter & prop, SEBELUM subtitle)
-   - `drawTornPaperSubtitle(ctx, scene.words, t, W, 1510)`
-   - `drawProgressBar(ctx, t, totalDuration, W, H)`
-2. DILARANG menggambar anatomi karakter atau latar secara manual pakai `ctx.arc`/`ctx.bezierCurveTo`—WAJIB panggil `drawCartoonBackdrop` dan `drawChibiCharacter` agar proporsi, lip-sync, dan kedipan mata selalu konsisten!
-3. Urutan render setiap frame:
-   (1) `drawCartoonBackdrop` -> (2) `resolveBeat` + `drawChibiCharacter` -> (3) `drawSceneVisuals` lalu (hanya jika `diagram_type`/`prop_type` bukan 'none') `diagram_type` ATAU `prop_type` -> (4) `drawSceneTransition` -> (5) `drawTornPaperSubtitle` -> (6) `drawProgressBar`.
+STANDAR VISUAL WAJIB 2.5D HYBRID:
+1. Pertahankan renderer native Tall Tale berbasis Three.js. Jangan mengganti src/main.js, jangan membuat Canvas 2D renderer, slideshow, atau billboard-only composition.
+2. src/shots.js wajib memakai scene graph, camera, lighting, materials, props, dan helper yang memang tersedia di src/core. Baca toon.js, world.js, props.js, engine.js, dan shots.js sebelum mengubah apa pun.
+3. Gunakan RiggedToon dari ./core/toon.js untuk karakter. Jangan mengimpor Toon lama atau membuat anatomi karakter dengan Canvas manual.
+4. Jaga protagonis konsisten. Gerakan controlled dan grounded: kaki menyentuh lantai, contact shadow tampak, tidak ada floating/sliding, bob walk = 0. Gunakan walkAt/poseAt/reach hanya jika API tersebut tersedia.
+5. Scene punya foreground, midground, background, perspektif kamera, pencahayaan, dan objek 3D yang memberi depth nyata. Jangan meniru 3D dengan dekorasi lingkaran, gradient, atau parallax Canvas.
+6. Pertahankan struktur data timeline, start/end, dialog, subtitle, props, dan sinkronisasi audio. Jangan mengubah durasi cerita atau mengarang dialog.
+7. Jangan menghapus fitur valid dari template. Jangan menebak API; inspeksi sumber dan gunakan fungsi yang sudah ada.
+8. Jalankan node tools/capture.mjs check. Jika gagal, perbaiki error berdasarkan log sampai lulus.
 """
 
 
@@ -541,11 +526,11 @@ def generate_shots_direct_gemini(proj_dir: Path, api_key: str) -> bool:
     existing_shots = shots_file.read_text(encoding="utf-8", errors="ignore")
     script_json = script_file.read_text(encoding="utf-8", errors="ignore")
 
-    direct_prompt = f"""Kamu adalah engineer Canvas 2D JavaScript senior untuk animasi kartun 2D Chibi (`1080x1920`).
-Tulis ulang seluruh isi file `src/shots.js` di bawah ini agar merender `script.json` memakai `cartoon_kit.js` v4.2.
+    direct_prompt = f"""Kamu adalah senior Three.js engineer untuk renderer video 2.5D Hybrid vertikal 1080x1920.
+Adaptasikan `src/shots.js` yang sudah ada agar memakai renderer native Tall Tale 2.5D dan RiggedToon. Pertahankan semua API yang valid.
 
 ATURAN TEKNIS:
-1. Pertahankan persis signature fungsi/global yang dipanggil engine dari `src/shots.js` lama agar `node tools/capture.mjs check` lulus 100%.
+1. Pertahankan persis signature dan kontrak scene yang dipanggil engine dari `src/shots.js` lama agar capture.mjs check lulus.
 2. Ikuti standar visual berikut secara presisi:
 {CARTOON_ENGINE_SPEC}
 3. KELUARKAN HANYA KODE JAVASCRIPT LENGKAP UNTUK `src/shots.js` (tanpa markdown ```javascript).
@@ -597,13 +582,7 @@ def run_opencode():
     lock_elevenlabs_in_mix_py(proj_dir)
     lock_script_timings(proj_dir)
 
-    # v4.3: renderer 2D deterministik. Tidak ada kode buatan LLM, jadi OpenCode/Gemini dilewati.
-    if (workspace_dir / "scripts" / "chibi_main.js").exists():
-        print("[run-opencode] chibi_main.js terdeteksi: renderer deterministik aktif, langkah LLM dilewati.")
-        if patch_script.exists():
-            subprocess.run([sys.executable, str(patch_script), "post", str(proj_dir)], check=False)
-        return
-
+    # Keep the native 2.5D renderer; let the coding agent adapt shots.js to its existing scene API.
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if gemini_key:
         os.environ["GOOGLE_GENERATIVE_AI_API_KEY"] = gemini_key
@@ -677,10 +656,6 @@ def run_visual_qa(proj_dir_str: str, video_path_str: str):
     tl_file = proj_dir / "scenes_timeline.json"
     workspace_dir = Path(os.environ.get("GITHUB_WORKSPACE", "."))
     patch_script = workspace_dir / "scripts" / "patch_tall_tale.py"
-
-    if (workspace_dir / "scripts" / "chibi_main.js").exists():
-        print("[visual-qa] Renderer deterministik aktif: tidak ada kode LLM untuk diperbaiki, audit dilewati.")
-        return
 
     if not api_key or not video_path.exists() or not shots_file.exists() or not tl_file.exists():
         print("[visual-qa] Lewati audit visual (API key atau file render tidak tersedia).")
