@@ -32,7 +32,7 @@ new="""    if (!S.riggedLayers) {
     if (!S.riggedLayers) { g.fillStyle = INK; g.beginPath(); g.ellipse(hx, hy, 15, 17, 0, 0, Math.PI * 2); g.fill(); }"""
 if old in toon: toon=toon.replace(old,new,1)
 elif new not in toon: sys.exit("2.5D patch failed: arm draw anchor changed")
-if "// 2.5D hybrid character: 2D identity artwork" not in toon:
+if "export class RiggedToon extends Toon" not in toon:
  marker="// A pose-rig facade over the existing 2D cut-out."
  if marker in toon: toon=toon[:toon.index(marker)].rstrip()+"\n"
  cls=r'''
