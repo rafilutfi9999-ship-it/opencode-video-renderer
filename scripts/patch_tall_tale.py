@@ -355,6 +355,10 @@ def install_emoji_assets(proj_dir: Path) -> None:
         scenes = data if isinstance(data, list) else (data.get("scenes") or data.get("shots") or [])
         for sc in scenes:  # v12: jaring pengaman, hitung emoji_hex dari karakter emoji bila hilang
             for h in (sc.get("hero") or []) if isinstance(sc, dict) else []:
+                if isinstance(h, dict) and not h.get("badge_hex") and h.get("badge"):
+                    bc = [c for c in str(h["badge"]) if ord(c) not in (0xFE0F, 0x200D)]
+                    if bc:
+                        h["badge_hex"] = "-".join(f"{ord(c):x}" for c in bc)
                 if isinstance(h, dict) and not h.get("emoji_hex") and h.get("emoji"):
                     cps = [c for c in str(h["emoji"]) if ord(c) not in (0xFE0F, 0x200D)]
                     if cps:
@@ -362,12 +366,14 @@ def install_emoji_assets(proj_dir: Path) -> None:
         ringkas = []
         for i, sc in enumerate(scenes):
             if isinstance(sc, dict):
-                ringkas.append(f"{i + 1}:{sc.get('shot') or '-'}/hero={[h.get('emoji_hex') or h.get('icon') or '?' for h in (sc.get('hero') or []) if isinstance(h, dict)]}")
+                ringkas.append(f"{i + 1}:{sc.get('shot') or '-'}/hero={[h.get('animal') or h.get('emoji_hex') or h.get('icon') or '?' for h in (sc.get('hero') or []) if isinstance(h, dict)]}")
         print(f"[patch_tall_tale] DIAGNOSA {name}: " + " | ".join(ringkas))
         for sc in scenes:
             for h in (sc.get("hero") or []) if isinstance(sc, dict) else []:
                 if isinstance(h, dict) and h.get("emoji_hex"):
                     needed.add(str(h["emoji_hex"]))
+                if isinstance(h, dict) and h.get("badge_hex"):
+                    needed.add(str(h["badge_hex"]))
     if not needed:
         print("[patch_tall_tale] DIAGNOSA: tidak ada emoji_hex di skrip. Cek audio_mastering.py/workflow_utils.py terbaru terpasang (field hero/shot/emoji harus lolos).")
         return
@@ -385,6 +391,8 @@ def install_emoji_assets(proj_dir: Path) -> None:
             for h in (sc.get("hero") or []) if isinstance(sc, dict) else []:
                 if isinstance(h, dict) and h.get("emoji_hex") in uri:
                     h["emoji_data"] = uri[h["emoji_hex"]]
+                if isinstance(h, dict) and h.get("badge_hex") in uri:
+                    h["badge_data"] = uri[h["badge_hex"]]
         (proj_dir / name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[patch_tall_tale] emoji siap: {len(got)} dari {len(needed)} (berkas + data tertanam di JSON)")
 
