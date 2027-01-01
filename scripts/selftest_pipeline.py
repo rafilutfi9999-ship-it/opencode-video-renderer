@@ -195,10 +195,10 @@ function drawLegs() {
   leg(bx - 42, -1); leg(bx + 42, 1);
 }
 function drawArms() {
-  g.strokeStyle = INK; g.lineWidth = 14;
-  g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo(ex, ey, hx, hy); g.stroke();
-  if (hold) { g.save(); hold(g, hx, hy, side * (a + e) * R2D, side); g.restore(); }
-  g.fillStyle = INK; g.beginPath(); g.ellipse(hx, hy, 15, 17, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = INK; g.lineWidth = 14;
+    g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo(ex, ey, hx, hy); g.stroke();
+    if (hold) { g.save(); hold(g, hx, hy, side * (a + e) * R2D, side); g.restore(); }
+    g.fillStyle = INK; g.beginPath(); g.ellipse(hx, hy, 15, 17, 0, 0, Math.PI * 2); g.fill();
 }
 """
         shots = """import { Toon, PROPS } from './core/toon.js';
