@@ -370,8 +370,20 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
             if not isinstance(hv, dict):
                 continue
             emoji_char, emoji_hex = clean_emoji(hv.get("emoji"))
-            if str(hv.get("icon") or "") in ICON_NAMES or emoji_hex:
+            badge_char, badge_hex = clean_emoji(hv.get("badge"))
+            animal = clean_animal(hv.get("animal"))
+            def _hue(v):
+                try:
+                    return max(-180, min(180, int(float(v))))
+                except Exception:
+                    return 0
+            if str(hv.get("icon") or "") in ICON_NAMES or emoji_hex or animal:
                 hero.append({
+                    "animal": animal,
+                    "hue": _hue(hv.get("hue")),
+                    "badge": badge_char if (emoji_hex or animal) else "",
+                    "badge_hex": badge_hex if (emoji_hex or animal) else "",
+                    "badge_hue": _hue(hv.get("badge_hue")),
                     "icon": str(hv.get("icon")) if str(hv.get("icon") or "") in ICON_NAMES else "",
                     "emoji": emoji_char,
                     "emoji_hex": emoji_hex,
@@ -457,7 +469,7 @@ def normalize_scene_metadata(raw_scenes: list[dict]) -> list[dict]:
     if not normalized:
         raise ValueError("Tidak ada kalimat narasi valid di dalam naskah.")
     finalize_shots(normalized)
-    print('[audio_mastering] HERO v12: ' + ' | '.join(f"{i + 1}:{sc.get('shot') or '-'}={[(h.get('emoji_hex') or h.get('icon') or '?') for h in (sc.get('hero') or [])]}" for i, sc in enumerate(normalized)))
+    print('[audio_mastering] HERO v12: ' + ' | '.join(f"{i + 1}:{sc.get('shot') or '-'}={[(h.get('animal') or h.get('emoji_hex') or h.get('icon') or '?') for h in (sc.get('hero') or [])]}" for i, sc in enumerate(normalized)))
     return normalized
 
 
@@ -586,6 +598,44 @@ ICON_NAMES = (
 ).split()
 SLOT_NAMES = ("top_center", "top_left", "top_right", "mid_left", "mid_right", "high_center", "above_head", "near_left", "near_right")
 ICON_ANIMS = ("none", "pop", "wobble", "pulse", "shake", "float", "spin", "drop", "slide_in", "slam", "fly_away", "heartbeat", "orbit")
+
+# v15: hewan kartun bergerak (digambar engine, tanpa emoji). Nama harus sama dengan kunci di cartoon_kit.js (ZOO.reg)
+ANIMALS = (
+    "dog cat cow pig horse sheep elephant giraffe lion tiger zebra bear wolf fox deer rabbit mouse rhino hippo camel panda monkey squirrel "
+    "chicken duck eagle parrot flamingo pigeon owl penguin bat fish shark whale dolphin puffer jellyfish octopus crab turtle "
+    "frog snake crocodile lizard butterfly bee ant spider snail"
+).split()
+ANIMAL_ALIAS = {
+    "anjing": "dog", "kucing": "cat", "sapi": "cow", "babi": "pig", "kuda": "horse", "domba": "sheep", "kambing": "sheep", "gajah": "elephant",
+    "jerapah": "giraffe", "singa": "lion", "harimau": "tiger", "macan": "tiger", "zebra": "zebra", "beruang": "bear", "serigala": "wolf",
+    "rubah": "fox", "rusa": "deer", "kelinci": "rabbit", "tikus": "mouse", "badak": "rhino", "kuda nil": "hippo", "unta": "camel",
+    "monyet": "monkey", "kera": "monkey", "tupai": "squirrel", "ayam": "chicken", "bebek": "duck", "elang": "eagle", "rajawali": "eagle",
+    "beo": "parrot", "burung beo": "parrot", "kakatua": "parrot", "bangau": "flamingo", "merpati": "pigeon", "burung": "pigeon",
+    "burung dara": "pigeon", "gagak": "pigeon", "burung hantu": "owl", "hantu": "owl", "pinguin": "penguin", "kelelawar": "bat",
+    "ikan": "fish", "hiu": "shark", "paus": "whale", "lumba-lumba": "dolphin", "lumba lumba": "dolphin", "buntal": "puffer",
+    "ikan buntal": "puffer", "ubur-ubur": "jellyfish", "ubur ubur": "jellyfish", "gurita": "octopus", "cumi": "octopus", "cumi-cumi": "octopus",
+    "kepiting": "crab", "rajungan": "crab", "udang": "crab", "kura-kura": "turtle", "kura kura": "turtle", "penyu": "turtle",
+    "katak": "frog", "kodok": "frog", "ular": "snake", "buaya": "crocodile", "kadal": "lizard", "cicak": "lizard", "tokek": "lizard",
+    "kupu-kupu": "butterfly", "kupu kupu": "butterfly", "lebah": "bee", "semut": "ant", "laba-laba": "spider", "laba laba": "spider",
+    "siput": "snail", "bekicot": "snail",
+    "bird": "pigeon", "frog": "frog", "toad": "frog", "turtle": "turtle", "tortoise": "turtle", "puffer fish": "puffer", "pufferfish": "puffer",
+    "octopus": "octopus", "squid": "octopus", "bat": "bat", "goat": "sheep", "lamb": "sheep", "hen": "chicken", "rooster": "chicken",
+    "seagull": "pigeon", "crow": "pigeon", "hawk": "eagle", "shrimp": "crab", "lobster": "crab", "gecko": "lizard", "bunny": "rabbit", "rat": "mouse",
+}
+
+
+def clean_animal(raw):
+    """Kembalikan kunci hewan valid (atau ''). Terima nama Inggris, nama Indonesia, atau alias."""
+    v = str(raw or "").strip().lower().replace("_", " ")
+    if not v:
+        return ""
+    if v in ANIMALS:
+        return v
+    v2 = v.replace(" ", "")
+    if v2 in ANIMALS:
+        return v2
+    return ANIMAL_ALIAS.get(v, "")
+
 
 
 def clean_visuals(raw, limit=3):
